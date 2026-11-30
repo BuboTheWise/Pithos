@@ -24,7 +24,7 @@ row,part,qty,purpose,link,unit_price_usd,line_total_usd,price_status,notes
 23,NVMe SSD 1TB,1,OS and models,,,,TBD,as HARDWARE.md
 24,Content disk 2TB+,1,N.O.M.A.D. library,,,,TBD,as HARDWARE.md
 25,Thermal pads/plate for rear GDDR6,1,Back-side memory cooling,,,,TBD,No VRAM/VRM sensors
-26,USB + video panel pass-throughs,1,Keyboard/display (NexDock),,,,TBD,
+26,USB + video panel pass-throughs,1,Keyboard/display (portable),,,,TBD,
 27,Optional PWM fan controller or 12 V speed knob (e.g. Noctua NA-FC1),0-1,Quieter pull fans at low load,,,,TBD (not price-checked),Not needed for the first closed-case test; run the pull fan at full 1500 rpm first
 28,Fan tach / over-temperature watchdog (software on each board; optional nice-to-have),1,Optional alert if a pull fan stalls,,,,TBD,"Nice to have, not required: the board's own thermal throttle still applies. See Open questions"
 ,"TOTAL verified rows 3-18 (excl. board, nyacom kit, TBD)",,,,,318.28,computed,per unit; parts marked 'One pack covers two units' are counted in full here. Same rows with the Apache 4800 total 288.28

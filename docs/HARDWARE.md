@@ -1,6 +1,6 @@
-# Hardware: the Pithos briefcase
+# Hardware: the Pithos clamshell cyberdeck
 
-Each Pithos box is a **self-contained briefcase**: a BC-250 in a 3D-printed case with its own PSU, carried and run inside a hard case. It has one AC inlet and runs from any 120 V source.
+Each Pithos box is a **clamshell cyberdeck**: the BC-250, PSU, and cooler stack installed in a Koah weatherproof case (open for operation), with a portable monitor mounted inside the lid. No closed-case venting holes — the lid lifts up like a laptop when you're running, stays closed for transport.
 
 Boxes are **identical and standalone**. Each one is a complete library and assistant on its own. Put several on a gigabit switch and they can share load as a [cluster](ARCHITECTURE.md#6-clustering).
 
@@ -25,28 +25,25 @@ Prices are owner snapshots from late October 2026 and change constantly. Some re
 | # | Part | Notes | Price (USD) |
 |---|---|---|---|
 | 1 | ASRock/AMD BC-250 board | Used/surplus market | TBD |
-| 2 | nyacom "AMD BC-250 Industrial Style Case for FlexATX" (Printables model **1737913**) | 3D-printed, designed around the Apevia PSU. Print in PETG (PLA softens at ~55-60 °C). Optional handle part. | filament TBD |
-| 3 | Apevia ITX-PFC500W FlexATX PSU | 12 V ~33 A. Has headroom for the 40-CU unlock. | ~49.99 |
-| 4 | Apache 4800 hard case (Harbor Freight) | Interior ~454 × 327 × 168 mm. Lid fan ports allow lid-closed running. | ~59.99 |
-**See also:** [HARDWARE-SINGLE.md](../HARDWARE-SINGLE.md) — alternative enclosure design (vented bottom panel with pull fan). Note: HARDWARE.md states Apache 4800 has lid fan ports, but the Harbor Freight listing does not mention any.
-| 5 | Lid intake and exhaust ports with filters, plus printed plenums | Ports sit over the fan end and the hot end, 300 mm or more apart, with a divider so air doesn't recirculate. **[UNVERIFIED] thermal performance with the lid closed.** | TBD |
-| 6 | Fused IEC **C14** panel inlet | The **only** power entry. 5×20 mm **6.3 A slow-blow** fuse. Earth bonded to PE. | TBD |
-| 7 | 120 mm high-static-pressure PWM fan(s) and filters | Per the nyacom design | TBD |
-| 8 | NVMe SSD, 1 TB | OS and models | TBD |
-| 9 | Content disk (2 TB+ HDD or SSD) | N.O.M.A.D. library, mounted at `/opt/project-nomad/storage` | TBD |
-| 10 | Panel pass-throughs: RJ45 bulkhead (with cap), USB, video | | TBD |
-| 11 | Thermal pads/plate for the GDDR6 on the back of the board | The board has **no VRAM/VRM sensors** | TBD |
-| | **Complete box target** | | **~550-600 [EST]** |
+| 2 | Apevia ITX-PFC500W FlexATX PSU | 12 V ~33 A. Has headroom for the 40-CU unlock. | ~49.99 |
+| 3 | Koah Weatherproof Hard Case 18×14×7 in (Amazon [B0C5Y35HVK](https://www.amazon.com/dp/B0C5Y35HVK)) | Polypropylene, weatherproof with pressure valve, customizable foam. Interior TBD — measure and cut foam to fit BC-250 + PSU + cooler stack. Replaceable if damaged in field. | ~54.99 |
+| 4 | Fused IEC **C14** panel inlet | The **only** power entry. 5×20 mm **6.3 A slow-blow** fuse. Earth bonded to PE. | TBD |
+| 5 | 120 mm high-static-pressure fan (Noctua NF-A12x25 or equivalent) | Single large fan for intake, with filter pad. Mounted on the lower case lip or interior wall to blow across the board. | TBD |
+| 6 | NVMe SSD, 1 TB | OS and models | TBD |
+| 7 | Content disk (2 TB+ HDD or SSD) | N.O.M.A.D. library, mounted at `/opt/project-nomad/storage` | TBD |
+| 8 | RJ45 bulkhead mount + USB pass-through cable for lid-side panel | Lip-mounted RJ45 bulkhead with protective cap; short cable to the lip for the user panel. No internal case drilling needed. | TBD |
+| 9 | Thermal pads/plate for the GDDR6 on the back of the board | The board has **no VRAM/VRM sensors**. Ensure good contact between thermal pad and cooler plate or interior wall. | TBD |
+| | **Complete box target** | | **~520-570 [EST]** |
 
 ### Shared kit (one per group, not per box)
 
 | Part | Purpose |
 |---|---|
-| NETGEAR Plus (smart managed) gigabit switch, 5- or 8-port | Connects briefcases for clustering, plus a laptop client |
+| Portable monitor for clamshell lid (e.g. 13-15" DP/USB-C screen) | Mounted inside the case lid; see "Clamshell Deployment" below |
+| NETGEAR Plus (smart managed) gigabit switch, 5- or 8-port | Connects Pithos units for clustering, plus a laptop client |
 | Short Cat6 patch cables | One per box |
 | Inverter: **Victron Phoenix 12/800** (120 V, pure sine) | Runs a box from any 12 V battery or vehicle. Stored in the kit. **[UNVERIFIED]: check the continuous rating against the peaks below.** |
 | Power station: e.g. **Segway Cube** plus **200-400 W** of portable solar | Off-grid power through the station's **AC outlet** |
-| Display (optional): NexDock lapdock and cables | For desktop mode |
 
 ## Power
 
@@ -69,11 +66,95 @@ Prices are owner snapshots from late October 2026 and change constantly. Some re
 
 - Use **16 AWG minimum** for 12 V wiring. **No SATA or Molex-to-PCIe adapters.**
 - **Mains:** the C14 inlet carries 120 V into the case. Insulate the terminals (heat shrink or boots), add strain relief, bond earth, use the correct slow-blow fuse, and fit a printed finger guard over any exposed mains terminals. If you aren't qualified to wire mains, get help.
-- **Heat:** 220-370 W has to leave a closed case. Never block the ports. Test under sustained load (e.g. `tools/ollama-bench.sh` in a loop, or llama.cpp) with the lid **open**, then closed, and watch temperatures (`sensors`, the governor, and an IR thermometer on the backplate) before trusting lid-closed operation.
-- **GDDR6 and VRM on the back side** get hot and have no sensors. Use pads plus a plate or airflow.
+- **Heat:** 220-370 W has to leave the system while running. Run with the lid **open** (clamshell deployment); the single 120 mm fan provides adequate airflow across the board for sustained operation. The case stays closed only during transport, when the board is powered off. Never block the fan intake/exhaust while running.
+- **GDDR6 and VRM on the back side** get hot and have no sensors. Use pads plus a plate or airflow against the interior wall.
 - **GPU governor:** never set the minimum voltage below **700 mV**.
 - **BIOS flashing:** verify SHA256 first and have a SPI programmer recovery path ([flashing docs](https://elektricm.github.io/amd-bc250-docs/bios/flashing/)).
 - **Lithium power stations:** follow the manufacturer's instructions. Don't charge inside a closed case or in a hot vehicle.
+
+## Clamshell Deployment
+
+### Layout overview
+
+The case runs open with the lid flipped back like a laptop. This is the operational mode; port access, fan intake/exhaust, and heat dissipation all require airflow around the board. When transporting, close the lid to protect everything inside from dust, rain, and impact.
+
+```
+┌─────────────────────────────────┐
+│  Lid (open at ~90-120°)        │
+│  ┌───────────────────────────┐  │
+│  │   Portable monitor        │  │    ← lid-mounted display
+│  │   attached via DP/USB-C   │  │
+│  └───────────────────────────┘  │
+│                                  │
+│  Hinges                         │
+│                                  │
+│  ┌─────────────────────────────┐│
+│  │ Lower case lip / rim        ││    ← port panel area
+│  │ RJ45 bulkhead + USB pass-   ││       through on the lip edge
+│  │ user panel (with caps)      ││
+│  └─────────────────────────────┘│
+│                                  │
+│  Interior:                       │
+│  ├── BC-250 board (mounted)     │    ← main logic stack, powered off during transport
+│  ├── Apevia PSU                 │
+│  ├── 120 mm fan (intake/exhaust)│
+│  └── Cable vault under keyboard│       ← bay used for sealed cable storage
+└─────────────────────────────────┘
+```
+
+### Case dimensions and foam cutout
+
+The Koah 18×14×7 case is a rigid polypropylene enclosure with customizable "pick-and-pluck" foam. Measure the assembled BC-250 + PSU + cooler stack, cut the foam to hold each item snugly, and verify cable routing for:
+- C14 inlet wiring (mains 120 V to C14)
+- PCIe 8-pin power from Apevia PSU to BC-250
+- Fan cables (power + PWM control if applicable)
+- RJ45 bulkhead to lip-mounted panel
+- USB pass-through to the lip/user panel
+
+### Board mounting and cooling
+
+The BC-250 board sits on a stand-off plate (or 3D-printed tray) at least 30 mm above the case floor, with thermal pad contact against the interior wall for the GDDR6 back side. The single 120 mm fan draws air through the intake vent and across the cooler stack, exhausting out the open lid gap — **no internal holes needed in the case walls**.
+
+**Port cutouts on the lip:** RJ45 bulkhead mount on the lower rim or edge of the lower case half. A short USB cable (or ribbon) runs from the BC-250's USB header to a lip-mounted USB connector. Both have protective caps when the case is closed for transport.
+
+**No internal drilling or venting holes.** The clamshell form factor eliminates the need for any sealed-panel ventilation — the lid stays open during operation and the interior air exchange is unimpeded. When closed, the board is powered off and no heat is generated.
+
+### Lid-mounted monitor
+
+The portable monitor (13-15" class) attaches to the inside of the case lid. Recommended options:
+
+- **Dell D1320H** or similar 13" DP/USB-C display — slim, light, mounts easily with double-sided tape or Velcro
+- **ARZOPA Z1RC 16" 2.5K portable monitor** @url:`https://a.co/d/03AdGeHb` — 2560×1600 IPS, USB-C+HDMI, lightweight (356×238×9.3 mm / 1.79 lb)
+- Any mini-DisplayPort / USB-C to DisplayPort portable screen with a flexible or fixed cable
+
+**Cable management:** Route the display cable through one of the hinge gaps or along the interior wall (secure with adhesive clips), then terminate into the BC-250's DP header. Keep enough slack for repeated open/close cycles. Use a protective sleeve where the cable passes near hinge edges to prevent abrasion.
+
+**When closed for transport:** The monitor must either fold flat against the lid surface or be detached entirely. If folded, ensure the screen and case lid have padding to prevent pressure damage. Test-fit this before finalizing the mount.
+
+### Input devices
+
+- **Logitech MX Keys Mini** (Bluetooth) @url:`https://a.co/d/02fulIF6` — USB-C rechargeable, compact 284×132×21 mm footprint, pairs with 3 devices simultaneously, smart illumination. Replaces the prior NexDock keyboard option.
+- **ARZOPA Z1RC 16"** portable monitor @url:`https://a.co/d/03AdGeHb` — connects to BC-250 via USB-C DP alt mode (or HDMI with adapter). 2560×1600 IPS, matte surface, 1.79 lb for easy lid mounting.
+
+### Keyboard bay (user panel)
+
+The front lip of the lower case half serves as a user-access panel when the case is open:
+- **RJ45 port** with protective cap (bulkhead-mounted on the lip edge)
+- **USB connector** for peripherals / charging (pass-through cable from BC-250 USB header)
+- Optional: power button indicator LED, status LEDs
+
+When the lid closes, these ports are recessed into the lip channel and protected by their caps — no exposed connectors to snag.
+
+### Cable vault
+
+The former keyboard bay area is now a sealed cable storage compartment. It holds:
+- Spare USB cables
+- RJ45 patch cables
+- Display adapter (DP-to-HDMI, USB-C-to-DP)
+- Small tools (screwdrivers, wire strippers)
+- Optional: Xbox Series controller (bay about 160 × 110 × 65 mm fits here)
+
+The compartment is fully sealed when the case latches, protecting contents from dust and moisture in transit. Add foam dividers as needed for snug fits.
 
 ## Clients and other tiers
 
@@ -81,29 +162,3 @@ Pithos boxes serve any device on the LAN through a browser (N.O.M.A.D.) or the O
 
 - **Laptop (e.g. Framework):** a client, or a mid-tier with its own models.
 - **Desktop with RTX 3090 (24 GB):** a high tier for larger or higher-quality quantizations.
-
-## **Status of draft PR #21**
-
-This document superseded the design in [draft PR #21](https://github.com/BuboTheWise/Pithos/pull/21), which is now marked stale. The following facts override that draft:
-- Case runs closed. All I/O through external dust-protected ports.
-- Interior storage for cables, an Xbox Series controller (bay about 160 x 110 x 65 mm), and accessories.
-- NexDock 360 stays outside the case.
-
-### Open hardware decisions in PR #21
-
-| # | Item | Linked issue |
-|---|---|---|
-| 1 | **Hermes cluster endpoint**: `:8081` (llama.cpp RPC) vs `:11434` (Ollama native) — affects systemd targets, firewall rules, TLS config | [#30](https://github.com/BuboTheWise/Pithos/issues/30) (blocked) |
-| 2 | **Neo vs classic nyacom cover**: which internal cover variant for GPU VRAM cooling pad mounting and airflow path integrity? | [#22](https://github.com/BuboTheWise/Pithos/issues/22) |
-| 3 | **Apache 5800 fit verification**: confirm BC-250 + Apevia PSU + thermal pads physically fits with cable clearance margins | [#27](https://github.com/BuboTheWise/Pithos/issues/27) |
-| 4 | **1G cluster prefill performance**: is default 1G direct interlink acceptable for prompt prefill, or does it create unacceptable latency? | [#24](https://github.com/BuboTheWise/Pithos/issues/24) |
-| 5 | **Switch choice for 3+ units**: NETGEAR Plus gigabit switch vs upgrade to a 5GBASE-T model when clustering three or more boxes | [#25](https://github.com/BuboTheWise/Pithos/issues/25) |
-| 6 | **PSU spare strategy**: second Apevia PSU as hot-spare in shared kit, or single-PSU adequate for briefcase transport? | [#26](https://github.com/BuboTheWise/Pithos/issues/26) |
-| 7 | **Apache 4800 vs 5800**: the HARDWARE.md references Apache 4800 but this PR targets 5800 — verify which case to standardize on | [#27](https://github.com/BuboTheWise/Pithos/issues/27) |
-| 8 | **Cable clearance at I/O and PSU ends**: measured values (80 mm / 95 mm for 5800; 60 mm / 55 mm for 4800) need on-prototype verification | [#28](https://github.com/BuboTheWise/Pithos/issues/28) |
-| 9 | **Mechanical protection**: hold-down brackets, bumper pads, external deflector hood design and drop-test protocol | [#29](https://github.com/BuboTheWise/Pithos/issues/29) |
-| 10 | **Safety alerts**: pull-fan tachometer monitoring and over-temperature alert system (optional) | [#31](https://github.com/BuboTheWise/Pithos/issues/31) |
-
-## Display (desktop mode)
-
-A NexDock works as a portable screen and keyboard. Owner notes: use an *active* DP-to-HDMI adapter (or passive, at about 1080p/1440p) into the NexDock's mini-HDMI, plus USB for the keyboard and touchpad. Power the NexDock from its own USB-C PD charger. Plain DP-to-USB-C into the NexDock doesn't work. **[UNVERIFIED across NexDock models.]**

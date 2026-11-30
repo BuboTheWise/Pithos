@@ -37,12 +37,11 @@ You should be comfortable with a Linux terminal and with basic electrical safety
 | Part | Reference choice |
 |---|---|
 | Compute | ASRock/AMD **BC-250**: Cyan Skillfish APU (GPU gfx1013), 16 GB shared GDDR6, stock heatsink |
-| Inner case | nyacom "Industrial Style Case for FlexATX" ([Printables 1737913](https://www.printables.com/model/1737913) • [printed kit on eBay](https://www.ebay.com/itm/236997099720?var=537406080449)), 3D printed |
+| Inner case | **Koah Weatherproof Hard Case 18×14×7** (Amazon B0C5Y35HVK) — polypropylene, weatherproof with pressure valve, customizable foam |
 | Power supply | Apevia ITX-PFC500W FlexATX, inside the printed case |
-| Outer case | Apache 4800 hard case with filtered lid fan ports, so it can run with the lid closed |
+| Display (clamshell lid) | Portable monitor (13-15" DP/USB-C, e.g. Dell D1320H); see [HARDWARE.md](docs/HARDWARE.md#clamshell-deployment) |
 | Power entry | One fused IEC C14 AC inlet. Runs from any 120 V source: grid, a power station (e.g. Segway Cube with 200-400 W of portable solar), or the kit inverter on a 12 V battery |
 | Network | Onboard gigabit Ethernet; a NETGEAR Plus gigabit switch in the shared kit links boxes together |
-| Display (optional) | NexDock lapdock (video plus USB; exact cabling [UNVERIFIED]) |
 
 A complete box costs roughly **US $550-600** (late-2026 prices, owner's estimate). See [docs/HARDWARE.md](docs/HARDWARE.md).
 
@@ -52,7 +51,7 @@ Other machines can join as clients or bigger tiers. For example, a laptop (Frame
 
 | Mode | What runs | Model |
 |---|---|---|
-| **Desktop** | XFCE (light), N.O.M.A.D., Ollama, optional Steam; NexDock as screen and keyboard | A small, fast model sized to leave room for the desktop (choice open, see [MODELS](docs/MODELS.md)) |
+| **Desktop** | XFCE (light), N.O.M.A.D., Ollama; clamshell lid monitor as screen and keyboard | A small, fast model sized to leave room for the desktop (choice open, see [MODELS](docs/MODELS.md)) |
 | **Server** (headless) | No desktop; Ollama with the big model; N.O.M.A.D. | Best model that fits in ~13 GiB |
 | **Cluster** (2-3 boxes) | llama.cpp `llama-server` on one box, RPC workers on the others | Larger or higher-quality quantizations split across boxes |
 

@@ -1,5 +1,7 @@
 # Proposal: Optional Clustering for Hermes 65k Context + Current Single-Box Baseline
 
+> **⚠️ SUPERSEDED.** This proposal was developed against the abandoned Apache 4800 + closed-case ventilation design. It is superseded by the current [Pithos clamshell cyberdeck](../HARDWARE.md) form factor using the Koah weatherproof hard case (B0C5Y35HVK).
+
 **Date:** 2026-11-16
 **Related:** Pithos M2 (mode switching), M4 (llama.cpp RPC clustering), MODELS.md, ARCHITECTURE.md, HARDWARE.md
 **Status:** Draft for review / addition to BACKLOG / improvements

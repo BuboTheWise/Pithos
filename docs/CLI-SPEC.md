@@ -47,7 +47,8 @@ sudo pithos install [OPTIONS]
 | `--nomad-diskinfo` | `PITHOS_NOMAD_DISKINFO=yes` | off | Also run N.O.M.A.D.'s disk-collector (compose profile `diskinfo`, which mounts the host root read-only) for the Settings disk panel. |
 | `--nomad-hold` / `--no-nomad-hold` | `PITHOS_NOMAD_HOLD` | off | Freeze N.O.M.A.D. images: no pull, no recreate, no app updates (NUP-8). Use it after a rollback. |
 | `--no-nomad-app-updates` | `PITHOS_NOMAD_APP_UPDATES=no` | update | Don't update the apps the admin created (qdrant, kiwix, …) through its API (NUP-6). |
-| `--content-disk <path>` | `PITHOS_CONTENT_DISK` | none | Block device or `/dev/disk/by-uuid/...` to mount at `/opt/project-nomad/storage`. Without it, N.O.M.A.D. uses the root disk and prints a WARN. |
+| `--content-disk <path>` | `PITHOS_CONTENT_DISK` | none | Block device or `/dev/disk/by-uuid/...` whose **existing** filesystem is mounted at `/opt/project-nomad/storage`. The installer never formats, partitions, or wipes it. Without the flag, N.O.M.A.D. uses the root disk and prints a WARN. |
+| `--data-dir <path>` | `PITHOS_DATA_DIR` | none | Opt-in directory for Ollama models and N.O.M.A.D. content, for an extra data drive such as the nyacom case's optional internal 3.5-inch HDD (often already mounted at `/data` via fstab). Sets `OLLAMA_MODELS` to `<path>/ollama` and N.O.M.A.D. storage to `<path>/nomad`. The installer does not format or partition any drive. Without it, both stay on the OS disk. |
 | `--no-hermes` | `PITHOS_HERMES=no` | install | Skip installing and configuring Hermes. |
 | `--hermes-profile <name>` | `PITHOS_HERMES_PROFILE` | `oracle` | Hermes profile that gets created and configured. (Not `pithos`: Hermes turns every profile name into a shell command, which would shadow this CLI.) |
 | `--user <name>` | `PITHOS_USER` | `$SUDO_USER` | Desktop/Hermes user. The installer stops with an error if neither is set. |
@@ -162,13 +163,15 @@ OOMScoreAdjust=-500
 
 **Phase 4: Models** (skipped with `--no-model`)
 - `ollama pull` for `PITHOS_MODEL`, `nomic-embed-text:v1.5` (when N.O.M.A.D. is on), and `PITHOS_SERVER_MODEL` (if set). A pull of a model that's already up to date downloads nothing. Pulls are retried 3 times with backoff.
+- With `--data-dir <path>`, the Ollama drop-in sets `OLLAMA_MODELS=<path>/ollama` (the directory is created, mode `0755`, owned by `ollama`). Without the flag, models stay in Ollama's default directory on the OS disk.
 - A model that is no longer configured is **not** deleted. Use `ollama rm` or `pithos uninstall --purge-models`.
 
-**Phase 5: Project N.O.M.A.D.** (skipped with `--no-nomad`; requirements NOM-1 to NOM-8)
+**Phase 5: Project N.O.M.A.D.** (skipped with `--no-nomad`; requirements NOM-1 to NOM-11)
 - Upstream `install_nomad.sh` exits on anything that isn't Debian and asks questions, so it isn't run on CachyOS. Pithos ships its own copy of upstream's compose file, [`nomad/compose.yml`](../nomad/compose.yml). The unmodified upstream copy sits beside it, and [`nomad/README.md`](../nomad/README.md) has the service audit and every change. N.O.M.A.D.'s code isn't forked; only the compose file is maintained.
 - What runs: `admin`, `mysql` (tuned for low memory), `redis`. `updater` is removed (`pithos update` is the only update path). `dozzle` and `disk-collector` sit behind the compose profiles `logs` and `diskinfo` and are off unless `--nomad-logs` or `--nomad-diskinfo` is given. Every service has a `mem_limit`.
 - Docker comes from pacman (`docker`, `docker-compose`). `docker.service` gets the drop-in `RequiresMountsFor=/opt/project-nomad/storage`.
-- `--content-disk`: mount it by UUID with `nofail`. The installer **never** writes a placeholder line into `/etc/fstab`.
+- `--content-disk`: mount an existing filesystem by UUID with `nofail`. The installer **never** writes a placeholder line into `/etc/fstab`, and it never formats, partitions, or wipes a drive.
+- `--data-dir <path>`: opt-in. The path must already be mounted and writable (for example `/data` from the operator's own fstab, on the nyacom case's optional 3.5-inch HDD). N.O.M.A.D. storage is `<path>/nomad`, which is what `/opt/project-nomad/storage` points at. The installer creates that directory and does not touch the partition table. If an extra non-OS disk or mount is detected and the flag is omitted, it logs `WARN data-drive-unused` and leaves models and content on the OS disk.
 - Secrets (`NOMAD_APP_KEY`, `NOMAD_DB_PASSWORD`, `NOMAD_DB_ROOT_PASSWORD`, hex) and `NOMAD_URL` are generated **once** into `/var/lib/pithos/nomad.env` (0600, root) and passed with `--env-file`. The compose file holds no secrets. Pithos never deletes `/opt/project-nomad/mysql` (upstream's installer does, on re-run).
 - Install `nomad/compose.yml` to `/opt/project-nomad/compose.yml` (atomic, hash-compared). Then `docker compose -p project-nomad --env-file /var/lib/pithos/nomad.env -f /opt/project-nomad/compose.yml [--profile logs] [--profile diskinfo] pull`, then `up -d --remove-orphans`. The containers already have `restart: unless-stopped`, so there is **no** `nomad.service`. On a box that used upstream's stack, `--remove-orphans` removes `nomad_updater`, `nomad_dozzle` and `nomad_disk_collector`. Their volumes and data are kept.
 - **Remote Ollama (scripted):** wait for `nomad_admin` to be healthy (up to 180 s). Then call `GET http://127.0.0.1:8080/api/ollama/remote-status`. Unless it returns `configured` and `connected`, call `POST /api/ollama/configure-remote` with `{"remoteUrl":"http://host.docker.internal:11434"}`. The admin checks `/v1/models`, saves the URL, stops any `nomad_ollama`, and installs `nomad_qdrant`. This runs before anyone can install the AI Assistant, so `nomad_ollama` is never created. If an old `nomad_ollama` exists, the installer removes the container (`docker rm -f`, which keeps its volume) and logs a `CHANGE`. Phase 6 must already allow the Docker subnets to 11434. The step re-checks after phase 6 when it runs for the first time.
@@ -186,7 +189,7 @@ OOMScoreAdjust=-500
 
 **Phase 7: Hermes** (skipped with `--no-hermes`)
 - As `--user`: if `hermes` is missing, run `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive`. If it's present, run `hermes update`.
-- Create the profile if it's missing (`hermes profile create <profile>`). Then set its model through the Hermes CLI (never by hand-writing files). This is Hermes' "custom endpoint" route for local Ollama:
+- The Hermes profile name is `oracle` (override with `--hermes-profile`). That name is the product profile, not a machine hostname. Create it if it's missing (`hermes profile create oracle`). Then set its model through the Hermes CLI (never by hand-writing files). This is Hermes' "custom endpoint" route for local Ollama:
 
 ```fish
 hermes -p oracle config set model.provider custom
@@ -284,6 +287,7 @@ Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a on
 | 21 | `cpu-power` | `scaling_driver` is present, 8 P-states (800000-3200000), C2 in idle states, three SSDT tables loaded (or the BIOS provides them) | WARN (SKIP with `--no-acpi-fix`) |
 | 22 | `nomad-updates` | the last N.O.M.A.D. update was healthy; reports hold status and whether upstream's compose has changed since the shipped copy | WARN on `nomad-upstream-changed`, a failed last update, or hold left on for over 30 days |
 | 23 | `aur` | build user `pithos-aur` exists with no sudo; helper recorded in state is present; each Pithos AUR package is installed and not older than the AUR | WARN (newer version on AUR: "run `pithos update`"); FAIL if a Pithos AUR package is missing |
+| 24 | `data-drive` | The configured data path is mounted and writable: `<data-dir>/ollama` and `<data-dir>/nomad` when `--data-dir` is set, otherwise the OS-disk model directory and `/opt/project-nomad/storage`. The line reports the mount source. | FAIL if the path is missing, not mounted, or not writable. WARN `data-drive-unused` when an extra non-OS disk or an existing mount such as `/data` was detected and `--data-dir` was not set. |
 
 Example output on the reference box: GPU `AMD BC-250 (RADV GFX1013)`. Example output must never show a different GPU or a made-up version number.
 
@@ -378,7 +382,7 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 | Governor: install, plus 700 mV guard only | Shipped default config, kept if edited; conflicting governors disabled; thermal check; ACPI fix default on with `--no-acpi-fix` (§2.7) | D14 |
 | `paru` assumed present; AUR builds "as `--user`" via `paru -S` | REQ-AUR: helper detect/bootstrap; `pithos-aur` build user; `makepkg` with checksums + `pacman -U` as root | CachyOS dropped preinstalled paru; helpers prompt for sudo |
 | `nomad.service` as `User=ollama` | none; Docker restart policy | The ollama user can't drive Docker; upstream already sets restart |
-| fstab `UUID=___` placeholder | `--content-disk` or WARN | A placeholder can break boot |
+| fstab `UUID=___` placeholder | `--content-disk` mounts an existing filesystem, or WARN. `--data-dir` uses a path the operator already mounted. The installer never formats a drive. | A placeholder can break boot |
 | Hermes `config.json` at a hard-coded home path | Hermes installed, then configured with `hermes config set` as `$SUDO_USER` | Hermes uses `config.yaml`; OPSEC |
 | Hermes on :8080 in server mode | Hermes never binds 8080 | Clashes with N.O.M.A.D. |
 | `pithos-gui` script, `pithos-ollama-big.service` | `pithos toggle`; big service dropped | Port clash; one entry point |

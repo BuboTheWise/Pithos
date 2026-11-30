@@ -42,7 +42,7 @@ Assemble the clamshell: [docs/HARDWARE.md](docs/HARDWARE.md) (layout, ports, pow
 
 ## 3. Install
 
-**CachyOS is the supported OS.** Follow [docs/INSTALL.md](docs/INSTALL.md): BIOS memory split, CachyOS, kernel parameters, GPU governor, host Ollama on Vulkan, N.O.M.A.D., then the verification checklist. Debian/Ubuntu is kept as a **best-effort, untested** appendix.
+**CachyOS is the supported OS**, with **Limine** as the recommended bootloader (**GRUB** is supported). The mode switch only stops the GUI (`graphical.target`) and works the same with either bootloader. Follow [docs/INSTALL.md](docs/INSTALL.md): BIOS memory split, CachyOS, kernel parameters, GPU governor, host Ollama on Vulkan, N.O.M.A.D., then the verification checklist. Debian/Ubuntu is kept as a **best-effort, untested** appendix.
 
 BIOS and kernel memory settings: [docs/hardware/BC250-GPU-MEMORY.md](docs/hardware/BC250-GPU-MEMORY.md).
 

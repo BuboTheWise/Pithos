@@ -18,7 +18,7 @@ Set the 512 MB UMA carve-out, IOMMU off, Secure Boot off, UEFI boot. Full proced
 
 ### Boot from USB → choose CachyOS installer
 
-Keep the default kernel. For the boot manager, pick **GRUB**: the reference unit uses it, and the planned mode switcher (`pithos mode`, [scripts/grub-pithos-generator.sh](../scripts/grub-pithos-generator.sh)) relies on `grub-reboot`. The installer's default, **Limine**, also works; its kernel-parameter steps are in [BC250-GPU-MEMORY §3.2](hardware/BC250-GPU-MEMORY.md#32-limine-cachyos).
+Keep the default kernel. The recommended bootloader is **Limine** (also the CachyOS installer default). **GRUB** is supported. The mode switch only stops the GUI (`graphical.target`); it does the same thing on either bootloader. Limine kernel-parameter steps are in [BC250-GPU-MEMORY §3.2](hardware/BC250-GPU-MEMORY.md#32-limine-cachyos). GRUB steps are in [§3.1](hardware/BC250-GPU-MEMORY.md#31-grub-used-on-the-reference-unit).
 
 ### Partition table
 
@@ -44,18 +44,18 @@ ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466
 
 That gives the GPU a GTT ceiling of about 15 466 MiB (~15.1 GiB). `amdgpu.gttsize` is in MiB; a small value such as `14` would cap the GPU at 14 MiB.
 
-### GRUB (reference)
-
-```sh
-# /etc/default/grub: append the three tokens inside GRUB_CMDLINE_LINUX_DEFAULT="..."
-sudo grub-mkconfig -o /boot/grub/grub.cfg
-```
-
-### Limine (CachyOS installer default)
+### Limine (recommended)
 
 ```sh
 # /etc/default/limine: append the three tokens inside KERNEL_CMDLINE[default]+="..."
 sudo limine-update
+```
+
+### GRUB (supported)
+
+```sh
+# /etc/default/grub: append the three tokens inside GRUB_CMDLINE_LINUX_DEFAULT="..."
+sudo grub-mkconfig -o /boot/grub/grub.cfg
 ```
 
 systemd-boot (`/etc/sdboot-manage.conf`, then `sudo sdboot-manage gen`) is untested on Pithos. Full per-bootloader details: [BC250-GPU-MEMORY §2-3](hardware/BC250-GPU-MEMORY.md#2-kernel-parameters-tested).
@@ -260,7 +260,7 @@ sudo pacman -S xfce4 xfce4-goodies   # or your preferred DE
 sudo systemctl set-default graphical.target
 ```
 
-M2 automates switching between modes. See [ARCHITECTURE](ARCHITECTURE.md#5-mode-switching).
+Switching modes only changes the systemd target: `graphical.target` for the desktop, `multi-user.target` with the GUI stopped. It does not depend on Limine or GRUB. M2 automates that switch. See [ARCHITECTURE](ARCHITECTURE.md#5-mode-switching).
 
 ---
 
@@ -291,7 +291,7 @@ docker ps                                            # nomad_* up, no running no
 
 ## Appendix A: Debian / Ubuntu (best effort, UNTESTED)
 
-**Best effort, untested.** No one has run this path end to end on a BC-250. Use the CachyOS steps above unless you have a reason not to. On Debian, follow steps 0, 2 (with `update-grub` instead of `grub-mkconfig`) and 4, and use these differences. The original full Debian guide is in the [archive](archive/INSTALL-DEBIAN13.md). The backports lines below are for Debian 13; Ubuntu has no `trixie-backports` and needs its own current Mesa source.
+**Best effort, untested.** No one has run this path end to end on a BC-250. Use the CachyOS steps above unless you have a reason not to. Debian installs use GRUB, which is supported; the recommended CachyOS bootloader is Limine. On Debian, follow steps 0, 2 (with `update-grub` instead of `grub-mkconfig`) and 4, and use these differences. The original full Debian guide is in the [archive](archive/INSTALL-DEBIAN13.md). The backports lines below are for Debian 13; Ubuntu has no `trixie-backports` and needs its own current Mesa source.
 
 ### OS + backports
 

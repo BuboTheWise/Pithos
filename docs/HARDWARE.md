@@ -4,6 +4,8 @@ A Pithos box is a **clamshell unit**. A BC-250 in its nyacom FlexATX case (with 
 
 Each box is complete on its own. Optional extras: the [Elpis](elpis/README.md) solar power case, and [clustering](ARCHITECTURE.md#6-clustering) several boxes over Ethernet.
 
+The recommended bootloader is **Limine**; **GRUB** is supported. The mode switch only stops the GUI (`graphical.target`) and does not depend on the bootloader. See [INSTALL](INSTALL.md).
+
 Legend: **[UNVERIFIED]** = not yet confirmed on a built unit. **[EST]** = estimate. **PLACEHOLDER** = a sensible spec until the exact part is chosen.
 
 ## The board: ASRock/AMD BC-250
@@ -38,7 +40,7 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 
 | # | Part | Qty | Link | Price (USD) | Notes |
 |---|---|---|---|---|---|
-| 8 | **ARZOPA A1M 17.3"** 1080p portable monitor | 1 | [Amazon B0H8FCP8YT](https://www.amazon.com/dp/B0H8FCP8YT) | 109.99 | Mounted in the lid. Matte panel. |
+| 8 | **ARZOPA A1M 17.3"** 1080p portable monitor | 1 | [Amazon B0H8FCP8YT](https://www.amazon.com/dp/B0H8FCP8YT) | 109.99 | Mounted in the lid. Matte panel. Two full-function USB-C ports and a mini-HDMI input. About 8 W; needs at least 5 V 2.4 A. **[UNVERIFIED]** until tested on a built unit. |
 | 9 | **Logitech MX Keys Mini** keyboard | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color) | 75.99 | Bluetooth or USB-C wired. Its rear riser drops through a slot in the lip plate so it lies flat. |
 | 10 | Mouse | 1 | Any small Bluetooth mouse (the reference kit uses a Logitech Pebble) | — | |
 | 11 | Self-adhesive N52 neodymium disc magnets, 12×2 mm (50-pack) | 1 | [Amazon B0G56BRJ83](https://www.amazon.com/dp/B0G56BRJ83) | 24.99 | Holds the monitor in the lid: about four discs at the corners, inboard of the kickstand strip and clear of the speaker grille. |
@@ -50,6 +52,8 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 
 The nyacom case sits between two printed side bezels that center it in the Koah. The bezels carry **keystone openings**, so every external port is a native connector on a short keystone pigtail. Power goes on the right bezel; USB, video and Ethernet on the left. A printed plate around the case lip covers the base and has cutouts for the board, the keystones and the keyboard.
 
+The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) has two full-function USB-C ports and a mini-HDMI input, draws about 8 W, and needs at least 5 V 2.4 A. The BC-250's only video output is DisplayPort, so video needs an active DP-to-HDMI (mini-HDMI) adapter or cable. Power comes from the PSU's SATA lead, not from that video cable.
+
 | # | Part | Qty | Spec | Notes |
 |---|---|---|---|---|
 | 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
@@ -58,9 +62,10 @@ The nyacom case sits between two printed side bezels that center it in the Koah.
 | 18 | Ethernet keystone pigtail | 1 | **PLACEHOLDER**: Cat6 RJ45 keystone coupler + 0.3 m patch | Left bezel. |
 | 19 | USB 3.0 keystone pigtails | 2 | **PLACEHOLDER**: USB-A 3.0 female keystone to male, ~0.3 m | Left bezel. Keyboard dongle, content disk, flash drives. |
 | 20 | Video keystone pigtail | 1 | **PLACEHOLDER**: DisplayPort (or HDMI) keystone + 0.3 m cable from the board's DP | Left bezel, for an external monitor. |
-| 21 | Lid monitor cable | 1 | **PLACEHOLDER**: DP-to-USB-C (DP Alt Mode) or mini-HDMI cable, ~0.5 m, right-angle ends | Board DP to the A1M. Route it through the hinge with slack and a sleeve. Check the A1M's input ports before buying. |
-| 22 | Monitor power | 1 | **PLACEHOLDER**: USB-C power for the A1M from a USB port or a small USB-C supply | Check whether the A1M can run from the DP Alt Mode cable alone. |
-| 23 | Thermal pads for the back-side GDDR6 | 1 | **PLACEHOLDER**: 1-2 mm pads | The board has **no VRAM or VRM sensors**. |
+| 21 | Active DisplayPort to mini-HDMI adapter or cable | 1 | Active DP-to-HDMI, mini-HDMI plug, about 0.5 m, slack through the hinge | The BC-250's only video output is DisplayPort, and the A1M's video input is mini-HDMI, so the adapter has to be active. Sleeve it through the hinge. **[UNVERIFIED]** with the A1M. |
+| 22 | **CRJ** SATA-power-to-USB adapter, plus a USB-A to USB-C cable | 1 | [Amazon B0DVS5HNG9](https://www.amazon.com/dp/B0DVS5HNG9) on the PSU's SATA lead; USB-A to USB-C into the monitor | Feeds the A1M's power port (at least 5 V 2.4 A). This lead powers the monitor only. Do not power the board from a SATA or Molex adapter. **[UNVERIFIED]** until the A1M is tested. |
+| 23 | **CRJ** 24-inch SATA power extension (optional) | 1 | [Amazon B0711M91D4](https://www.amazon.com/dp/B0711M91D4) | Use if the PSU's SATA lead does not reach the monitor adapter. |
+| 24 | Thermal pads for the back-side GDDR6 | 1 | **PLACEHOLDER**: 1-2 mm pads | The board has **no VRAM or VRM sensors**. |
 
 ### Known cost
 

@@ -1,6 +1,8 @@
-# Install: Debian 13 (trixie) on the BC-250 (Milestone 1)
+# ARCHIVED: Debian 13 (trixie) install (best effort, UNTESTED)
 
-This is the **Milestone 1** reference path:
+> **Archived. Not the supported path.** The supported install is **CachyOS**: see [INSTALL.md](../INSTALL.md). This was the original Debian 13 + backports guide. It has **never been tested end to end** on a BC-250. INSTALL.md keeps a short untested Debian appendix; this fuller version is kept for reference. For kernel parameters and bootloader steps, [BC250-GPU-MEMORY.md](../hardware/BC250-GPU-MEMORY.md) is the reference. See the [archive index](README.md).
+
+This *was* the original Milestone 1 reference path:
 
 > **vanilla Debian 13 + trixie-backports + host-native Vulkan Ollama + the stock upstream Project N.O.M.A.D. installer, pointed at the host Ollama.**
 
@@ -8,7 +10,7 @@ This is the **Milestone 1** reference path:
 
 Legend: **[UNVERIFIED]** = not yet confirmed on a BC-250 running this exact stack. **[EST]** = estimate. Versions were checked on 2026-11-03.
 
-M1 will turn these steps into a reproducible script ([BACKLOG](BACKLOG.md)). Until that exists, follow them by hand and file a [hardware report](../.github/ISSUE_TEMPLATE/hardware_report.yml).
+M1 will turn these steps into a reproducible script ([BACKLOG](../BACKLOG.md)). Until that exists, follow them by hand and file a [hardware report](../../.github/ISSUE_TEMPLATE/hardware_report.yml).
 
 ---
 
@@ -30,7 +32,7 @@ The community BC-250 docs require Mesa 25.1.3 or newer. Their [Debian page](http
 
 ## 0. Hardware prerequisites
 
-1. **PCIe 8-pin polarity:** get 12 V vs GND right. Reversed polarity can kill the board. See [HARDWARE.md](HARDWARE.md#safety).
+1. **PCIe 8-pin polarity:** get 12 V vs GND right. Reversed polarity can kill the board. See [HARDWARE.md](../HARDWARE.md#safety).
 2. NVMe in the M.2 slot holds the OS and Ollama models. Put N.O.M.A.D. content on a separate disk (e.g. a 3.5" HDD on USB 3) or a second partition.
 3. Wired Ethernet.
 4. You only need a screen for the install. N.O.M.A.D. and Ollama are used from a browser or API.
@@ -136,8 +138,8 @@ OOMScoreAdjust=-1000
 - `MAX_LOADED_MODELS=2` lets N.O.M.A.D.'s embedding model (`nomic-embed-text:v1.5`) stay loaded next to the chat model.
 - Use KV cache `q8_0`. `q4_0` can break models that have few KV heads.
 - Check: `journalctl -u ollama -b | grep -i 'inference compute'` should show `library=Vulkan`, and `ollama ps` should show 100% GPU. ROCm init errors in the log are expected. References: [Ollama GPU docs](https://docs.ollama.com/gpu), [Ollama Linux docs](https://docs.ollama.com/linux).
-- **Firewall (nftables):** allow 11434 (Ollama) and 8080 (N.O.M.A.D.) only from your LAN and from Docker bridges (`172.16.0.0/12`). Don't rely on ufw alone, because Docker bypasses it for published ports. Ready-to-apply profile in this repo: [`nftables/pithos.nft`](../nftables/pithos.nft) — set the LAN interface name, then verify with `nft -c -f nftables/pithos.nft` and apply as root with `nft -f nftables/pithos.nft`.
-- Pull a model (see [MODELS.md](MODELS.md)):
+- **Firewall (nftables):** allow 11434 (Ollama) and 8080 (N.O.M.A.D.) only from your LAN and from Docker bridges (`172.16.0.0/12`). Don't rely on ufw alone, because Docker bypasses it for published ports. Ready-to-apply profile in this repo: [`nftables/pithos.nft`](../../nftables/pithos.nft) — set the LAN interface name, then verify with `nft -c -f nftables/pithos.nft` and apply as root with `nft -f nftables/pithos.nft`.
+- Pull a model (see [MODELS.md](../MODELS.md)):
   ```sh
   ollama pull hf.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF:i1-IQ2_M
   ```
@@ -166,7 +168,7 @@ M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-
    The installer checks for a Debian-based x86_64 system, installs Docker via get.docker.com (which supports trixie) and sets up `/opt/project-nomad`. It detects the AMD GPU and plans a ROCm container. **Ignore that**: the next step replaces it with the host Ollama.
    **[UNVERIFIED]** Upstream names Ubuntu 26.04/24.04 and Debian 12 as supported. Debian 13 is expected to work but isn't on that list.
 3. **Point N.O.M.A.D. at the host Ollama.** Open `http://<box LAN IP>:8080` and go to Easy Setup (or AI Assistant settings later). Choose the remote/existing Ollama option and enter **`http://<box LAN IP>:11434`**. Don't use `localhost`, because inside the container that refers to the container itself. N.O.M.A.D. tests the URL, saves it, and stops its own `nomad_ollama` container.
-   - Why: N.O.M.A.D.'s bundled AI Assistant uses the `ollama/ollama:rocm` image for AMD, and ROCm doesn't support gfx1013, so it would run **CPU-only**. Host Vulkan Ollama uses the GPU. Getting a Vulkan path into N.O.M.A.D.'s container setup is upstream work tracked in the [BACKLOG](BACKLOG.md); it isn't needed for M1.
+   - Why: N.O.M.A.D.'s bundled AI Assistant uses the `ollama/ollama:rocm` image for AMD, and ROCm doesn't support gfx1013, so it would run **CPU-only**. Host Vulkan Ollama uses the GPU. Getting a Vulkan path into N.O.M.A.D.'s container setup is upstream work tracked in the [BACKLOG](../BACKLOG.md); it isn't needed for M1.
    - N.O.M.A.D. needs `nomic-embed-text:v1.5` for search over your documents, and it can pull it through the remote Ollama.
 4. **N.O.M.A.D. has no authentication.** Keep it on the LAN and never port-forward it.
 5. **Disk sizing** (N.O.M.A.D. FAQ and install guide): N.O.M.A.D. itself takes about 5 GB, full Wikipedia about 95 GB (125 GB with pictures), Khan Academy about 50 GB, and state maps 2-3 GB each. A 2 TB+ content disk is comfortable **[EST]**.
@@ -183,7 +185,7 @@ M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-
 
 - Server: `sudo systemctl set-default multi-user.target` (saves about 1 GB of RAM).
 - Desktop: `sudo apt install task-xfce-desktop`. For optional Steam, enable contrib and non-free, then `sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install steam-installer`.
-- M2 automates switching between modes (see [ARCHITECTURE](ARCHITECTURE.md#5-mode-switching)).
+- M2 automates switching between modes (see [ARCHITECTURE](../ARCHITECTURE.md#5-mode-switching)).
 
 ## 12. Verification checklist
 

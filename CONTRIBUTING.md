@@ -12,8 +12,9 @@ Thank you for helping. Pithos is in **pre-alpha / planning**. Right now the most
 ## Ground rules
 
 - **Upstream first.** If a fix belongs in Project N.O.M.A.D., llama.cpp, Ollama, or a BC-250 community project, send it there and link it here.
-- **Keep Debian 13 as the reference path.** Changes for other distros must not alter Debian behavior.
+- **Keep CachyOS as the reference path.** Changes for other distros (Debian is best effort) must not alter CachyOS behavior.
 - **Verify links and commands.** Every URL in the docs should load. Every `ollama pull` should resolve. Don't add guessed links.
+- **No personal details.** No real names, usernames, home paths (use `/home/<user>`), machine hostnames (use `<inference-host>`) or email addresses in docs, code or commit messages.
 - **Mark the unproven.** Use `[UNVERIFIED]` for anything not tested on real hardware, and `[EST]` for estimates.
 - **Safety first.** Any change touching power, mains wiring or the PCIe 8-pin connector needs a clear warning and a second reviewer.
 - **Licenses.** Code and docs are Apache-2.0. Don't commit model weights, firmware blobs or copyrighted content. Link to the source instead.

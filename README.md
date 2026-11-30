@@ -57,14 +57,13 @@ Other machines can join as clients or bigger tiers. For example, a laptop (Frame
 
 ## Quick start (outline)
 
-> **Status: pre-alpha / planning.** No Pithos box has been built and tested end to end yet. The steps below are the planned Milestone 1 path. Read [docs/INSTALL-DEBIAN13.md](docs/INSTALL-DEBIAN13.md) before touching hardware.
+> **Status: pre-alpha / planning.** No Pithos box has been built and tested end to end yet. The steps below are the planned Milestone 1 path. Read [docs/INSTALL](docs/INSTALL.md) (CachyOS primary, Debian/Ubuntu untested) before touching hardware.
 
 1. **Build and power the hardware safely.** Pay special attention to PCIe 8-pin polarity ([HARDWARE](docs/HARDWARE.md)).
-2. **Set up the BIOS** for VRAM split and IOMMU ([INSTALL §1](docs/INSTALL-DEBIAN13.md#1-bios)).
-3. **Install Debian 13** from netinst, without a desktop.
-4. **Install the backports kernel and Mesa** (trixie-backports: kernel 7.2.x, Mesa 26.1.x), set kernel parameters and memory tuning, and install the `cyan-skillfish-governor-smu` GPU governor.
-5. **Install Ollama on the host** with Vulkan and pull a model, e.g.
-   `ollama pull hf.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF:i1-IQ2_M`
+2. **Set up the BIOS** for VRAM split ([INSTALL §BIOS](docs/INSTALL.md#bios)).
+3. **Install CachyOS x86_64** (Arch Linux with a Bore kernel and systemd-boot) from USB, without a desktop. Debian 13 / Ubuntu 24.04+ are preserved as an untested appendix in the install guide.
+4. **Set kernel parameters** for GPU memory tuning, install the `cyan-skillfish-governor-smu` GPU governor (AUR or manual), and rebuild initramfs.
+5. **Install Ollama on the host** with Vulkan and pull a model
 6. **Install Project N.O.M.A.D. with its standard upstream installer**, then point its AI Assistant at the host Ollama: `http://<box LAN IP>:11434`.
 7. **Verify** with the checklist in the install guide, and run `tools/ollama-bench.sh` to record speeds.
 
@@ -78,6 +77,7 @@ Milestone 2 adds desktop/server mode switching, and Milestone 4 adds clustering.
 
 - **[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad)** (Crosstalk Solutions, Apache-2.0) supplies the offline library and the AI chat front end. Upstream targets Debian-based systems, with Ubuntu recommended. **Pithos Milestone 1 uses the stock upstream installer, unmodified, on Debian 13.** Debian 13 isn't on upstream's named support list, so this is [UNVERIFIED] until tested.
 - **Upstream first.** Wherever a change helps everyone, such as a Vulkan GPU path in N.O.M.A.D. or installer fixes, Pithos aims to get it merged upstream instead of carrying a fork. The fork is a bridge, not a destination.
+- M1 targets CachyOS (Arch) as the primary proven path; Debian/Ubuntu is preserved but **untested**.
 - Pithos owns the parts specific to this hardware: kernel and Mesa versions, the GPU governor, memory tuning, host Vulkan inference, mode switching, clustering, the hardware build and, later, a flashable image.
 
 Pithos is an independent community project. It isn't affiliated with Crosstalk Solutions, ASRock or AMD.
@@ -89,7 +89,7 @@ Pithos is an independent community project. It isn't affiliated with Crosstalk S
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | The layers, from base OS to clustering |
 | [HARDWARE](docs/HARDWARE.md) | Briefcase bill of materials, power, safety |
 | [HARDWARE-SINGLE](docs/HARDWARE-SINGLE.md) | Single-unit hardware (one BC-250 in an Apache 5800), measured nyacom case, closed-case cooling, BOM, clustering units over default 1G direct cable (optional 5GbE; a 5GBASE-T switch for three or more), test protocol (draft) |
-| [INSTALL-DEBIAN13](docs/INSTALL-DEBIAN13.md) | Step-by-step Milestone 1 install |
+| [INSTALL](docs/INSTALL.md) | CachyOS install guide (Debian/Ubuntu untested appendix) |
 | [MODELS](docs/MODELS.md) | Model tiers, picks per machine, the archive approach |
 | [ROADMAP](docs/ROADMAP.md) | Milestones M0-M6 |
 | [BACKLOG](docs/BACKLOG.md) | Starter issues tied to milestones |

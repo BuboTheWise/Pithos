@@ -234,6 +234,6 @@ If you still see `4194304` in a checklist, in `/etc/default/grub`, in `/etc/defa
 
 - [HARDWARE.md](../HARDWARE.md) — board overview and safety
 - [ARCHITECTURE.md](../ARCHITECTURE.md) — how these parameters fit the BC-250 enablement layer
-- [INSTALL-DEBIAN13.md](../INSTALL-DEBIAN13.md) — installation steps with condensed GPU memory settings
+- [INSTALL.md](../INSTALL.md) — install guide (CachyOS primary, Debian/Ubuntu untested appendix)
 - [VRAM Configuration](https://elektricm.github.io/amd-bc250-docs/bios/vram/) and [BIOS flashing](https://elektricm.github.io/amd-bc250-docs/bios/flashing/) in the community BC-250 docs
 - [CachyOS boot-manager configuration](https://wiki.cachyos.org/configuration/boot_manager_configuration/)

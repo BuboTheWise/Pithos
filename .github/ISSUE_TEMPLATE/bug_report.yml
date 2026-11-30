@@ -13,7 +13,7 @@ body:
     id: step
     attributes:
       label: Doc / step / script
-      placeholder: e.g. INSTALL-DEBIAN13.md section 7, or pithos-install
+      placeholder: e.g. docs/INSTALL.md step 5, or pithos-install
   - type: dropdown
     id: mode
     attributes:

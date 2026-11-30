@@ -1,6 +1,6 @@
-# Hardware: the Pithos clamshell cyberdeck
+# Hardware: the Pithos clamshell unit
 
-Each Pithos box is a **clamshell cyberdeck**: the BC-250, PSU, and cooler stack installed in a Koah weatherproof case (open for operation), with a portable monitor mounted inside the lid. No closed-case venting holes — the lid lifts up like a laptop when you're running, stays closed for transport.
+Each Pithos box is a **clamshell unit**: the BC-250, PSU, and cooler stack installed in a Koah weatherproof case (open for operation), with a portable monitor mounted inside the lid. The lid lifts up like a laptop when running; it stays closed only for transport.
 
 Boxes are **identical and standalone**. Each one is a complete library and assistant on its own. Put several on a gigabit switch and they can share load as a [cluster](ARCHITECTURE.md#6-clustering).
 
@@ -57,8 +57,7 @@ Prices are owner snapshots from late October 2026 and change constantly. Some re
 
 - The box has **no DC input and no internal battery**, by design. A DC/Powerpole input was considered and rejected to keep one simple, fused entry point. Every source has to deliver 120 V AC into the C14.
 - **Segway Cube:** use its **AC outlet**. Its DC outputs (13.6 V, 10 A max on a single port) can't run the board ([Cube manual](https://store.segway.com/media/codebaby/product-file-uploads/3085/Segway_Cube_series_user_manual_US_version__1.pdf)). Its Anderson port is an *input*.
-- **Solar budget [EST]:** at ~250 W average under load and ~75 W idle, a 1 kWh station gives roughly 3-4 hours of heavy use, or a day or more of mostly-idle library use. 200-400 W of panels can roughly keep up with light use in good sun. Measure your own numbers and add them to the docs.
-- Fit the duty cycle to the power you have. Server mode with the model unloaded, or desktop mode with a small model, uses far less energy than sustained generation.
+|- **Off-grid:** fit the duty cycle to available power. Server mode with an unloaded model, or desktop mode with a small model, uses far less energy than sustained generation. Measure your own numbers and compare against your station's capacity.
 
 ## Safety
 

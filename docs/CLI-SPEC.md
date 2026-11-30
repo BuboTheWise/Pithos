@@ -54,7 +54,9 @@ sudo pithos install [OPTIONS]
 | `--gui` / `--headless` | `PITHOS_BOOT=gui\|headless` | keep current | Default boot target (`graphical.target` or `multi-user.target`). |
 | `--no-system-upgrade` | `PITHOS_SYSTEM_UPGRADE=no` | upgrade | Skip `pacman -Syu`. Package installs can then fail on a stale database. |
 | `--no-governor` | `PITHOS_GOVERNOR=no` | install | Skip the BC-250 GPU governor (§2.7). The GPU then stays at 1500 MHz. |
-| `--acpi-fix` | `PITHOS_ACPI_FIX=yes` | off | Install the BC-250 CPU C/P-state ACPI tables in the initramfs (GOV-7, §2.7). Needs a reboot. |
+| `--no-acpi-fix` | `PITHOS_ACPI_FIX=no` | install | Skip the BC-250 CPU C/P-state ACPI tables (GOV-7, §2.7). By default they're added to the initramfs, which needs one reboot. |
+| `--aur-build-user <name>` | `PITHOS_AUR_BUILD_USER` | `pithos-aur` | Unprivileged user that runs `makepkg` (REQ-AUR). Never root. |
+| `--aur-helper <paru\|yay\|none>` | `PITHOS_AUR_HELPER` | auto | Which helper to make sure exists for the user. `none` skips it; Pithos's own builds don't need it. |
 | `--with-sensors` | `PITHOS_SENSORS=yes` | off | Install `nct6687d-dkms-git` and blacklist `nct6683`. |
 | `--reboot` | — | off | Reboot automatically at the reboot boundary, then exit 3. |
 | `--force` | — | off | Re-render and re-apply every Pithos-owned file even when its hash matches. Never skips preflight. |
@@ -101,7 +103,14 @@ The phases always run in this order. Each one ends with its own verify step. A p
 - Firewall: ufw is installed. (CachyOS enables it at install time with deny incoming and allow outgoing.)
 
 **Phase 1: System**
-- `pacman -Syu --needed --noconfirm` plus base packages: `vulkan-radeon`, `vulkan-tools`, `ufw`, `docker`, `docker-compose`, `jq`, `curl`, `git`, `base-devel`, and `paru` (CachyOS repo; built from AUR on plain Arch). AUR builds run as `--user`, never as root.
+- `pacman -Syu --needed --noconfirm` plus base packages: `vulkan-radeon`, `vulkan-tools`, `ufw`, `docker`, `docker-compose`, `jq`, `curl`, `git`, and `base-devel`.
+- **AUR access** (REQ-AUR): CachyOS no longer preinstalls an AUR helper (installer 26.06). Detect `paru`/`yay`. If neither is there, `pacman -S --needed --noconfirm paru` from the `cachyos` repo; on plain Arch, bootstrap `paru-bin` from the AUR. Create the build user `pithos-aur` (system user, no sudo, nologin). Pithos's own AUR packages are installed with `aur_install <pkg>`:
+  1. clone or pull the AUR repo as `pithos-aur`;
+  2. root installs the repo deps from `.SRCINFO` (`--asdeps`), and an AUR-only dependency is a FAIL;
+  3. `pithos-aur` runs `makepkg --cleanbuild --noconfirm --nodeps`, which verifies checksums. Pithos never passes `--skipchecksums`, `--skipinteg` or `--skippgpcheck`, and refuses `SKIP` sums on non-VCS sources;
+  4. root runs `pacman -U --needed --noconfirm` on the result.
+  - A rebuild happens only when the AUR version (or, for `-git` packages, the upstream commit) is newer. `pithos update` is the update path.
+  - Helpers aren't used for Pithos's builds, because `paru`/`yay` call `sudo` themselves and would prompt.
 - Kernel parameters: `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. These live in **one** file, `/usr/local/share/pithos/params.env`, which the installer, `pithos check` and the (M2) boot-entry generator all read.
   - **Limine (preferred):** edit `KERNEL_CMDLINE[default]` **and** every per-kernel `KERNEL_CMDLINE["..."]` line in `/etc/default/limine`, then run `limine-mkinitcpio`.
   - **GRUB (supported):** edit `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run `grub-mkconfig -o /boot/grub/grub.cfg`.
@@ -113,15 +122,17 @@ The phases always run in this order. Each one ends with its own verify step. A p
 - **Reboot boundary:** if the live `/proc/cmdline` lacks the params, or the running kernel's modules directory is gone after the upgrade, set `reboot_required`, finish phases 2-5 (they don't depend on the new params), skip the GPU-dependent verify steps in phase 3, and exit **3**.
 
 **Phase 2: GPU governor and BC-250 power** (REQ-GOV; background in §2.7)
-- Unless `--no-governor`: `paru -S --needed cyan-skillfish-governor-smu` as `--user`. Fallback: download the release tarball and verify it against its `.sha256` asset. Don't run the repo's `scripts/install.sh` unattended: it installs the repo's `config.toml`, which has `set-method = "kernel"`.
+- Unless `--no-governor`: `aur_install cyan-skillfish-governor-smu` (phase 1, REQ-AUR). The package installs the shipped `default-config.toml` as its config and keeps your edits (`backup=`). Fallback: download the release tarball and verify it against its `.sha256` asset. Don't run the repo's `scripts/install.sh` unattended: it installs the repo's `config.toml`, which has `set-method = "kernel"`.
 - Stop and disable any other governor unit (`oberon-governor`, `cyan-skillfish-governor`, `cyan-skillfish-governor-tt`) with a WARN. The SMU unit already declares `Conflicts=` with them.
 - Config `/etc/cyan-skillfish-governor-smu/config.toml`: if it's missing, install the release's `default-config.toml` (SMU method, `frequency-range` 1000-1850 MHz, throttle 85 °C / recover 75 °C, shipped `[[safe-points]]`). Pithos **never** rewrites an existing config, with one exception: any `[[safe-points]]` voltage below **700 mV** is raised to 700 mV, with a backup and a WARN.
 - `systemctl enable --now`. Restart only if the config hash changed (the governor reads its config only at start).
-- `--acpi-fix` (GOV-7): SKIP if `/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver` already exists. Otherwise:
+- **ACPI fix, default on** (GOV-7; `--no-acpi-fix` skips it): SKIP if `/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver` already exists (the BIOS already provides the tables). Otherwise:
   - fetch the latest [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix/releases) release tables into `/etc/initcpio/acpi_override/` and remove any other `SSDT-*.aml` there;
   - add `acpi_override` after `microcode` in `HOOKS=` in `/etc/mkinitcpio.conf` (token-aware edit, backed up);
   - rebuild with `limine-mkinitcpio` (Limine) or `mkinitcpio -P` (GRUB);
-  - set `reboot_required`. The CPU governor stays at the kernel default (`schedutil`).
+  - record the tables' sha256 in state;
+  - set `reboot_required` (exit **3**).
+  - The CPU governor stays at the kernel default (`schedutil`).
 
 **Phase 3: Ollama (Vulkan)**
 - `pacman -S --needed ollama-vulkan` (pulls `ollama`). The binary is `/usr/bin/ollama`, models live in `/var/lib/ollama`, and the unit is the package's `ollama.service`.
@@ -228,7 +239,7 @@ Sources were checked on 2026-11-30. Numbers are community measurements on other 
 |---|---|---|---|
 | **`cyan-skillfish-governor-smu`** (filippor; Rust, MIT; AUR 0.4.15, 2026-11-04) | Sets GPU clock and voltage through SMU firmware calls, so it needs no kernel patch. It follows GPU load and has thermal throttling. Shipped defaults: 1000-1850 MHz, 85 °C throttle / 75 °C recover, a 500-2000 MHz voltage curve from 700 to 960 mV. Its unit has `Conflicts=` with the older governors. | **On** (GOV-1 to GOV-4) | [repo (smu branch)](https://github.com/filippor/cyan-skillfish-governor), [AUR](https://aur.archlinux.org/packages/cyan-skillfish-governor-smu), [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
 | `oberon-governor` (original two-state, C++) and `cyan-skillfish-governor-tt` | Older governors. Oberon needs the extended-frequency kernel patch to reach the top clocks, and so does `-tt`. | Disabled if found | [filippor/oberon-governor](https://github.com/filippor/oberon-governor), [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
-| **ACPI fix** (`SSDT-CPU`, `SSDT-PST`, `SSDT-STUBS`; MIT; release v1.1.1, 2026-10-05) | The stock firmware's CPU idle table never loads, and it publishes no P-states. These tables give the CPU C-states and 8 frequency steps from 800 MHz to 3.2 GHz (it boosts to about 3.5 GHz), and clear the boot-time ACPI errors. On CachyOS they go in through the mkinitcpio `acpi_override` hook, the same way on Limine and GRUB. The older `bc250-collective` repo is archived and points here. | **Opt-in** `--acpi-fix` (GOV-7) | [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix) |
+| **ACPI fix** (`SSDT-CPU`, `SSDT-PST`, `SSDT-STUBS`; MIT; release v1.1.1, 2026-10-05) | The stock firmware's CPU idle table never loads, and it publishes no P-states. These tables give the CPU C-states and 8 frequency steps from 800 MHz to 3.2 GHz (it boosts to about 3.5 GHz), and clear the boot-time ACPI errors. On CachyOS they go in through the mkinitcpio `acpi_override` hook, the same way on Limine and GRUB. The older `bc250-collective` repo is archived and points here. | **On** by default, `--no-acpi-fix` (GOV-7) | [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix) |
 | CPU frequency governor | With the ACPI fix: `acpi-cpufreq` with the kernel default (`schedutil`). Without it there is no cpufreq at all. | Kernel default (GOV-8) | [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix), [mendesrr/bc250-acpi-fix-updated-8c](https://github.com/mendesrr/bc250-acpi-fix-updated-8c) |
 | `power_dpm_force_performance_level`, `pp_od_clk_voltage` | Manual GPU sysfs controls. The governor drives the clocks (SMU method), and manual writes would fight it. | Never touched (GOV-9) | [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
 | Undervolting or overclocking (custom `[[safe-points]]`, above 2000 MHz) | Board-specific. Undervolting at the top of the curve can cause silent output corruption (a model that runs but is subtly wrong) rather than a crash. | **Never automated**; you edit the config by hand, and Pithos keeps your edit | [wdonega/bc250-llm-setup §7](https://github.com/wdonega/bc250-llm-setup), [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
@@ -270,8 +281,9 @@ Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a on
 | 18 | `reboot` | `reboot_required` is false | WARN |
 | 19 | `mem-budget` | every audited `nomad_*` container has the `mem_limit` from REQ-NOM; in GUI mode `MemAvailable` ≥ 1 GiB with the default model loaded | WARN; also WARN per unlimited `nomad_*` container |
 | 20 | `gpu-thermal` | GPU edge temp < 85 °C and `sclk` reported (hwmon `temp1_input`, `pp_dpm_sclk`) | WARN, with the "cooling first, then lower `frequency-range.max`" hint |
-| 21 | `cpu-power` | INFO: `scaling_driver`, CPU governor, C-states. With `--acpi-fix`: three SSDT tables loaded and 8 P-states | WARN if `--acpi-fix` is set but the tables aren't loaded |
+| 21 | `cpu-power` | `scaling_driver` is present, 8 P-states (800000-3200000), C2 in idle states, three SSDT tables loaded (or the BIOS provides them) | WARN (SKIP with `--no-acpi-fix`) |
 | 22 | `nomad-updates` | the last N.O.M.A.D. update was healthy; reports hold status and whether upstream's compose has changed since the shipped copy | WARN on `nomad-upstream-changed`, a failed last update, or hold left on for over 30 days |
+| 23 | `aur` | build user `pithos-aur` exists with no sudo; helper recorded in state is present; each Pithos AUR package is installed and not older than the AUR | WARN (newer version on AUR: "run `pithos update`"); FAIL if a Pithos AUR package is missing |
 
 Example output on the reference box: GPU `AMD BC-250 (RADV GFX1013)`. Example output must never show a different GPU or a made-up version number.
 
@@ -303,7 +315,7 @@ sudo pithos toggle headless --keep-nomad   # with a server model: don't stop N.O
 sudo pithos uninstall [--dry-run] [--purge-models] [--purge-nomad] [--purge-hermes]
 ```
 
-Removes everything in the manifest: the drop-in, the warm-up unit, the `acpi_override` hook token and the Pithos-installed SSDT tables (followed by an initramfs rebuild), Pithos ufw rules and the `DOCKER-USER` block, `/usr/local/share/pithos`, and `/etc/pithos`. Restores the backed-up bootloader, fstab and modprobe files, or, if those were edited since, removes just the Pithos tokens. Packages stay installed. Models, N.O.M.A.D. data and the Hermes profile are removed only with the matching `--purge-*` flag. Running it twice reports `0 changed` the second time. Exit codes are the same as for install.
+Removes everything in the manifest: the `pithos-aur` user and `/var/lib/pithos/aur` (AUR-built packages and the helper stay installed), the drop-in, the warm-up unit, the `acpi_override` hook token and the Pithos-installed SSDT tables (followed by an initramfs rebuild), Pithos ufw rules and the `DOCKER-USER` block, `/usr/local/share/pithos`, and `/etc/pithos`. Restores the backed-up bootloader, fstab and modprobe files, or, if those were edited since, removes just the Pithos tokens. Packages stay installed. Models, N.O.M.A.D. data and the Hermes profile are removed only with the matching `--purge-*` flag. Running it twice reports `0 changed` the second time. Exit codes are the same as for install.
 
 ---
 
@@ -363,7 +375,8 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 | All six upstream services, MySQL defaults, no limits | admin, mysql (tuned), redis; updater dropped; dozzle and disk-collector optional; `mem_limit` everywhere | 16 GB memory budget; one update path; fewer Docker-socket mounts |
 | Remote-Ollama URL typed in the UI (LAN IP) | Scripted via N.O.M.A.D.'s API with `host.docker.internal:11434` | Unattended; `nomad_ollama` never created; survives DHCP |
 | N.O.M.A.D. updates by its own updater sidecar | `pithos update` (REQ-NUP): pull, MySQL dump gate, recreate only what changed, app updates through the admin API, one rollback generation, `--nomad-hold` | One update path; recoverable migrations |
-| Governor: install, plus 700 mV guard only | Shipped default config, kept if edited; conflicting governors disabled; thermal check; `--acpi-fix` opt-in (§2.7) | D14 |
+| Governor: install, plus 700 mV guard only | Shipped default config, kept if edited; conflicting governors disabled; thermal check; ACPI fix default on with `--no-acpi-fix` (§2.7) | D14 |
+| `paru` assumed present; AUR builds "as `--user`" via `paru -S` | REQ-AUR: helper detect/bootstrap; `pithos-aur` build user; `makepkg` with checksums + `pacman -U` as root | CachyOS dropped preinstalled paru; helpers prompt for sudo |
 | `nomad.service` as `User=ollama` | none; Docker restart policy | The ollama user can't drive Docker; upstream already sets restart |
 | fstab `UUID=___` placeholder | `--content-disk` or WARN | A placeholder can break boot |
 | Hermes `config.json` at a hard-coded home path | Hermes installed, then configured with `hermes config set` as `$SUDO_USER` | Hermes uses `config.yaml`; OPSEC |

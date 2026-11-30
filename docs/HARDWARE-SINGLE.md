@@ -1,4 +1,8 @@
-# Hardware: the single Pithos unit (bottom-panel pull-fan cooling) and clustering atomic units
+# ⚠️ SUPERSEDED — Use HARDWARE.md instead
+
+This document contained an alternative enclosure design that was **abandoned in favor of the clamshell cyberdeck form factor**. Its contents (vented panel, pull fan, passive cooling with lid closed) do not reflect the current Pithos hardware plan.
+
+**Current design is in [HARDWARE.md](../HARDWARE.md)**: a Koah weatherproof case (B0C5Y35HVK) running open like a laptop, with lid-mounted monitor and no internal venting holes.
 
 **Status: DRAFT for owner review. Not committed, not pushed, no issues filed.**
 
@@ -13,13 +17,13 @@ Legend (same as HARDWARE.md): **[UNVERIFIED]** = not confirmed on a built unit. 
 ## Design in one page
 
 - **The nyacom case stays unmodified.** Its case-fan opening and its slotted exhaust are on the **same face** (the "shared face"). Both are now **[MEASURED]** from the STL files: a **Ø118 mm** fan opening 265 mm from the I/O end and **eight slanted 76 x 6 mm slots** (the "neo" cover) that together are only **35.9 cm2 open**.
-- **One vented panel: the base's bottom panel.** The nyacom case sits with its **shared face pressed flat against the INSIDE of that panel** on thin **3 mm bumper pads** (vibration only, **no seal**), held there by printed hold-down brackets on the long sides. Cut only **one round fan hole** and **intake window A** over the case-fan opening (plus a small cabin make-up window B). The lid is **not** cut, so it stays usable as the NexDock/keyboard shelf.
+- **One vented panel: the base's bottom panel.** The nyacom case sits with its **shared face pressed flat against the INSIDE of that panel** on thin **3 mm bumper pads** (vibration only, **no seal**), held there by printed hold-down brackets on the long sides. Cut only **one round fan hole** and **intake window A** over the case-fan opening (plus a small cabin make-up window B). The lid is **not** cut.
 - **Pull fan bolted directly to the OUTER face of the panel** over the round hole, **no internal shunt, hood or collar**. The part of the slot field outside the hole is simply **blocked by the panel**. Push/pull: the board's heatsink fan **pushes**, the Noctua **pulls**.
 - **The fan is the Noctua NF-A14x25 G2 (140 mm) on a Ø130 mm hole**, not the biggest fan that fits. The 200 mm NF-A20 also fits the Apache 5800 floor, but the slots restrict the flow so much that the G2's pressure wins (about **24 CFM vs 18 CFM** for the pull fan alone [EST]); the Ø130 hole still exposes **86%** of the slot area. See "Pull fan".
 - **There is no real seal anywhere.** The pull fan draws air out of the **whole enclosure** (case air, PSU heat) through the open slots and the gaps, and make-up air leaks in through windows A and B. Whether that clears the PSU heat is a **test item**.
 - **Cable clearance at the ends:** **80 mm at the I/O end and 95 mm at the PSU/AC end** on the Apache 5800 (**60 / 55 mm minimum**, which is all the Apache 4800 can give). The brackets sit on the long sides only.
 - **The only shunt is outside:** a printed **external deflector hood** over the fan. It sends the hot exhaust away from the intake windows and doubles as the rain-shed and the transport-cap mount.
-- **Orientation.** Closed and running, the case **lies on its lid, panel UP**. **Upright**, the lid drops down as a NexDock or keyboard shelf and the panel faces **sideways**: keep **100 mm or more [EST]** clear around the hood outlets. Panel facing down is not supported.
+- **Orientation.** Closed and running, the case **lies on its lid, panel UP**. **Upright**, the lid drops down and the panel faces **sideways**: keep **100 mm or more [EST]** clear around the hood outlets. Panel facing down is not supported.
 - **Waterproofing is not a goal.** The target is **dust plus light splash/drip resistance**: washable filters, fan grill, hood, louvered intake hoods and **magnetic transport caps** that close every opening when packed, with a **reed-switch interlock** so the board cannot be powered with a cap on.
 - **Brand rule (owner):** no Chinese-headquartered hardware brands for network gear; see "Brand check".
 
@@ -238,7 +242,7 @@ D2 source: [d2-interlock.d2](diagrams/d2-interlock.d2)
 | Mains inlet, PSU, RJ45 bulkhead | Fused C14, Apevia ITX-PFC500W, "RJ45 bulkhead (with cap)" | Unchanged, now with named parts (see BOM) and a PSU reliability caution. | |
 | Covers | "Printed plenums, filters" | **New:** washable filters, grill, external hood, louvered intake hoods, magnetic transport caps, reed interlock. | Dust and splash/drip target. |
 
-Everything else (board, storage, content disk, NexDock, off-grid, safety, no DC input) is **unchanged** from HARDWARE.md.
+Everything else (board, storage, content disk, off-grid, safety, no DC input) is **unchanged** from HARDWARE.md.
 
 ## Layout, airflow, power, network
 
@@ -314,7 +318,7 @@ Full table with links: [diagrams/bom-single.csv](diagrams/bom-single.csv). "Veri
 | 23 | NVMe SSD 1TB | 1 | OS and models | none | **TBD** | as HARDWARE.md |
 | 24 | Content disk 2TB+ | 1 | N.O.M.A.D. library | none | **TBD** | as HARDWARE.md |
 | 25 | Thermal pads/plate for rear GDDR6 | 1 | Back-side memory cooling | none | **TBD** | No VRAM/VRM sensors |
-| 26 | USB + video panel pass-throughs | 1 | Keyboard/display (NexDock) | none | **TBD** |  |
+| 26 | USB + video panel pass-throughs | 1 | Keyboard/display (portable) | none | **TBD** |  |
 | 27 | Optional PWM fan controller or 12 V speed knob (e.g. Noctua NA-FC1) | 0-1 | Quieter pull fans at low load | none | **TBD** | Not needed for the first closed-case test; run the pull fan at full 1500 rpm first |
 | 28 | Fan tach / over-temperature watchdog (software on each board; optional nice-to-have) | 1 | Optional alert if a pull fan stalls | none | **TBD** | Nice to have, not required: the board's own thermal throttle still applies. See Open questions |
 

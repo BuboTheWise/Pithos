@@ -4,7 +4,7 @@ Pithos is built in layers. Each layer depends only on the ones below it, so each
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ 6. Clustering       llama.cpp RPC across 2-3 briefcases (M4) │
+│ 6. Clustering       llama.cpp RPC across 2-3 Pithos units (M4) │
 ├──────────────────────────────────────────────────────────────┤
 │ 5. Mode switching   desktop / server / cluster targets (M2)  │
 ├──────────────────────────────────────────────────────────────┤
@@ -18,7 +18,7 @@ Pithos is built in layers. Each layer depends only on the ones below it, so each
 ├──────────────────────────────────────────────────────────────┤
 │ 1. Base OS          vanilla Debian 13 trixie + backports     │
 └──────────────────────────────────────────────────────────────┘
-          hardware: BC-250 briefcase (docs/HARDWARE.md)
+          hardware: Pithos clamshell cyberdeck (docs/HARDWARE.md)
 ```
 
 ## 1. Base OS
@@ -81,7 +81,7 @@ One box, three roles, picked at boot (and switchable later):
 
 ## 6. Clustering
 
-Two or three identical briefcases on a gigabit switch can pool memory to run models too big for one box.
+Two or three identical Pithos clamshell units on a gigabit switch can pool memory to run models too big for one box.
 
 ```
  head box                                  worker boxes

@@ -70,12 +70,28 @@ sudo dmesg | grep -i gtt              # about 15466M
 
 ---
 
-## Step 3: GPU governor (and optional CPU ACPI fix)
+## Step 3: AUR access, GPU governor and CPU ACPI fix
 
-Without a governor the BC-250's GPU sits at a fixed 1500 MHz. The community SMU governor idles it at 1000 MHz and ramps it to 1850 MHz under load. It throttles at 85 °C and recovers at 75 °C, and needs no kernel patch. `pithos install` does this step by default. The background, sources and measured effects are in [CLI-SPEC §2.7](CLI-SPEC.md#27-bc-250-power-stack-governor-acpi-fix).
+`pithos install` does all of this step by default (opt out with `--no-governor` / `--no-acpi-fix`). The background, sources and measured effects are in [CLI-SPEC §2.7](CLI-SPEC.md#27-bc-250-power-stack-governor-acpi-fix).
+
+**AUR access.** CachyOS no longer preinstalls an AUR helper (installer 26.06 dropped `paru` in favour of Shelly). `paru` is still in the CachyOS repo:
 
 ```fish
-paru -S --needed cyan-skillfish-governor-smu
+type -q paru; or type -q yay; or sudo pacman -S --needed paru
+```
+
+On plain Arch, bootstrap it from the AUR as your normal user, never as root:
+
+```fish
+sudo pacman -S --needed base-devel git
+git clone https://aur.archlinux.org/paru-bin.git /tmp/paru-bin
+cd /tmp/paru-bin; and makepkg -si
+```
+
+**GPU governor.** Without one the GPU sits at a fixed 1500 MHz. `cyan-skillfish-governor-smu` idles it at 1000 MHz and ramps it to 1850 MHz under load. It throttles at 85 °C, recovers at 75 °C, and needs no kernel patch. It's in the AUR only.
+
+```fish
+paru -S --needed cyan-skillfish-governor-smu     # or: yay -S --needed …
 # Only one GPU governor may run:
 for u in oberon-governor cyan-skillfish-governor cyan-skillfish-governor-tt
     systemctl is-active -q $u; and sudo systemctl disable --now $u
@@ -86,15 +102,13 @@ sudo systemctl enable --now cyan-skillfish-governor-smu
 - Keep the shipped `/etc/cyan-skillfish-governor-smu/config.toml`. **Never set a voltage below 700 mV.** If you build from source, don't keep the repo's `config.toml` (it has `set-method = "kernel"`); use `default-config.toml`.
 - Don't undervolt or overclock with Pithos. If the GPU runs hot, fix the cooling first, then lower `[frequency-range] max` (for example to 1500) and run `sudo systemctl restart cyan-skillfish-governor-smu`.
 
-Check it:
-
 ```fish
 systemctl status cyan-skillfish-governor-smu
 cat /sys/class/drm/card*/device/pp_dpm_sclk     # ~1000 MHz idle, higher under load
 cat /sys/class/drm/card*/device/hwmon/hwmon*/temp1_input   # GPU edge, millidegrees C
 ```
 
-**Optional: CPU C/P-state ACPI fix** (`pithos install --acpi-fix`). It lowers idle power and heat. Inference speed doesn't change. Use [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix) (the older `bc250-collective` repo is archived). The same steps work on Limine and GRUB, because the tables live in the initramfs. Skip this if `/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver` already exists (your BIOS provides the tables).
+**CPU C/P-state ACPI fix.** It gives the CPU idle states and frequency scaling, which lowers idle power and heat. Inference speed doesn't change. Use [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix) (the older `bc250-collective` repo is archived). The same steps work on Limine and GRUB, because the tables live in the initramfs. Skip this if `/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver` already exists (your BIOS provides the tables).
 
 ```fish
 sudo mkdir -p /etc/initcpio/acpi_override
@@ -264,7 +278,7 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 [Fred78290/nct6687d](https://github.com/Fred78290/nct6687d) via DKMS, with `nct6683` blacklisted. No VRAM or VRM sensors — check the backplate temperature by touch or with an IR thermometer.
 
 ```sh
-# CachyOS: from AUR
+# CachyOS: from AUR (or `pithos install --with-sensors`)
 paru -S nct6687d-dkms-git
 
 # Arch manual: git clone + makepkg

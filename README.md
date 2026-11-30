@@ -74,6 +74,7 @@ Two models are tested and working on a BC-250. Details, and the untested "report
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | The software layers, from base OS to clustering |
 | [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones and starter issues |
 | [INSTALLER-REQUIREMENTS](docs/INSTALLER-REQUIREMENTS.md) / [CLI-SPEC](docs/CLI-SPEC.md) | Requirements, acceptance criteria and command spec for the `pithos` installer and updater (`install`, `check`, `toggle`, `uninstall`). **Not built yet**; install by hand from INSTALL.md |
+| [nomad/](nomad/README.md) | Pithos-maintained N.O.M.A.D. compose file: service audit, memory limits, diff from upstream |
 | [BC250-HARDWARE-REFERENCE](docs/hardware/BC250-HARDWARE-REFERENCE.md) | Board details, power, LEDs, quirks |
 | [CONTRIBUTING](CONTRIBUTING.md) | How to help, including hardware reports |
 | [archive/](docs/archive/README.md) | Dropped designs and old docs, kept for reference only |

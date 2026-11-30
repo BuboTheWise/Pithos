@@ -1,49 +1,92 @@
 # Hardware: the Pithos clamshell unit
 
-Each Pithos box is a **clamshell unit**: the BC-250, PSU, and cooler stack installed in a Koah weatherproof case (open for operation), with a portable monitor mounted inside the lid. The lid lifts up like a laptop when running; it stays closed only for transport.
+A Pithos box is a **clamshell unit**. A BC-250 in its nyacom FlexATX case (with the Apevia PSU inside) sits at the hinge of a Koah 18×14×7 hard case. A portable monitor is mounted in the lid and a compact keyboard lies on a plate over the base. It **runs with the lid open**, like a laptop, and the lid closes only for transport, with the power off.
 
-Boxes are **identical and standalone**. Each one is a complete library and assistant on its own. Put several on a gigabit switch and they can share load as a [cluster](ARCHITECTURE.md#6-clustering).
+Each box is complete on its own. Optional extras: the [Elpis](elpis/README.md) solar power case, and [clustering](ARCHITECTURE.md#6-clustering) several boxes over Ethernet.
 
-Legend: **[UNVERIFIED]** = not yet confirmed on a built unit. **[EST]** = estimate. **TBD** = placeholder for a community-confirmed value.
+Legend: **[UNVERIFIED]** = not yet confirmed on a built unit. **[EST]** = estimate. **PLACEHOLDER** = a sensible spec until the exact part is chosen.
 
 ## The board: ASRock/AMD BC-250
 
 | | |
 |---|---|
 | APU | AMD "Cyan Skillfish": 6 Zen 2 cores, RDNA-class GPU (`gfx1013`), 24 CU stock (40 CU with the optional unlock) |
-| Memory | 16 GB GDDR6, shared between CPU and GPU (512 MB UMA carve-out; the GPU uses the rest through 16 GiB GTT) |
+| Memory | 16 GB GDDR6, shared between CPU and GPU (512 MB UMA carve-out; the GPU uses the rest through GTT, see [BC250-GPU-MEMORY](hardware/BC250-GPU-MEMORY.md)) |
 | Storage | One M.2 NVMe slot (PCIe 2.0 x2, so any cheap NVMe works) |
 | Power | One PCIe 8-pin 12 V input |
 | Outputs | DisplayPort, gigabit Ethernet, USB |
 
-References: [BC-250 community docs](https://elektricm.github.io/amd-bc250-docs/), [specifications](https://elektricm.github.io/amd-bc250-docs/hardware/specifications/), [mothenjoyer69/bc250-documentation](https://github.com/mothenjoyer69/bc250-documentation), [akandr/bc250 (LLM benchmarks)](https://github.com/akandr/bc250).
+Full reference: [BC250-HARDWARE-REFERENCE](hardware/BC250-HARDWARE-REFERENCE.md). Community docs: [BC-250 docs](https://elektricm.github.io/amd-bc250-docs/), [mothenjoyer69/bc250-documentation](https://github.com/mothenjoyer69/bc250-documentation), [akandr/bc250 (LLM benchmarks)](https://github.com/akandr/bc250).
 
-## Bill of materials (reference build)
+## Bill of materials (one unit)
 
-Prices are owner snapshots from late October 2026 and change constantly. Some retailer pages block automated link checks, so they're named here without links. Search by name or part number.
+Links and prices were checked on **2026-11-30**. Prices move constantly. Rows marked **PLACEHOLDER** are sensible specs, not chosen parts; they'll be replaced with exact parts.
 
-| # | Part | Notes | Price (USD) |
-|---|---|---|---|
-| 1 | ASRock/AMD BC-250 board | Used/surplus market | TBD |
-| 2 | Apevia ITX-PFC500W FlexATX PSU | 12 V ~33 A. Has headroom for the 40-CU unlock. | ~49.99 |
-| 3 | Koah Weatherproof Hard Case 18×14×7 in (Amazon [B0C5Y35HVK](https://www.amazon.com/dp/B0C5Y35HVK)) | Polypropylene, weatherproof with pressure valve, customizable foam. Interior TBD — measure and cut foam to fit BC-250 + PSU + cooler stack. Replaceable if damaged in field. | ~54.99 |
-| 4 | Fused IEC **C14** panel inlet | The **only** power entry. 5×20 mm **6.3 A slow-blow** fuse. Earth bonded to PE. | TBD |
-| 5 | 120 mm high-static-pressure fan (Noctua NF-A12x25 or equivalent) | Single large fan for intake, with filter pad. Mounted on the lower case lip or interior wall to blow across the board. | TBD |
-| 6 | NVMe SSD, 1 TB | OS and models | TBD |
-| 7 | Content disk (2 TB+ HDD or SSD) | N.O.M.A.D. library, mounted at `/opt/project-nomad/storage` | TBD |
-| 8 | RJ45 bulkhead mount + USB pass-through cable for lid-side panel | Lip-mounted RJ45 bulkhead with protective cap; short cable to the lip for the user panel. No internal case drilling needed. | TBD |
-| 9 | Thermal pads/plate for the GDDR6 on the back of the board | The board has **no VRAM/VRM sensors**. Ensure good contact between thermal pad and cooler plate or interior wall. | TBD |
-| | **Complete box target** | | **~520-570 [EST]** |
+### Core
 
-### Shared kit (one per group, not per box)
+| # | Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|---|
+| 1 | ASRock/AMD **BC-250** board | 1 | Used/surplus market | varies | Stock heatsink. |
+| 2 | **nyacom BC-250 Industrial Style Case for FlexATX**, printed kit | 1 | [eBay (seller's printed kit)](https://www.ebay.com/itm/236997099720?var=537406080449); free STLs on [Printables 1737913](https://www.printables.com/model/1737913) | 94.42 | Holds the board and the PSU. Buying the kit supports the designer. STLs are CC BY-NC-SA. |
+| 3 | **ARCTIC P12 Pro PST** 120 mm fan (not the LN version) | 1 | [Amazon B0DJDBV48H](https://www.amazon.com/dp/B0DJDBV48H) | 6.49 | The board fan inside the nyacom case. Skip it if your kit came with the fan option. |
+| 4 | **Apevia ITX-PFC500W** FlexATX PSU | 1 | [Amazon B0CWN59YCZ](https://www.amazon.com/dp/B0CWN59YCZ) | 49.99 | Fully modular, 12 V ~33 A. Has headroom for the 40-CU unlock. Mounts inside the nyacom case. |
+| 5 | **Koah Weatherproof Hard Case 18×14×7 in** | 1 | [Amazon B08P52GLJQ](https://www.amazon.com/dp/B08P52GLJQ) | 54.99 | The clamshell. Polypropylene, pressure valve, pick-and-pluck foam. (B0C5Y35HVK is the same case under another listing.) |
+| 6 | NVMe SSD, M.2 2280, 1 TB | 1 | **PLACEHOLDER**, any brand | ~60 [EST] | OS and models. The slot is PCIe 2.0 x2, so a fast drive buys nothing. |
+| 7 | Content disk, 2 TB+ SSD | 1 | **PLACEHOLDER**, any brand | ~100 [EST] | N.O.M.A.D. library, mounted at `/opt/project-nomad/storage`. USB 3 external or internal, whichever fits the layout. |
 
-| Part | Purpose |
-|---|---|
-| Portable monitor for clamshell lid (e.g. 13-15" DP/USB-C screen) | Mounted inside the case lid; see "Clamshell Deployment" below |
-| NETGEAR Plus (smart managed) gigabit switch, 5- or 8-port | Connects Pithos units for clustering, plus a laptop client |
-| Short Cat6 patch cables | One per box |
-| Inverter: **Victron Phoenix 12/800** (120 V, pure sine) | Runs a box from any 12 V battery or vehicle. Stored in the kit. **[UNVERIFIED]: check the continuous rating against the peaks below.** |
-| Power station: e.g. **Segway Cube** plus **200-400 W** of portable solar | Off-grid power through the station's **AC outlet** |
+### Display, input and mounting
+
+| # | Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|---|
+| 8 | **ARZOPA A1M 17.3"** 1080p portable monitor | 1 | [Amazon B0H8FCP8YT](https://www.amazon.com/dp/B0H8FCP8YT) | 109.99 | Mounted in the lid. Matte panel. |
+| 9 | **Logitech MX Keys Mini** keyboard | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color) | 75.99 | Bluetooth or USB-C wired. Its rear riser drops through a slot in the lip plate so it lies flat. |
+| 10 | Mouse | 1 | Any small Bluetooth mouse (the reference kit uses a Logitech Pebble) | — | |
+| 11 | Self-adhesive N52 neodymium disc magnets, 12×2 mm (50-pack) | 1 | [Amazon B0G56BRJ83](https://www.amazon.com/dp/B0G56BRJ83) | 24.99 | Holds the monitor in the lid: about four discs at the corners, inboard of the kickstand strip and clear of the speaker grille. |
+| 12 | **3M VHB 5952** tape, 1/2 in × 15 ft | 1 | [Amazon B01BT0A6MG](https://www.amazon.com/dp/B01BT0A6MG) | 12.54 | Only where something bonds to the polypropylene case. |
+| 13 | **3M Primer 94** pens (10-pack) | 1 | [Amazon B005LDKZ2Y](https://www.amazon.com/dp/B005LDKZ2Y) | 21.63 | Polypropylene needs primer for VHB to hold. |
+| 14 | Monitor screen protection | 1 | **PLACEHOLDER**: a removable filter or framed acrylic sheet | TBD | **Nothing may stick to the LCD.** The lid closes on the screen. |
+
+### Bezels, ports and cables
+
+The nyacom case sits between two printed side bezels that center it in the Koah. The bezels carry **keystone openings**, so every external port is a native connector on a short keystone pigtail. Power goes on the right bezel; USB, video and Ethernet on the left. A printed plate around the case lip covers the base and has cutouts for the board, the keystones and the keyboard.
+
+| # | Part | Qty | Spec | Notes |
+|---|---|---|---|---|
+| 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
+| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design, TBD | Cutouts for the BC-250, keystones and keyboard riser. |
+| 17 | Power inlet keystone / panel inlet, IEC **C14**, fused | 1 | **PLACEHOLDER**: C14 keystone or snap-in inlet with a 5×20 mm **6.3 A slow-blow** fuse, plus a short C13 lead to the PSU | Right bezel. The only power entry. Earth must stay bonded. |
+| 18 | Ethernet keystone pigtail | 1 | **PLACEHOLDER**: Cat6 RJ45 keystone coupler + 0.3 m patch | Left bezel. |
+| 19 | USB 3.0 keystone pigtails | 2 | **PLACEHOLDER**: USB-A 3.0 female keystone to male, ~0.3 m | Left bezel. Keyboard dongle, content disk, flash drives. |
+| 20 | Video keystone pigtail | 1 | **PLACEHOLDER**: DisplayPort (or HDMI) keystone + 0.3 m cable from the board's DP | Left bezel, for an external monitor. |
+| 21 | Lid monitor cable | 1 | **PLACEHOLDER**: DP-to-USB-C (DP Alt Mode) or mini-HDMI cable, ~0.5 m, right-angle ends | Board DP to the A1M. Route it through the hinge with slack and a sleeve. Check the A1M's input ports before buying. |
+| 22 | Monitor power | 1 | **PLACEHOLDER**: USB-C power for the A1M from a USB port or a small USB-C supply | Check whether the A1M can run from the DP Alt Mode cable alone. |
+| 23 | Thermal pads for the back-side GDDR6 | 1 | **PLACEHOLDER**: 1-2 mm pads | The board has **no VRAM or VRM sensors**. |
+
+### Known cost
+
+Rows 2-5 and 8-13 come to about **US $451**. Add the BC-250, the two drives (~$160 [EST]), the placeholder pigtails and cables (~$40-60 [EST]) and filament.
+
+## Layout
+
+```
+          lid (open ~100-120°)
+  ┌──────────────────────────────────┐
+  │   ARZOPA A1M 17.3" (magnets)     │
+  └──────────────────────────────────┘
+  ════════════ hinge ═════════════════
+  ┌──────────────────────────────────┐
+  │ [L bezel] nyacom case [R bezel]  │  BC-250 + Apevia PSU at the hinge
+  │  RJ45 USB DP       fan    C14    │  keystone ports on the bezels
+  │──────────────────────────────────│
+  │   lip plate + MX Keys Mini       │
+  │   cable storage under the plate  │
+  └──────────────────────────────────┘
+```
+
+- **Airflow.** The nyacom case's fan pulls air through the stock heatsink. With the lid open, the case's air exchanges freely with the room. Keep the fan intake and exhaust clear of the lid, the foam and the cable storage.
+- **Lid-closed means off.** Never run it closed: 220-370 W of heat has nowhere to go.
+- **Cable storage.** Spare cables, adapters and small tools ride under the plate. Add foam dividers so nothing rattles into the fan.
+- **Monitor storage.** The lid closes onto the screen. Pad the lid and protect the screen without anything sticking to it (row 14).
 
 ## Power
 
@@ -53,111 +96,22 @@ Prices are owner snapshots from late October 2026 and change constantly. Some re
 | Sustained LLM inference (stock 24 CU) | ~220-280 W | Community reports, [bc-250.com PSU guide](https://bc-250.com/wiki?article=hardware%2F03-power-supply-guide) |
 | Peaks (FurMark/LLM, unlocked) | up to ~370 W | [bc-250.com cooling guide](https://bc-250.com/wiki?article=hardware%2F04-cooling-guide), [BC-250 docs: power](https://elektricm.github.io/amd-bc250-docs/hardware/power/) |
 
-**Off-grid notes**
-
-- The box has **no DC input and no internal battery**, by design. A DC/Powerpole input was considered and rejected to keep one simple, fused entry point. Every source has to deliver 120 V AC into the C14.
-- **Segway Cube:** use its **AC outlet**. Its DC outputs (13.6 V, 10 A max on a single port) can't run the board ([Cube manual](https://store.segway.com/media/codebaby/product-file-uploads/3085/Segway_Cube_series_user_manual_US_version__1.pdf)). Its Anderson port is an *input*.
-|- **Off-grid:** fit the duty cycle to available power. Server mode with an unloaded model, or desktop mode with a small model, uses far less energy than sustained generation. Measure your own numbers and compare against your station's capacity.
+- The box has **one fused C14 inlet and nothing else**: no DC input, no internal battery. Any 120 V AC source works.
+- **Off grid:** use the [Elpis](elpis/README.md) solar power case (LiFePO4 battery, Victron Phoenix 12/800 inverter, solar and AC charging), or a power station's **AC outlet**. A Segway Cube's DC outputs (13.6 V, 10 A max) can't run the board ([Cube manual](https://store.segway.com/media/codebaby/product-file-uploads/3085/Segway_Cube_series_user_manual_US_version__1.pdf)).
+- Match the duty cycle to the power you have. Server mode with an idle model uses far less than sustained generation.
 
 ## Safety
 
-> **PCIe 8-pin polarity can kill the board.** The BC-250's 12 V input is a PCIe 8-pin connector fed from the PSU. Reversed 12 V/GND wiring will destroy it. Check pinout and polarity with a multimeter **before** the first power-on.
+> **PCIe 8-pin polarity can kill the board.** Reversed 12 V/GND wiring destroys it. Check the pinout with a multimeter **before** the first power-on.
 
 - Use **16 AWG minimum** for 12 V wiring. **No SATA or Molex-to-PCIe adapters.**
-- **Mains:** the C14 inlet carries 120 V into the case. Insulate the terminals (heat shrink or boots), add strain relief, bond earth, use the correct slow-blow fuse, and fit a printed finger guard over any exposed mains terminals. If you aren't qualified to wire mains, get help.
-- **Heat:** 220-370 W has to leave the system while running. Run with the lid **open** (clamshell deployment); the single 120 mm fan provides adequate airflow across the board for sustained operation. The case stays closed only during transport, when the board is powered off. Never block the fan intake/exhaust while running.
-- **GDDR6 and VRM on the back side** get hot and have no sensors. Use pads plus a plate or airflow against the interior wall.
+- **Mains:** the C14 inlet carries 120 V. Insulate terminals, add strain relief, keep earth bonded, use the right slow-blow fuse. If you aren't qualified to wire mains, get help.
+- **Heat:** run with the lid **open**. Never block the fan.
+- **GDDR6 and VRM on the back of the board** get hot and have no sensors. Check by touch or with an IR thermometer.
 - **GPU governor:** never set the minimum voltage below **700 mV**.
-- **BIOS flashing:** verify SHA256 first and have a SPI programmer recovery path ([flashing docs](https://elektricm.github.io/amd-bc250-docs/bios/flashing/)).
-- **Lithium power stations:** follow the manufacturer's instructions. Don't charge inside a closed case or in a hot vehicle.
+- **BIOS flashing:** verify SHA256 first and have an SPI programmer recovery path ([flashing docs](https://elektricm.github.io/amd-bc250-docs/bios/flashing/)).
+- **Lithium:** follow the manufacturer's instructions. Don't charge in a closed case or a hot vehicle.
 
-## Clamshell Deployment
+## Clients and other machines
 
-### Layout overview
-
-The case runs open with the lid flipped back like a laptop. This is the operational mode; port access, fan intake/exhaust, and heat dissipation all require airflow around the board. When transporting, close the lid to protect everything inside from dust, rain, and impact.
-
-```
-┌─────────────────────────────────┐
-│  Lid (open at ~90-120°)        │
-│  ┌───────────────────────────┐  │
-│  │   Portable monitor        │  │    ← lid-mounted display
-│  │   attached via DP/USB-C   │  │
-│  └───────────────────────────┘  │
-│                                  │
-│  Hinges                         │
-│                                  │
-│  ┌─────────────────────────────┐│
-│  │ Lower case lip / rim        ││    ← port panel area
-│  │ RJ45 bulkhead + USB pass-   ││       through on the lip edge
-│  │ user panel (with caps)      ││
-│  └─────────────────────────────┘│
-│                                  │
-│  Interior:                       │
-│  ├── BC-250 board (mounted)     │    ← main logic stack, powered off during transport
-│  ├── Apevia PSU                 │
-│  ├── 120 mm fan (intake/exhaust)│
-│  └── Cable vault under keyboard│       ← bay used for sealed cable storage
-└─────────────────────────────────┘
-```
-
-### Case dimensions and foam cutout
-
-The Koah 18×14×7 case is a rigid polypropylene enclosure with customizable "pick-and-pluck" foam. Measure the assembled BC-250 + PSU + cooler stack, cut the foam to hold each item snugly, and verify cable routing for:
-- C14 inlet wiring (mains 120 V to C14)
-- PCIe 8-pin power from Apevia PSU to BC-250
-- Fan cables (power + PWM control if applicable)
-- RJ45 bulkhead to lip-mounted panel
-- USB pass-through to the lip/user panel
-
-### Board mounting and cooling
-
-The BC-250 board sits on a stand-off plate (or 3D-printed tray) at least 30 mm above the case floor, with thermal pad contact against the interior wall for the GDDR6 back side. The single 120 mm fan draws air through the intake vent and across the cooler stack, exhausting out the open lid gap — **no internal holes needed in the case walls**.
-
-**Port cutouts on the lip:** RJ45 bulkhead mount on the lower rim or edge of the lower case half. A short USB cable (or ribbon) runs from the BC-250's USB header to a lip-mounted USB connector. Both have protective caps when the case is closed for transport.
-
-**No internal drilling or venting holes.** The clamshell form factor eliminates the need for any sealed-panel ventilation — the lid stays open during operation and the interior air exchange is unimpeded. When closed, the board is powered off and no heat is generated.
-
-### Lid-mounted monitor
-
-The portable monitor (13-15" class) attaches to the inside of the case lid. Recommended options:
-
-- **Dell D1320H** or similar 13" DP/USB-C display — slim, light, mounts easily with double-sided tape or Velcro
-- **ARZOPA Z1RC 16" 2.5K portable monitor** @url:`https://a.co/d/03AdGeHb` — 2560×1600 IPS, USB-C+HDMI, lightweight (356×238×9.3 mm / 1.79 lb)
-- Any mini-DisplayPort / USB-C to DisplayPort portable screen with a flexible or fixed cable
-
-**Cable management:** Route the display cable through one of the hinge gaps or along the interior wall (secure with adhesive clips), then terminate into the BC-250's DP header. Keep enough slack for repeated open/close cycles. Use a protective sleeve where the cable passes near hinge edges to prevent abrasion.
-
-**When closed for transport:** The monitor must either fold flat against the lid surface or be detached entirely. If folded, ensure the screen and case lid have padding to prevent pressure damage. Test-fit this before finalizing the mount.
-
-### Input devices
-
-- **Logitech MX Keys Mini** (Bluetooth) @url:`https://a.co/d/02fulIF6` — USB-C rechargeable, compact 284×132×21 mm footprint, pairs with 3 devices simultaneously, smart illumination. Replaces the prior NexDock keyboard option.
-- **ARZOPA Z1RC 16"** portable monitor @url:`https://a.co/d/03AdGeHb` — connects to BC-250 via USB-C DP alt mode (or HDMI with adapter). 2560×1600 IPS, matte surface, 1.79 lb for easy lid mounting.
-
-### Keyboard bay (user panel)
-
-The front lip of the lower case half serves as a user-access panel when the case is open:
-- **RJ45 port** with protective cap (bulkhead-mounted on the lip edge)
-- **USB connector** for peripherals / charging (pass-through cable from BC-250 USB header)
-- Optional: power button indicator LED, status LEDs
-
-When the lid closes, these ports are recessed into the lip channel and protected by their caps — no exposed connectors to snag.
-
-### Cable vault
-
-The former keyboard bay area is now a sealed cable storage compartment. It holds:
-- Spare USB cables
-- RJ45 patch cables
-- Display adapter (DP-to-HDMI, USB-C-to-DP)
-- Small tools (screwdrivers, wire strippers)
-- Optional: Xbox Series controller (bay about 160 × 110 × 65 mm fits here)
-
-The compartment is fully sealed when the case latches, protecting contents from dust and moisture in transit. Add foam dividers as needed for snug fits.
-
-## Clients and other tiers
-
-Pithos boxes serve any device on the LAN through a browser (N.O.M.A.D.) or the Ollama API. Bigger machines can join as tiers that share the same [model archive](MODELS.md):
-
-- **Laptop (e.g. Framework):** a client, or a mid-tier with its own models.
-- **Desktop with RTX 3090 (24 GB):** a high tier for larger or higher-quality quantizations.
+Any device on the LAN can use a box through a browser (N.O.M.A.D.) or the Ollama API. Bigger machines (a laptop, a desktop with a 24 GB GPU) can share the same [model archive](MODELS.md#the-archive).

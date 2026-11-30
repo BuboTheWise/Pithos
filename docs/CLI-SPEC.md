@@ -17,7 +17,7 @@ This spec covers **docs only** — implementation (shell scripts, systemd units,
 | `pithos-mode` | Switch between desktop/server/cluster modes |
 | `pithos-archive` | Fetch, hash and record model provenance (out of scope per issue #17) |
 
-> **Note on `pithos-archive`:** Model management is handled by N.O.M.A.D./Ollama upstream. Per comment from worker gpu-server when completing this card, `pithos-archive` is explicitly out of scope for this spec. The command exists in the family naming but is not documented here; it should be addressed separately if adopted upstream.
+> **Note on `pithos-archive`:** Model management is handled by N.O.M.A.D./Ollama upstream. Per a comment from the worker on <inference-host> when completing this card, `pithos-archive` is explicitly out of scope for this spec. The command exists in the family naming but is not documented here; it should be addressed separately if adopted upstream.
 
 ---
 
@@ -190,7 +190,7 @@ fi
 If `--no-hermes` is **not** passed, configures local Hermes agent for the Pithos box:
 
 - Detects available local models via `ollama list`. Warns if `qwen3.6:9b` (or whatever `--model` specified) is not yet pulled.
-- Creates or updates `/home/<user>/.hermes/profiles/agent-host/config.json`:
+- Creates or updates `/home/<user>/.hermes/profiles/<profile>/config.json`:
   ```json
   {
     "providers": {

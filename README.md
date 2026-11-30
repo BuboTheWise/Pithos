@@ -15,89 +15,76 @@ Pithos helps people and communities keep a capable AI assistant and a deep offli
 
 ## What it is
 
-Pithos is a reproducible software stack and build guide for a portable "briefcase" AI node:
+One BC-250 board in a weatherproof clamshell case: a portable monitor in the lid, a keyboard in the base, CachyOS, host Ollama on Vulkan, and [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) for offline Wikipedia, medical references, maps and courses. It runs from any 120 V AC source, including the optional Elpis solar power case.
 
-- **Base OS:** vanilla **Debian 13 (trixie)** plus trixie-backports. It's not Ubuntu, and the long-term goal is to support any distro.
-- **Inference:** host-native **Ollama** and **llama.cpp** on Vulkan.
-- **Knowledge:** [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) for offline Wikipedia, medical references, maps, courses and an AI chat front end.
-- **Modes:** a light desktop, a headless server, or a node in a small cluster.
-- **Clustering:** identical boxes link over gigabit Ethernet (llama.cpp RPC) to run larger models together.
+This repo has one goal: **get that box working, with the same parts and process the reference build uses.** Follow the steps below in order.
+
+> **Status: pre-alpha.** Many details are still marked **[UNVERIFIED]** until a hardware report confirms them. You should be comfortable with a Linux terminal and with basic electrical safety.
+
+## 1. Parts (BOM)
+
+Full list with links and prices: **[docs/HARDWARE.md, Bill of materials](docs/HARDWARE.md#bill-of-materials-one-unit)**.
+
+| Part | Reference choice |
+|---|---|
+| Compute | ASRock/AMD **BC-250** (Cyan Skillfish APU, GPU gfx1013, 16 GB shared GDDR6) |
+| Board case | **nyacom** BC-250 FlexATX printed case, with the **Apevia ITX-PFC500W** PSU inside |
+| Clamshell | **Koah Weatherproof Hard Case 18×14×7** |
+| Display | **ARZOPA A1M 17.3"** portable monitor, magnet-mounted in the lid |
+| Keyboard | **Logitech MX Keys Mini** |
+| Power entry | One fused IEC C14 inlet. Grid, a power station's AC outlet, or Elpis |
+
+The listed parts come to about **US $450** plus the board, drives, cables and filament (late-2026 prices).
+
+## 2. Build
+
+Assemble the clamshell: [docs/HARDWARE.md](docs/HARDWARE.md) (layout, ports, power, **safety**). Check the PCIe 8-pin polarity with a multimeter before the first power-on.
+
+## 3. Install
+
+**CachyOS is the supported OS.** Follow [docs/INSTALL.md](docs/INSTALL.md): BIOS memory split, CachyOS, kernel parameters, GPU governor, host Ollama on Vulkan, N.O.M.A.D., then the verification checklist. Debian/Ubuntu is kept as a **best-effort, untested** appendix.
+
+BIOS and kernel memory settings: [docs/hardware/BC250-GPU-MEMORY.md](docs/hardware/BC250-GPU-MEMORY.md).
+
+## 4. Models
+
+Two models are tested and working on a BC-250. Details, and the untested "reported to work" list, are in [docs/MODELS.md](docs/MODELS.md).
+
+| Model | Command | Mode |
+|---|---|---|
+| Qwen3.5 9B (default) | `ollama pull qwen3.5:9b` | Desktop or headless server |
+| Qwen3.6 35B-A3B, unsloth UD-IQ2_M | `ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` | **Headless server mode only** |
+
+## 5. Optional extras
+
+- **[Elpis](docs/elpis/README.md)**, the companion solar power case: a LiFePO4 battery, a Victron inverter, solar and AC charging, and daisy-chain ports for 2-4 cases. Elpis (hope) is what stayed in Pandora's jar.
+- **Cluster mode:** two or three boxes on a gigabit switch (for example a NETGEAR GS305E) can split a larger model with llama.cpp RPC. Design only, milestone M4. See [ARCHITECTURE §6](docs/ARCHITECTURE.md#6-clustering).
+- **Other machines** (a laptop, a desktop GPU) can use the box over the LAN or share its model archive.
 
 ## Who it's for
 
 - Households and neighborhoods in outage-prone areas (wildfire country, rural grids, storm paths).
 - Preparedness and mutual-aid groups, CERT teams, and off-grid builders.
 - Self-hosters who want a private assistant that isn't tied to a subscription.
-- Anyone who believes local AI should stay in people's hands.
 
-You should be comfortable with a Linux terminal and with basic electrical safety. Pithos is not a consumer product.
-
-## Reference hardware
-
-| Part | Reference choice |
-|---|---|
-| Compute | ASRock/AMD **BC-250**: Cyan Skillfish APU (GPU gfx1013), 16 GB shared GDDR6, stock heatsink |
-| Inner case | **Koah Weatherproof Hard Case 18×14×7** (Amazon B0C5Y35HVK) — polypropylene, weatherproof with pressure valve, customizable foam |
-| Power supply | Apevia ITX-PFC500W FlexATX, inside the printed case |
-| Display (clamshell lid) | Portable monitor (13-15" DP/USB-C, e.g. Dell D1320H); see [HARDWARE.md](docs/HARDWARE.md#clamshell-deployment) |
-| Power entry | One fused IEC C14 AC inlet. Runs from any 120 V source: grid, a power station (e.g. Segway Cube with 200-400 W of portable solar), or the kit inverter on a 12 V battery |
-| Network | Onboard gigabit Ethernet; a NETGEAR Plus gigabit switch in the shared kit links boxes together |
-
-A complete box costs roughly **US $550-600** (late-2026 prices, owner's estimate). See [docs/HARDWARE.md](docs/HARDWARE.md).
-
-Other machines can join as clients or bigger tiers. For example, a laptop (Framework) or a desktop with an RTX 3090 can share the same model archive and point at the same services. See [docs/MODELS.md](docs/MODELS.md).
-
-## Modes
-
-| Mode | What runs | Model |
-|---|---|---|
-| **Desktop** | XFCE (light), N.O.M.A.D., Ollama; clamshell lid monitor as screen and keyboard | A small, fast model sized to leave room for the desktop (choice open, see [MODELS](docs/MODELS.md)) |
-| **Server** (headless) | No desktop; Ollama with the big model; N.O.M.A.D. | Best model that fits in ~13 GiB |
-| **Cluster** (2-3 boxes) | llama.cpp `llama-server` on one box, RPC workers on the others | Larger or higher-quality quantizations split across boxes |
-
-## Quick start (outline)
-
-> **Status: pre-alpha / planning.** No Pithos box has been built and tested end to end yet. The steps below are the planned Milestone 1 path. Read [docs/INSTALL](docs/INSTALL.md) (CachyOS primary, Debian/Ubuntu untested) before touching hardware.
-
-1. **Build and power the hardware safely.** Pay special attention to PCIe 8-pin polarity ([HARDWARE](docs/HARDWARE.md)).
-2. **Set up the BIOS** for VRAM split ([INSTALL §BIOS](docs/INSTALL.md#bios)).
-3. **Install CachyOS x86_64** (Arch Linux with a Bore kernel and systemd-boot) from USB, without a desktop. Debian 13 / Ubuntu 24.04+ are preserved as an untested appendix in the install guide.
-4. **Set kernel parameters** for GPU memory tuning, install the `cyan-skillfish-governor-smu` GPU governor (AUR or manual), and rebuild initramfs.
-5. **Install Ollama on the host** with Vulkan and pull a model
-6. **Install Project N.O.M.A.D. with its standard upstream installer**, then point its AI Assistant at the host Ollama: `http://<box LAN IP>:11434`.
-7. **Verify** with the checklist in the install guide, and run `tools/ollama-bench.sh` to record speeds.
-
-Milestone 2 adds desktop/server mode switching, and Milestone 4 adds clustering. See the [ROADMAP](docs/ROADMAP.md).
-
-## Status
-
-**Pre-alpha, planning stage.** This repository currently contains design and install documentation. Many details are marked **[UNVERIFIED]** until someone confirms them on real hardware. Prices and package versions are snapshots from late October and early November 2026.
-
-## Relationship to Project N.O.M.A.D.
-
-- **[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad)** (Crosstalk Solutions, Apache-2.0) supplies the offline library and the AI chat front end. Upstream targets Debian-based systems, with Ubuntu recommended. **Pithos Milestone 1 uses the stock upstream installer, unmodified, on Debian 13.** Debian 13 isn't on upstream's named support list, so this is [UNVERIFIED] until tested.
-- **Upstream first.** Wherever a change helps everyone, such as a Vulkan GPU path in N.O.M.A.D. or installer fixes, Pithos aims to get it merged upstream instead of carrying a fork. The fork is a bridge, not a destination.
-- M1 targets CachyOS (Arch) as the primary proven path; Debian/Ubuntu is preserved but **untested**.
-- Pithos owns the parts specific to this hardware: kernel and Mesa versions, the GPU governor, memory tuning, host Vulkan inference, mode switching, clustering, the hardware build and, later, a flashable image.
-
-Pithos is an independent community project. It isn't affiliated with Crosstalk Solutions, ASRock or AMD.
-
-## Documentation
+## More docs
 
 | Doc | Contents |
 |---|---|
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | The layers, from base OS to clustering |
-| [HARDWARE](docs/HARDWARE.md) | Briefcase bill of materials, power, safety |
-| [HARDWARE-SINGLE](docs/HARDWARE-SINGLE.md) | Single-unit hardware (one BC-250 in an Apache 5800), measured nyacom case, closed-case cooling, BOM, clustering units over default 1G direct cable (optional 5GbE; a 5GBASE-T switch for three or more), test protocol (draft) |
-| [INSTALL](docs/INSTALL.md) | CachyOS install guide (Debian/Ubuntu untested appendix) |
-| [MODELS](docs/MODELS.md) | Model tiers, picks per machine, the archive approach |
-| [ROADMAP](docs/ROADMAP.md) | Milestones M0-M6 |
-| [BACKLOG](docs/BACKLOG.md) | Starter issues tied to milestones |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | The software layers, from base OS to clustering |
+| [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones and starter issues |
+| [CLI-SPEC](docs/CLI-SPEC.md) | Spec for the planned `pithos` install, check and mode commands (**in progress, not yet usable**; install by hand from INSTALL.md) |
+| [BC250-HARDWARE-REFERENCE](docs/hardware/BC250-HARDWARE-REFERENCE.md) | Board details, power, LEDs, quirks |
 | [CONTRIBUTING](CONTRIBUTING.md) | How to help, including hardware reports |
+| [archive/](docs/archive/README.md) | Dropped designs and old docs, kept for reference only |
+
+## Relationship to Project N.O.M.A.D.
+
+[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) (Crosstalk Solutions, Apache-2.0) supplies the offline library and AI chat front end. Pithos points it at the host's Vulkan Ollama instead of its bundled ROCm container, which can't use the gfx1013 GPU. Fixes that help everyone go **upstream**, not into a fork. Pithos is an independent community project, not affiliated with Crosstalk Solutions, ASRock or AMD.
 
 ## Safety
 
-This project involves mains wiring, high-current 12 V power, lithium power stations and hot electronics inside a closed case. Get help if you aren't qualified, and test everything with the lid open before trusting it closed. Nothing here is a substitute for real emergency services.
+This project involves mains wiring, high-current 12 V power, lithium batteries and hot electronics. Get help if you aren't qualified. Never run the box with the lid closed. Nothing here is a substitute for real emergency services.
 
 ## License
 

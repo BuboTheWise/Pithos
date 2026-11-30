@@ -1,8 +1,16 @@
 # Install Guide for Pithos BC-250
 
-Prerequisites are covered in [HARDWARE.md](HARDWARE.md) — assemble the box, connect the portable monitor to the lid mount, and verify the BC-250 boots from USB.
+Prerequisites are covered in [HARDWARE.md](HARDWARE.md): assemble the box, connect the lid monitor, and check that the BC-250 boots from USB.
 
-**Recommended OS: CachyOS x86_64 (latest)** — it ships with an optimized kernel, current Mesa/Vulkan drivers, and `pacman` so no backports are needed. Arch Linux works too if you prefer to build from scratch.
+**Supported OS: CachyOS x86_64 (latest).** It ships a current kernel and Mesa/Vulkan drivers, so no backports are needed. Plain Arch should behave the same but isn't tested. Debian/Ubuntu is a **best-effort, untested** appendix at the end of this guide.
+
+> **Install by hand for now.** The `bin/pithos` commands described in [CLI-SPEC](CLI-SPEC.md) are still being built. Don't run `pithos install` on a real box yet; follow the steps below.
+
+---
+
+## Step 0: BIOS
+
+Set the 512 MB UMA carve-out, IOMMU off, Secure Boot off, UEFI boot. Full procedure, including how to make the UMA option appear and how to set it without the BIOS menu: [BC250-GPU-MEMORY §1](hardware/BC250-GPU-MEMORY.md#1-bios-512-mb-uma-carve-out).
 
 ---
 
@@ -10,7 +18,7 @@ Prerequisites are covered in [HARDWARE.md](HARDWARE.md) — assemble the box, co
 
 ### Boot from USB → choose CachyOS installer
 
-In the CachyOS install menu select your preferred kernel (Bore by default). The **systemd-boot** boot manager is used out of the box; if you prefer GRUB you can enable it during install.
+Keep the default kernel. For the boot manager, pick **GRUB**: the reference unit uses it, and the planned mode switcher (`pithos mode`, [scripts/grub-pithos-generator.sh](../scripts/grub-pithos-generator.sh)) relies on `grub-reboot`. The installer's default, **Limine**, also works; its kernel-parameter steps are in [BC250-GPU-MEMORY §3.2](hardware/BC250-GPU-MEMORY.md#32-limine-cachyos).
 
 ### Partition table
 
@@ -22,44 +30,41 @@ In the CachyOS install menu select your preferred kernel (Bore by default). The 
 
 ### User + packages
 
-Create a normal user with sudo. Enable `networkmanager`, `bluetooth`, and your preferred desktop environment at install time (Xfce recommended for server; KDE/GNOME for desktop mode). You'll refine this after step 4.
+Create a normal user with sudo. Enable `networkmanager` and `bluetooth`. Install **without a desktop** (choose "No Desktop" in the installer): the box defaults to headless server mode, and step 9 adds a light XFCE desktop if you want one.
 
 ---
 
 ## Step 2: Kernel parameters
 
-Add these to the **global kernel command line** so they apply to all boot entries:
+Add the three tested values to the kernel command line. **Keep every existing option** on the line (root, LUKS, `quiet`, and so on):
 
-### If CachyOS uses systemd-boot (default)
-
-```sh
-# Edit /etc/sdboot-manage.conf — find LINUX_OPTIONS= and append:
-LINUX_OPTIONS = "... ttm.pages_limit=3959290 amdgpu.gttsize=14 ttm.page_pool_size=3959290"
-
-# Regenerate boot entries:
-sudo sdboot-manage gen
+```
+ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466
 ```
 
-### If using GRUB (CachyOS option or manual Arch)
+That gives the GPU a GTT ceiling of about 15 466 MiB (~15.1 GiB). `amdgpu.gttsize` is in MiB; a small value such as `14` would cap the GPU at 14 MiB.
+
+### GRUB (reference)
 
 ```sh
-# Edit /etc/default/grub — find GRUB_CMDLINE_LINUX_DEFAULT and append the same params
-GRUB_CMDLINE_LINUX_DEFAULT="... ttm.pages_limit=3959290 amdgpu.gttsize=14 ttm.page_pool_size=3959290"
-
-# Regenerate:
+# /etc/default/grub: append the three tokens inside GRUB_CMDLINE_LINUX_DEFAULT="..."
 sudo grub-mkconfig -o /boot/grub/grub.cfg
 ```
 
-### Rebuild initramfs
+### Limine (CachyOS installer default)
 
 ```sh
-sudo mkinitcpio -P
+# /etc/default/limine: append the three tokens inside KERNEL_CMDLINE[default]+="..."
+sudo limine-update
 ```
+
+systemd-boot (`/etc/sdboot-manage.conf`, then `sudo sdboot-manage gen`) is untested on Pithos. Full per-bootloader details: [BC250-GPU-MEMORY §2-3](hardware/BC250-GPU-MEMORY.md#2-kernel-parameters-tested).
 
 Reboot and verify:
 
 ```sh
-cat /proc/cmdline  # should show ttm.pages_limit, amdgpu.gttsize, ttm.page_pool_size
+cat /proc/cmdline                     # all three tokens present
+sudo dmesg | grep -i gtt              # about 15466M
 ```
 
 ---
@@ -168,10 +173,16 @@ WantedBy=multi-user.target
 - `NUM_PARALLEL=1` — single request per box (no benefit on one GPU).
 - **Firewall (nftables):** allow ports 11434 (Ollama) and 8080 (N.O.M.A.D.) only from your LAN and Docker bridges (`172.16.0.0/12`). Ready-to-apply profile in this repo: [`nftables/pithos.nft`](../nftables/pithos.nft) — set the LAN interface name, then verify with `nft -c -f nftables/pithos.nft` and apply as root.
 
-Pull a model (see [MODELS.md](MODELS.md)):
+Pull the tested default model (see [MODELS.md](MODELS.md) for the full tested list):
 
 ```sh
-ollama pull hf.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF:i1-IQ2_M
+ollama pull qwen3.5:9b
+```
+
+Optional, **headless server mode only** (no desktop running): the tested larger model.
+
+```sh
+ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 ```
 
 ---
@@ -179,6 +190,8 @@ ollama pull hf.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF:i1-IQ2
 ## Step 6: Project N.O.M.A.D. (stock upstream installer)
 
 M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad). See also the [official install guide](https://www.projectnomad.us/install).
+
+> **[UNVERIFIED] on CachyOS: the stock installer refuses non-Debian systems.** As of 2026-11-30, upstream `install_nomad.sh` exits unless `/etc/debian_version` exists, and it installs dependencies with `apt-get`. So step 2 below fails on CachyOS as written. How Pithos runs N.O.M.A.D. on CachyOS (upstream Arch support, deploying its Docker Compose stack directly, or a Debian container/VM) is an **open decision**. Steps 1 and 3 still apply.
 
 1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage` *before* running the installer:
    ```
@@ -276,9 +289,9 @@ docker ps                                            # nomad_* up, no running no
 
 ---
 
-## Appendix A: Debian / Ubuntu variant — **UNTESTED**
+## Appendix A: Debian / Ubuntu (best effort, UNTESTED)
 
-A Debian/Ubuntu installation path is preserved here for reference but has **never been verified** on live hardware. Follow steps 1–4 from this doc (the CachyOS/Arch instructions are the primary path), then apply these differences:
+**Best effort, untested.** No one has run this path end to end on a BC-250. Use the CachyOS steps above unless you have a reason not to. On Debian, follow steps 0, 2 (with `update-grub` instead of `grub-mkconfig`) and 4, and use these differences. The original full Debian guide is in the [archive](archive/INSTALL-DEBIAN13.md). The backports lines below are for Debian 13; Ubuntu has no `trixie-backports` and needs its own current Mesa source.
 
 ### OS + backports
 
@@ -289,7 +302,7 @@ sudo apt update && sudo apt install -y curl wget vim
 # **Mesa backports are mandatory** — stock Mesa leaves you with llvmpipe (CPU rendering):
 echo "deb http://deb.debian.org/debian trixie-backports main" | sudo tee /etc/apt/sources.list.d/backports.list
 sudo apt update
-sudo apt install -y mesa-vulkan-drivers/virtualbox libgl1-mesa-dri/virtualbox
+sudo apt install -y mesa-vulkan-drivers/trixie-backports libgl1-mesa-dri/trixie-backports
 ```
 
 ### GPU governor (manual .deb)

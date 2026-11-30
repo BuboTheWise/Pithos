@@ -70,31 +70,44 @@ sudo dmesg | grep -i gtt              # about 15466M
 
 ---
 
-## Step 3: GPU governor
+## Step 3: GPU governor (and optional CPU ACPI fix)
 
-The BC-250's APU needs a custom governor to unlock performance. An Arch Linux AUR package is available for the latest release.
+Without a governor the BC-250's GPU sits at a fixed 1500 MHz. The community SMU governor idles it at 1000 MHz and ramps it to 1850 MHz under load. It throttles at 85 °C and recovers at 75 °C, and needs no kernel patch. `pithos install` does this step by default. The background, sources and measured effects are in [CLI-SPEC §2.7](CLI-SPEC.md#27-bc-250-power-stack-governor-acpi-fix).
 
-```sh
-# Install from AUR (requires paru or your preferred AUR helper):
-paru -S cyan-skillfish-governor-smu
-
-# Or build manually:
-git clone https://github.com/filippor/cyan-skillfish-governor.git
-cd cyan-skillfish-governor && git checkout smu
-chmod +x scripts/install.sh
-sudo ./scripts/install.sh  # installs binary, service, default config
+```fish
+paru -S --needed cyan-skillfish-governor-smu
+# Only one GPU governor may run:
+for u in oberon-governor cyan-skillfish-governor cyan-skillfish-governor-tt
+    systemctl is-active -q $u; and sudo systemctl disable --now $u
+end
+sudo systemctl enable --now cyan-skillfish-governor-smu
 ```
 
-**Never set minimum voltage below 700 mV in `/etc/cyan-skillfish-governor-smu/config.toml`.**
+- Keep the shipped `/etc/cyan-skillfish-governor-smu/config.toml`. **Never set a voltage below 700 mV.** If you build from source, don't keep the repo's `config.toml` (it has `set-method = "kernel"`); use `default-config.toml`.
+- Don't undervolt or overclock with Pithos. If the GPU runs hot, fix the cooling first, then lower `[frequency-range] max` (for example to 1500) and run `sudo systemctl restart cyan-skillfish-governor-smu`.
 
-Check it's running:
+Check it:
 
-```sh
+```fish
 systemctl status cyan-skillfish-governor-smu
-cat /sys/class/drm/card*/device/pp_dpm_sclk  # * values should shift under load
+cat /sys/class/drm/card*/device/pp_dpm_sclk     # ~1000 MHz idle, higher under load
+cat /sys/class/drm/card*/device/hwmon/hwmon*/temp1_input   # GPU edge, millidegrees C
 ```
 
-Optional CPU C/P-state fix: [bc250-collective/bc250-acpi-fix](https://github.com/bc250-collective/bc250-acpi-fix).
+**Optional: CPU C/P-state ACPI fix** (`pithos install --acpi-fix`). It lowers idle power and heat. Inference speed doesn't change. Use [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix) (the older `bc250-collective` repo is archived). The same steps work on Limine and GRUB, because the tables live in the initramfs. Skip this if `/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver` already exists (your BIOS provides the tables).
+
+```fish
+sudo mkdir -p /etc/initcpio/acpi_override
+sudo rm -f /etc/initcpio/acpi_override/SSDT-*.aml          # duplicates fail to load
+for t in SSDT-CPU SSDT-PST SSDT-STUBS
+    sudo curl -fsSLo /etc/initcpio/acpi_override/$t.aml https://github.com/e-tho/bc250-acpi-fix/releases/latest/download/$t.aml
+end
+sudo sed -i '/^HOOKS=/ { /acpi_override/! s/microcode/& acpi_override/ }' /etc/mkinitcpio.conf
+if test -e /etc/default/limine; sudo limine-mkinitcpio; else; sudo mkinitcpio -P; end
+sudo reboot
+# After the reboot:
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies   # 8 steps, 800000 to 3200000
+```
 
 ---
 

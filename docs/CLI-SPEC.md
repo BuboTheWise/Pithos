@@ -43,6 +43,8 @@ sudo pithos install [OPTIONS]
 | `--serve-lan` | `PITHOS_SERVE=lan` | `local` | Let LAN clients reach Ollama on 11434. The default, `local`, means this box only (see §2.4). |
 | `--lan-cidr <cidr>` | `PITHOS_LAN_CIDR` | auto | LAN range for `--serve-lan` and for N.O.M.A.D. Defaults to the subnet of the default-route interface. |
 | `--no-nomad` | `PITHOS_NOMAD=no` | install | Skip Project N.O.M.A.D. |
+| `--nomad-logs` | `PITHOS_NOMAD_LOGS=yes` | off | Also run N.O.M.A.D.'s Dozzle log viewer (compose profile `logs`, port 9999, no authentication). |
+| `--nomad-diskinfo` | `PITHOS_NOMAD_DISKINFO=yes` | off | Also run N.O.M.A.D.'s disk-collector (compose profile `diskinfo`, which mounts the host root read-only) for the Settings disk panel. |
 | `--content-disk <path>` | `PITHOS_CONTENT_DISK` | none | Block device or `/dev/disk/by-uuid/...` to mount at `/opt/project-nomad/storage`. Without it, N.O.M.A.D. uses the root disk and prints a WARN. |
 | `--no-hermes` | `PITHOS_HERMES=no` | install | Skip installing and configuring Hermes. |
 | `--hermes-profile <name>` | `PITHOS_HERMES_PROFILE` | `oracle` | Hermes profile that gets created and configured. (Not `pithos`: Hermes turns every profile name into a shell command, which would shadow this CLI.) |
@@ -141,13 +143,16 @@ OOMScoreAdjust=-500
 - `ollama pull` for `PITHOS_MODEL`, `nomic-embed-text:v1.5` (when N.O.M.A.D. is on), and `PITHOS_SERVER_MODEL` (if set). A pull of a model that's already up to date downloads nothing. Pulls are retried 3 times with backoff.
 - A model that is no longer configured is **not** deleted. Use `ollama rm` or `pithos uninstall --purge-models`.
 
-**Phase 5: Project N.O.M.A.D.** (skipped with `--no-nomad`)
-- Upstream `install_nomad.sh` exits on anything that isn't Debian and asks questions, so on CachyOS Pithos deploys from **unmodified upstream artifacts** in `Crosstalk-Solutions/project-nomad` `install/`: `management_compose.yaml`, `start_nomad.sh`, `stop_nomad.sh`, `update_nomad.sh`. That means no fork and no patching of upstream code. The only change is the same `replaceme` value injection that upstream's installer does.
+**Phase 5: Project N.O.M.A.D.** (skipped with `--no-nomad`; requirements NOM-1 to NOM-8)
+- Upstream `install_nomad.sh` exits on anything that isn't Debian and asks questions, so it isn't run on CachyOS. Pithos ships its own copy of upstream's compose file, [`nomad/compose.yml`](../nomad/compose.yml). The unmodified upstream copy sits beside it, and [`nomad/README.md`](../nomad/README.md) has the service audit and every change. N.O.M.A.D.'s code isn't forked; only the compose file is maintained.
+- What runs: `admin`, `mysql` (tuned for low memory), `redis`. `updater` is removed (`pithos update` is the only update path). `dozzle` and `disk-collector` sit behind the compose profiles `logs` and `diskinfo` and are off unless `--nomad-logs` or `--nomad-diskinfo` is given. Every service has a `mem_limit`.
 - Docker comes from pacman (`docker`, `docker-compose`). `docker.service` gets the drop-in `RequiresMountsFor=/opt/project-nomad/storage`.
 - `--content-disk`: mount it by UUID with `nofail`. The installer **never** writes a placeholder line into `/etc/fstab`.
-- Secrets (`APP_KEY`, DB passwords) are generated **once** and kept in `/var/lib/pithos/nomad.env` (0600, root). Every re-run injects the **same** values. Pithos never deletes `/opt/project-nomad/mysql` (upstream's installer does, on re-run).
-- `docker compose -p project-nomad -f /opt/project-nomad/compose.yml pull`, then `up -d`. The containers already have `restart: unless-stopped`, so there is **no** `nomad.service`.
-- N.O.M.A.D.'s AI Assistant still has to be pointed at the host Ollama in its web UI (scripting that is M3, backlog #11). The installer prints the exact URL to enter: `http://<box LAN IP>:11434`.
+- Secrets (`NOMAD_APP_KEY`, `NOMAD_DB_PASSWORD`, `NOMAD_DB_ROOT_PASSWORD`, hex) and `NOMAD_URL` are generated **once** into `/var/lib/pithos/nomad.env` (0600, root) and passed with `--env-file`. The compose file holds no secrets. Pithos never deletes `/opt/project-nomad/mysql` (upstream's installer does, on re-run).
+- Install `nomad/compose.yml` to `/opt/project-nomad/compose.yml` (atomic, hash-compared). Then `docker compose -p project-nomad --env-file /var/lib/pithos/nomad.env -f /opt/project-nomad/compose.yml [--profile logs] [--profile diskinfo] pull`, then `up -d --remove-orphans`. The containers already have `restart: unless-stopped`, so there is **no** `nomad.service`. On a box that used upstream's stack, `--remove-orphans` removes `nomad_updater`, `nomad_dozzle` and `nomad_disk_collector`. Their volumes and data are kept.
+- **Remote Ollama (scripted):** wait for `nomad_admin` to be healthy (up to 180 s). Then call `GET http://127.0.0.1:8080/api/ollama/remote-status`. Unless it returns `configured` and `connected`, call `POST /api/ollama/configure-remote` with `{"remoteUrl":"http://host.docker.internal:11434"}`. The admin checks `/v1/models`, saves the URL, stops any `nomad_ollama`, and installs `nomad_qdrant`. This runs before anyone can install the AI Assistant, so `nomad_ollama` is never created. If an old `nomad_ollama` exists, the installer removes the container (`docker rm -f`, which keeps its volume) and logs a `CHANGE`. Phase 6 must already allow the Docker subnets to 11434. The step re-checks after phase 6 when it runs for the first time.
+- **Runtime containers:** once they exist, `nomad_qdrant` gets `docker update --memory 768m --memory-swap 1536m` and `nomad_kiwix_server` gets `384m`/`768m`, only when the current limit differs. A running `nomad_*` container that isn't in the audit gets a WARN with no limit (Supply Depot apps are the user's choice).
+- **Upstream drift:** fetch upstream's `install/management_compose.yaml`. A service missing from both the Pithos copy and the dropped list gets `WARN nomad-upstream-drift <service>`. Deploying the Pithos copy continues.
 
 **Phase 6: Firewall** (ufw; see §2.4)
 
@@ -165,7 +170,7 @@ hermes -p oracle config set model.context_length 65536
 - Verify: a one-shot `hermes -p <profile> chat -q "reply with OK"` returns within the timeout. If it doesn't, print a WARN (not a FAIL) with the log path. Gateways and messaging are out of scope.
 
 **Phase 8: Summary**
-- Print what changed, what was skipped, any WARNs, and next steps (N.O.M.A.D. URL step, `pithos check`). Write `pithos.conf`. Exit 0 (or 3 if a reboot is pending).
+- Print what changed, what was skipped, any WARNs, and next steps (the N.O.M.A.D. URL `http://<box LAN IP>:8080`, `pithos check`). Write `pithos.conf`. Exit 0 (or 3 if a reboot is pending).
 
 ### 2.3 Dry run
 
@@ -178,11 +183,11 @@ The firewall stays on. CachyOS ships **ufw** enabled (deny incoming, allow outgo
 | Setting | `OLLAMA_HOST` | ufw rules added (comment `pithos`) |
 |---|---|---|
 | Default (`local`), N.O.M.A.D. off | `127.0.0.1:11434` | none |
-| Default (`local`), N.O.M.A.D. on | `0.0.0.0:11434` | allow 11434/tcp from `172.16.0.0/12` (Docker bridges) only |
+| Default (`local`), N.O.M.A.D. on | `0.0.0.0:11434` | allow 11434/tcp only from the Docker subnets: `docker0` and `project-nomad_default`, read from `docker network inspect` (normally inside `172.16.0.0/12`) |
 | `--serve-lan` | `0.0.0.0:11434` | the rule above, plus allow 11434/tcp from `--lan-cidr` |
 
 - If ufw is installed but inactive, the installer first adds `allow ssh` when `sshd` is enabled (so you don't lock yourself out), then enables ufw.
-- **Docker bypasses ufw** for published ports. N.O.M.A.D. publishes 8080 (UI) and 9999 (log viewer), neither with authentication. The installer adds a Pithos-managed `DOCKER-USER` block to `/etc/ufw/after.rules` that accepts established traffic and new connections from `--lan-cidr` and Docker bridges, and drops everything else. **[UNVERIFIED]** on CachyOS's iptables-nft backend; hardware validation is a required step for this story.
+- **Docker bypasses ufw** for published ports. N.O.M.A.D. publishes 8080 (UI), 9999 (log viewer, only with `--nomad-logs`) and the runtime apps' ports (Kiwix 8090, Qdrant 6333/6334, plus any Supply Depot app). None of them have authentication. The installer adds a Pithos-managed `DOCKER-USER` block to `/etc/ufw/after.rules` that accepts established traffic and new connections from `--lan-cidr` and Docker bridges, and drops everything else. **[UNVERIFIED]** on CachyOS's iptables-nft backend; hardware validation is a required step for this story.
 - Re-runs reconcile the rules: Pithos-tagged rules that aren't in the desired set are deleted, and missing ones are added. Rules not tagged `pithos` are never touched.
 
 ### 2.5 Keep-alive decision
@@ -224,10 +229,11 @@ Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a on
 | 12 | `ollama-gpu` | `/api/ps` shows the default model with `size_vram == size` | FAIL (WARN if the model isn't loaded) |
 | 13 | `models` | every configured model shows in `ollama list` | FAIL |
 | 14 | `firewall` | ufw active, default deny incoming, Pithos rules match config; 11434 not reachable from outside the allowed ranges | FAIL |
-| 15 | `nomad` | containers `nomad_admin`, `nomad_mysql`, `nomad_redis` running; `:8080` answers locally | FAIL (SKIP if `--no-nomad`) |
-| 16 | `nomad-ollama` | no `nomad_ollama` container running | WARN (UI step not done yet) |
+| 15 | `nomad` | `nomad_admin`, `nomad_mysql`, `nomad_redis` running, `:8080` answers locally, and no `nomad_updater` (nor `nomad_dozzle`/`nomad_disk_collector` unless their flag is set) | FAIL (SKIP if `--no-nomad`) |
+| 16 | `nomad-ollama` | `remote-status` is configured and connected, and no `nomad_ollama` container exists | FAIL |
 | 17 | `hermes` | profile exists, `model.default` and `model.base_url` match config | FAIL (SKIP if `--no-hermes`) |
 | 18 | `reboot` | `reboot_required` is false | WARN |
+| 19 | `mem-budget` | every audited `nomad_*` container has the `mem_limit` from REQ-NOM; in GUI mode `MemAvailable` ≥ 1 GiB with the default model loaded | WARN; also WARN per unlimited `nomad_*` container |
 
 Example output on the reference box: GPU `AMD BC-250 (RADV GFX1013)`. Example output must never show a different GPU or a made-up version number.
 
@@ -241,10 +247,11 @@ sudo pithos toggle headless       # stop the desktop, free maximum memory
 sudo pithos toggle gui            # start the desktop
 pithos toggle status              # print the current mode, loaded models, free memory
 sudo pithos toggle headless --persist   # also make it the boot default
+sudo pithos toggle headless --keep-nomad   # with a server model: don't stop N.O.M.A.D. (WARN, may not fit)
 ```
 
-- **headless**: unload chat models (`keep_alive: 0`), `systemctl isolate multi-user.target`, then warm `PITHOS_SERVER_MODEL` if set (otherwise `PITHOS_MODEL`). If a server model is set and Hermes is configured, the Hermes profile's `model.default` switches to it. The previous value is saved in state.
-- **gui**: unload the server model, restore the Hermes default, `systemctl isolate graphical.target`, then warm `PITHOS_MODEL`.
+- **headless**: unload chat models (`keep_alive: 0`), `systemctl isolate multi-user.target`, then warm `PITHOS_SERVER_MODEL` if set (otherwise `PITHOS_MODEL`). **With a server model**, also stop the N.O.M.A.D. stack (`docker compose stop` plus the runtime `nomad_*` containers) and unload `nomic-embed-text` first. The 35B doesn't fit next to them (memory budget in REQ-NOM). `--keep-nomad` overrides this with a WARN. If a server model is set and Hermes is configured, the Hermes profile's `model.default` switches to it. The previous value is saved in state.
+- **gui**: unload the server model, restore the Hermes default, warm `PITHOS_MODEL` (before the desktop takes memory), `systemctl isolate graphical.target`, then start the N.O.M.A.D. containers again if toggle stopped them.
 - `--persist` also runs `systemctl set-default` for that target.
 - The server model (for example the 35B-A3B UD-IQ2_M) **is never loaded in GUI mode**. `pithos toggle gui` unloads it first.
 - Works with any bootloader. It needs no GRUB or Limine entries.
@@ -294,7 +301,9 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 | `qwen3.6:9b` default | `qwen3.5:9b` default, configurable | `qwen3.6:9b` doesn't exist |
 | `KEEP_ALIVE=24h`, no MAX_LOADED_MODELS | `-1`, `MAX_LOADED_MODELS=2`, warm-up unit | §2.5 |
 | `OLLAMA_HOST=0.0.0.0` always, firewall out of scope | localhost by default; ufw rules only for Docker or `--serve-lan` | Keep the firewall on |
-| Stock `install_nomad.sh` on CachyOS | Upstream compose and helper scripts deployed directly; stock installer only on Debian | Upstream installer is Debian-only and asks questions |
+| Stock `install_nomad.sh` on CachyOS | Pithos-maintained copy of upstream's compose (`nomad/`, documented diff); stock installer only on Debian | Upstream installer is Debian-only and asks questions; load only what's needed |
+| All six upstream services, MySQL defaults, no limits | admin, mysql (tuned), redis; updater dropped; dozzle and disk-collector optional; `mem_limit` everywhere | 16 GB memory budget; one update path; fewer Docker-socket mounts |
+| Remote-Ollama URL typed in the UI (LAN IP) | Scripted via N.O.M.A.D.'s API with `host.docker.internal:11434` | Unattended; `nomad_ollama` never created; survives DHCP |
 | `nomad.service` as `User=ollama` | none; Docker restart policy | The ollama user can't drive Docker; upstream already sets restart |
 | fstab `UUID=___` placeholder | `--content-disk` or WARN | A placeholder can break boot |
 | Hermes `config.json` at a hard-coded home path | Hermes installed, then configured with `hermes config set` as `$SUDO_USER` | Hermes uses `config.yaml`; OPSEC |

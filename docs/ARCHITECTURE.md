@@ -51,12 +51,12 @@ All of this is specific to the hardware and owned by Pithos. Where community pro
 
 ## 4. Knowledge: Project N.O.M.A.D.
 
-- **Unmodified upstream N.O.M.A.D.** ([Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad)). Pithos adds nothing inside N.O.M.A.D. It only:
+- **Upstream N.O.M.A.D. images, Pithos-maintained compose file** ([Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad)). Pithos doesn't fork N.O.M.A.D.'s code. It:
   1. prepares the content disk at `/opt/project-nomad/storage` (and makes Docker wait for that mount);
-  2. on CachyOS, deploys upstream's own `management_compose.yaml` and helper scripts (the stock `install_nomad.sh` is Debian-only); on Debian, runs `install_nomad.sh`;
-  3. sets N.O.M.A.D.'s AI Assistant **remote Ollama URL** to `http://<LAN IP>:11434`, so N.O.M.A.D. stops its own `nomad_ollama` container.
+  2. on CachyOS, runs [`nomad/compose.yml`](../nomad/compose.yml), a copy of upstream's `management_compose.yaml` with a documented diff: only admin, mysql (tuned) and redis run; the updater is dropped; dozzle and disk-collector are optional; every container has a memory limit (audit and budget in [nomad/README](../nomad/README.md) and REQ-NOM). The stock `install_nomad.sh` is Debian-only and is run only on Debian;
+  3. sets N.O.M.A.D.'s AI Assistant **remote Ollama URL** through N.O.M.A.D.'s API to `http://host.docker.internal:11434` before the AI Assistant can be installed, so `nomad_ollama` is never created.
 - **N.O.M.A.D. has no authentication**, so Pithos keeps it on the LAN.
-- **CachyOS:** upstream `install_nomad.sh` only runs on Debian-based systems, so Pithos deploys the upstream compose stack directly (decision D11 in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md)). Arch support in the upstream installer is still worth proposing; a Pithos fork is not.
+- **CachyOS:** upstream `install_nomad.sh` only runs on Debian-based systems, so Pithos runs its own copy of the compose stack (decision D11 in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md)). Arch support in the upstream installer is still worth proposing; a Pithos fork is not.
 
 ```
  browser ──► N.O.M.A.D. (Docker, :8080) ──► host Ollama (:11434, Vulkan) ──► BC-250 GPU

@@ -175,10 +175,15 @@ sudo systemctl enable --now ollama
 - `AmbientCapabilities=CAP_PERFMON` lets Vulkan report real free VRAM. It replaces `setcap`, which a package update would wipe.
 - **Firewall:** CachyOS ships **ufw** on (deny incoming). Leave it on. With `OLLAMA_HOST=127.0.0.1` only this box can reach Ollama. For N.O.M.A.D. (Docker) or other LAN machines, set `OLLAMA_HOST=0.0.0.0:11434` and open the port only to those ranges, for example:
   ```fish
-  sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp comment pithos   # Docker bridges (N.O.M.A.D.)
+  # Docker subnets only (run after step 6 has created project-nomad_default):
+  for net in bridge project-nomad_default
+      for cidr in (sudo docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' $net | string split -n ' ')
+          sudo ufw allow from $cidr to any port 11434 proto tcp comment pithos
+      end
+  end
   sudo ufw allow from 192.168.1.0/24 to any port 11434 proto tcp comment pithos  # your LAN, only if you want LAN clients
   ```
-  Docker-published ports (N.O.M.A.D. 8080 and 9999) **bypass ufw**. See [CLI-SPEC §2.4](CLI-SPEC.md#24-network-exposure-and-firewall).
+  Docker-published ports (N.O.M.A.D. 8080, Kiwix 8090, Qdrant 6333/6334, and 9999 if you enable the log viewer) **bypass ufw**. See [CLI-SPEC §2.4](CLI-SPEC.md#24-network-exposure-and-firewall).
 
 Pull the tested default model (see [MODELS.md](MODELS.md) for the full tested list):
 
@@ -194,13 +199,11 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 ---
 
-## Step 6: Project N.O.M.A.D. (stock upstream installer)
+## Step 6: Project N.O.M.A.D. (Pithos compose file)
 
-M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad). See also the [official install guide](https://www.projectnomad.us/install).
+[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) runs from upstream's images. The compose file is a **Pithos-maintained copy** of upstream's: [`nomad/compose.yml`](../nomad/compose.yml). Upstream's `install_nomad.sh` won't run on CachyOS: it exits unless `/etc/debian_version` exists, and it uses `apt-get`. The Pithos copy runs only admin, MySQL (tuned) and Redis. It drops the self-updater, makes the log viewer and disk-collector optional, and puts a memory limit on every container. [`nomad/README.md`](../nomad/README.md) has the service audit and the diff, and REQ-NOM in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md) has the memory budget. `pithos install` does all of this. The manual steps are:
 
-> **On CachyOS the stock installer refuses to run.** As of 2026-11-30, upstream `install_nomad.sh` exits unless `/etc/debian_version` exists, and it uses `apt-get`. **Decision (D11):** on CachyOS, `pithos install` deploys upstream's own `management_compose.yaml` and helper scripts unmodified, with Docker from pacman. See [CLI-SPEC phase 5](CLI-SPEC.md#22-phases). Until the CLI ships, step 2 below applies to the Debian appendix only. Steps 1 and 3 apply everywhere.
-
-1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage` *before* running the installer:
+1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage`:
    ```
    UUID=<uuid>  /opt/project-nomad/storage  ext4  defaults,nofail  0 2
    ```
@@ -210,18 +213,33 @@ M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-
    RequiresMountsFor=/opt/project-nomad/storage
    ```
 
-2. **Install (stock):**
-   ```sh
-   sudo pacman -S --noconfirm curl
-   curl -fsSL https://raw.githubusercontent.com/Crosstalk-Solutions/project-nomad/refs/heads/main/install/install_nomad.sh -o install_nomad.sh
-   less install_nomad.sh      # read it before running it
-   sudo bash install_nomad.sh
+2. **Docker, secrets, compose** (fish, from the repo root):
+   ```fish
+   sudo pacman -S --needed docker docker-compose
+   sudo systemctl enable --now docker
+   sudo install -d -m 0755 /opt/project-nomad /opt/project-nomad/storage
+   sudo install -m 0644 nomad/compose.yml /opt/project-nomad/compose.yml
+   # Secrets: generate ONCE. Re-running this would lock you out of the existing database.
+   if not sudo test -f /var/lib/pithos/nomad.env
+       sudo install -d -m 0700 /var/lib/pithos
+       printf 'NOMAD_APP_KEY=%s\nNOMAD_DB_PASSWORD=%s\nNOMAD_DB_ROOT_PASSWORD=%s\nNOMAD_URL=http://%s:8080\n' \
+           (openssl rand -hex 24) (openssl rand -hex 24) (openssl rand -hex 24) (ip -4 route get 1.1.1.1 | string match -rg 'src (\S+)') \
+           | sudo install -m 0600 /dev/stdin /var/lib/pithos/nomad.env
+   end
+   sudo docker compose -p project-nomad --env-file /var/lib/pithos/nomad.env -f /opt/project-nomad/compose.yml up -d
    ```
-   The installer checks for the system, installs Docker and sets up `/opt/project-nomad`. It detects the AMD GPU and plans a ROCm container — **ignore that**. The next step replaces it with the host Ollama.
+   Add `--profile logs` (Dozzle on 9999) or `--profile diskinfo` (disk panel) only if you want them.
 
-3. **Point N.O.M.A.D. at the host Ollama.** Open `http://<box LAN IP>:8080` → Easy Setup (or AI Assistant settings). Choose remote/existing Ollama and enter **`http://<box LAN IP>:11434`**. Don't use `localhost` — inside the container that refers to itself. N.O.M.A.D. tests the URL, saves it, and stops its own `nomad_ollama` container.
+3. **Point N.O.M.A.D. at the host Ollama.** First allow the Docker subnets to reach 11434 (step 5, `OLLAMA_HOST=0.0.0.0:11434`). Then, **before** you install the AI Assistant in the UI:
+   ```fish
+   curl -s http://127.0.0.1:8080/api/ollama/remote-status
+   curl -s -X POST http://127.0.0.1:8080/api/ollama/configure-remote \
+       -H 'Content-Type: application/json' -d '{"remoteUrl":"http://host.docker.internal:11434"}'
+   ```
+   The admin tests the URL, saves it, and installs Qdrant. `nomad_ollama` is never created. `host.docker.internal` comes from the admin's `extra_hosts: host-gateway`, so it keeps working when the box's LAN IP changes. (In the UI this is AI Assistant → remote Ollama.)
    - N.O.M.A.D.'s bundled AI Assistant uses `ollama/ollama:rocm` for AMD, but ROCm doesn't support gfx1013 so it would run **CPU-only**. Host Vulkan Ollama uses the GPU. Getting a Vulkan path into N.O.M.A.D.'s container setup is upstream work tracked in the [BACKLOG](BACKLOG.md).
-   - N.O.M.A.D. needs `nomic-embed-text:v1.5` for search — it pulls it through the remote Ollama.
+   - N.O.M.A.D. needs `nomic-embed-text:v1.5` for search. It pulls it through the remote Ollama.
+   - Cap the runtime containers once they exist: `sudo docker update --memory 768m --memory-swap 1536m nomad_qdrant` and `sudo docker update --memory 384m --memory-swap 768m nomad_kiwix_server`.
 
 4. **N.O.M.A.D. has no authentication.** Keep it on the LAN and never port-forward it.
 5. **Disk sizing (from N.O.M.A.D. FAQ):** full Wikipedia ≈ 95 GB (125 GB with pictures), Khan Academy ≈ 50 GB, state maps 2-3 GB each, N.O.M.A.D. itself ≈ 5 GB. A 2 TB+ content disk is comfortable **[EST]**.
@@ -291,8 +309,8 @@ docker ps                                            # nomad_* up, no running no
 ## Gotchas
 
 - The `ttm.pages_limit` value from `/proc/cmdline` is applied before tmpfiles.d runs. If both exist, **tmpfiles.d wins** — always check the live value after boot.
-- Don't let N.O.M.A.D.'s `nomad_ollama` container and host Ollama both bind port 11434.
-- The remote Ollama URL must use the box's LAN IP (not `localhost`), and Ollama must listen on `0.0.0.0` with the Docker-bridge ufw rule from step 5.
+- N.O.M.A.D.'s `nomad_ollama` container should never exist. If it does, `docker rm -f nomad_ollama` and set the remote URL again.
+- The remote Ollama URL is `http://host.docker.internal:11434` (not `localhost`, which inside the container means the container itself). Ollama must listen on `0.0.0.0` with the Docker-subnet ufw rule from step 5.
 - After an `ollama` update, if speed drops or `ollama ps` stops showing 100% GPU, see the Vulkan regression note in [CLI-SPEC §7](CLI-SPEC.md#7-troubleshooting-notes).
 - Suspend isn't documented as working on the BC-250. Leave it disabled for now.
 

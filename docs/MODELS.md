@@ -1,38 +1,45 @@
-# Models: tiers and the archive
+# Models
 
-## Principles
+This page has two lists. **Tested and working** is the definitive one: each entry has run on a Pithos BC-250 in the mode shown. **Reported to work** is everything else, and none of it has been tested by us.
 
-1. **Local and owned.** Every model runs on your hardware. No account, no API key at run time.
-2. **Uncensored where it matters.** A preparedness and knowledge tool shouldn't refuse first-aid, chemistry or electrical questions. Pithos prefers uncensored builds:
-   - **orcarouter** "Uncensored" releases (preferred where they exist and fit).
-   - **heretic** builds (e.g. [llmfan46](https://huggingface.co/llmfan46/Qwen3.6-35B-A3B-uncensored-heretic), made with [p-e-w/heretic](https://github.com/p-e-w/heretic)) and their **mradermacher** imatrix quants are also accepted.
-   - Other abliteration families aren't in the reference list. Contributors can propose additions with benchmarks.
-3. **Verified pulls only.** Where a model has no Ollama library page, Pithos uses Ollama's [Hugging Face integration](https://huggingface.co/docs/hub/ollama): `ollama pull hf.co/<repo>:<QUANT>`. Every command listed here has been checked to resolve.
-4. **Fit the 13 GiB ceiling.** On a BC-250, model weights plus KV cache must stay under about 13 GiB (16 GB shared memory minus OS, N.O.M.A.D. and embeddings).
+Every BC-250 has 16 GB of memory shared by the CPU and GPU. Model weights plus KV cache have to stay under roughly **13 GiB**, less when a desktop is running. The Ollama service settings these entries were run with are in [INSTALL.md step 5](INSTALL.md#step-5-ollama-on-the-host-vulkan): Vulkan, flash attention, `q8_0` KV cache, one request at a time, `OLLAMA_CONTEXT_LENGTH=65536`.
 
-## BC-250 picks (single box)
+## Tested and working (BC-250)
 
-| Role | Model | Quant | File size | Pull |
+| # | Model | Pull / run | Mode | Context | Size on disk | Notes |
+|---|---|---|---|---|---|---|
+| 1 | **Qwen3.5 9B** (Ollama library, Q4_K_M), the **default** | `ollama pull qwen3.5:9b`<br>`ollama run qwen3.5:9b` | **Any mode:** desktop or headless server | 64K (65536), q8_0 KV | 6.6 GB | The known-good default and the one to install first. Dense 9B. Reliable on single tool calls and simple tasks. On long multi-step tool chains and complex structured (JSON) output it can drift, so agent pipelines need retries. |
+| 2 | **Qwen3.6 35B-A3B**, [unsloth UD-IQ2_M](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF) | `ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`<br>`ollama run hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` | **Headless server mode only:** no desktop or display manager running, Ollama is the only big process on the box | 64K (65536), q8_0 KV | 11.5 GB (10.7 GiB) | Mixture of experts (~3B active), so it's fast for its size. A very aggressive 2-bit quant. **Doesn't fit with a desktop running.** Switch to server mode first (`sudo systemctl isolate multi-user.target`, or boot to it) and don't load a second chat model alongside it. |
+
+Both are standard (not uncensored) Qwen builds. Speeds haven't been recorded yet. Run [`tools/ollama-bench.sh`](../tools/ollama-bench.sh) and post the numbers in a [hardware report](../.github/ISSUE_TEMPLATE/hardware_report.yml).
+
+N.O.M.A.D. also needs the **`nomic-embed-text:v1.5`** embeddings model. It pulls this itself through the host Ollama.
+
+### How a model gets onto the tested list
+
+1. It runs on a BC-250 with the INSTALL.md Ollama settings, at the context shown, in the mode shown, with `ollama ps` reporting 100% GPU.
+2. It completes a multi-step agent task (several correct tool calls in a row, none malformed).
+3. Someone records the pull command, mode, context and `tools/ollama-bench.sh` output in a hardware report.
+
+## Reported to work (untested by us)
+
+> **Unverified.** These came from earlier planning and community reports. Their pull commands resolve (checked 2026-11-30), but **no Pithos box has run them.** Treat any speed, quality or fit claim as a guess until it moves to the table above.
+
+| Model | Pull | Size | Where it might fit | Notes |
 |---|---|---|---|---|
-| **Fast pick** (server; also desktop if memory allows) | [mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF](https://huggingface.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF) (base: llmfan46/Qwen3.6-35B-A3B-uncensored-heretic) | i1-IQ2_M | 11.66 GB | `ollama pull hf.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF:i1-IQ2_M` |
-| **Quality pick** (server) | [orcarouter/Qwen3.8-27B-Uncensored-GGUF](https://huggingface.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF) (base: Qwen/Qwen3.8-27B) | IQ3_XXS | 11.64 GB | `ollama pull hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:IQ3_XXS` (**gated**, see below) |
-| **Embeddings** (required by N.O.M.A.D.) | nomic-embed-text | v1.5 | small | Pulled by N.O.M.A.D. through the host Ollama |
-| **Desktop small model** | **TBD**: something small enough to leave room for XFCE and a browser | | | (open decision) |
+| Qwen3.6 35B-A3B uncensored (heretic), [mradermacher i1-IQ2_M](https://huggingface.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF) | `ollama pull hf.co/mradermacher/Qwen3.6-35B-A3B-uncensored-heretic-i1-GGUF:i1-IQ2_M` | 11.7 GB | BC-250, server mode | Uncensored version of tested model #2, slightly larger. |
+| Qwen3.8 27B uncensored, [orcarouter IQ3_XXS](https://huggingface.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF) | `ollama pull hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:IQ3_XXS` | 11.6 GB | BC-250, server mode | Dense 27B, so expect it to be much slower than the 35B-A3B. **Gated repo** (see below). IQ2_M (10.5 GB) is also available. |
+| Qwen3.8 27B uncensored, orcarouter Q4_K_M / Q5_K_M | `ollama pull hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:Q4_K_M` | 16.8 / 19.5 GB | 2-3 BC-250 cluster (llama.cpp RPC, M4), or a 24 GB GPU | Cluster mode isn't built yet. Clustering adds capacity, not speed. Gated. |
+| Qwen3.8 27B uncensored, orcarouter Q4_K_S | `ollama pull hf.co/orcarouter/Qwen3.8-27B-Uncensored-GGUF:Q4_K_S` | 15.8 GB | Desktop with a 24 GB GPU (e.g. RTX 3090) | Gated. |
+| Qwen3.6 35B-A3B uncensored (heretic), [llmfan46 Q4_K_M](https://huggingface.co/llmfan46/Qwen3.6-35B-A3B-uncensored-heretic-GGUF) | `ollama pull hf.co/llmfan46/Qwen3.6-35B-A3B-uncensored-heretic-GGUF:Q4_K_M` | 21.2 GB | Laptop with 32 GB+ shared memory (e.g. Framework, Vulkan) | |
 
-Notes:
+**Gated orcarouter repo.** Accept its terms on Hugging Face while logged in and add your Ollama public key to your HF account ([HF Ollama docs](https://huggingface.co/docs/hub/ollama)), or `ollama pull` fails with 401. Keep the downloaded files in the archive so other boxes don't need the gate. Check the license before re-sharing.
 
-- **The fast pick is a mixture-of-experts model (~3B active parameters)**, so it generates much faster than a dense 27B. The quality pick is dense: slower, but more capable per byte. Pithos hasn't measured either on a BC-250 yet. **[UNVERIFIED]: please contribute numbers from `tools/ollama-bench.sh`.**
-- At about 11.6 GB, both picks leave little room for KV cache, so keep context modest (8-16K, q8_0 KV). If the desktop is running, the fast pick may not fit **[UNVERIFIED]**. That's why desktop mode gets its own small model.
-- **The orcarouter repo is gated.** Accept its terms on Hugging Face while logged in, and add your Ollama public key to your HF account (see the [HF Ollama docs](https://huggingface.co/docs/hub/ollama)) so `ollama pull` can authenticate. Without that, the pull fails with 401. For the archive, keep the downloaded files so other boxes don't need the gate. *(Re-sharing gated weights depends on the model's license; check before redistributing.)*
-- Smaller fallbacks available in the same repos: orcarouter IQ2_M (10.46 GB); mradermacher i1-IQ3_XXS (13.62 GB, which is **over** the comfortable ceiling).
+**Uncensored builds.** A preparedness tool shouldn't refuse first-aid, chemistry or electrical questions, so uncensored builds are welcome on the "reported" list: orcarouter "Uncensored" releases, and heretic builds ([p-e-w/heretic](https://github.com/p-e-w/heretic)) with their mradermacher imatrix quants. Propose additions with a pull command that resolves and, ideally, a hardware report.
 
-## Other tiers
+**Desktop-mode small model.** Tested model #1 already runs with the desktop up. A smaller desktop-only pick is still an open decision (backlog item 10).
 
-| Tier | Machine | Suggested |
-|---|---|---|
-| Cluster (2-3 BC-250s) | llama.cpp RPC | Higher-quality quants of the same families split across boxes (e.g. orcarouter Qwen3.8-27B Q4_K_M at 16.8 GB, or Q5_K_M at 19.5 GB). Adds capacity, not speed. **[UNVERIFIED]** |
-| Laptop (Framework, iGPU/Vulkan) | Ollama or llama.cpp | [llmfan46/Qwen3.6-35B-A3B-uncensored-heretic-GGUF](https://huggingface.co/llmfan46/Qwen3.6-35B-A3B-uncensored-heretic-GGUF) Q4_K_M (21.2 GB) if memory allows |
-| Desktop (RTX 3090, 24 GB) | Ollama or llama.cpp | orcarouter Qwen3.8-27B-Uncensored Q4_K_S (15.8 GB) or Q4_K_M (16.8 GB) |
+Older qualitative scores for these models are in the [archive](archive/MODEL-COMPARISON.md). They were estimates, not tests.
 
 ## The archive
 

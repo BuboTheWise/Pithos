@@ -1,12 +1,9 @@
-# ⚠️ SUPERSEDED — Use HARDWARE.md instead
+# ARCHIVED: closed-case single unit (Apache 5800 + nyacom case)
 
-This document contained an alternative enclosure design that was **abandoned in favor of the clamshell cyberdeck form factor**. Its contents (vented panel, pull fan, passive cooling with lid closed) do not reflect the current Pithos hardware plan.
+> **Archived, not the current design.** Pithos uses the open-lid **clamshell** unit in [HARDWARE.md](../../HARDWARE.md). This closed-case design (unmodified nyacom FlexATX case inside a vented Apache 5800, pull fan, reed-switch transport caps) was dropped. It is kept for its measurements, airflow math, BOM research and diagrams. Nothing here should be built from without re-checking. See the [archive index](../README.md).
 
-**Current design is in [HARDWARE.md](../HARDWARE.md)**: a Koah weatherproof case (B0C5Y35HVK) running open like a laptop, with lid-mounted monitor and no internal venting holes.
 
-**Status: DRAFT for owner review. Not committed, not pushed, no issues filed.**
-
-This draft extends [HARDWARE.md](HARDWARE.md). Pithos is built from **one atomic unit**: **one BC-250 in one hard case** (an **unmodified** nyacom FlexATX case inside an **Apache 5800** hard case). The board keeps only **one fan**, and the hard case gets its own **pull fan on its vented bottom panel** so it runs **closed**. Everything else is as in HARDWARE.md.
+This draft extends [HARDWARE.md](../../HARDWARE.md). Pithos is built from **one atomic unit**: **one BC-250 in one hard case** (an **unmodified** nyacom FlexATX case inside an **Apache 5800** hard case). The board keeps only **one fan**, and the hard case gets its own **pull fan on its vented bottom panel** so it runs **closed**. Everything else is as in HARDWARE.md.
 
 **Clustering is optional and is done with units, not with bigger cases.** A single board in its case is a complete, useful system on its own. Two units cluster over a **1G direct Cat6 cable between the boards' onboard 1G ports** (llama.cpp RPC); each board's **Wi-Fi 7 adapter** carries the LAN. **USB 5GbE adapters** (ULANSeN, Realtek RTL8157; about 60 USD for a pair, plus cable) are an **optional upgrade** if 1G prompt prefill is too slow. **Three or more units** use those adapters plus a switch that really negotiates 5GBASE-T (options below). **Never run cluster traffic over Wi-Fi.** A larger case holding two boards was considered and dropped (see "Considered and dropped: dual-board case").
 
@@ -43,12 +40,12 @@ The **D2** sources (https://d2lang.com) are the primary diagrams; the to-scale f
 Render (needs the `d2` CLI; install with `curl -fsSL https://d2lang.com/install.sh | sh -s --`):
 
 ```bash
-cd docs/diagrams
+cd docs/archive/closed-case-apache-nyacom/diagrams
 d2 --layout=dagre d2-single-power.d2 d2-single-power.svg      # one diagram to SVG
 d2 --layout=dagre d2-single-power.d2 d2-single-power.png      # one diagram to PNG
-../../tools/render_diagrams.sh                                 # all D2 diagrams (SVG + PNG) and the to-scale plans
-python3 ../../tools/airflow_calc.py                            # airflow and fit numbers
-python3 ../../tools/nyacom_measure.py                          # downloads nyacom's STLs and prints every measured number below
+../tools/render_diagrams.sh                                 # all D2 diagrams (SVG + PNG) and the to-scale plans
+python3 ../tools/airflow_calc.py                            # airflow and fit numbers
+python3 ../tools/nyacom_measure.py                          # downloads nyacom's STLs and prints every measured number below
 ```
 
 ## Machine-readable summary (for agents)
@@ -111,7 +108,7 @@ Coordinates: the assembled case, x across the 125 mm thickness, **y along the 33
 | Shared face | The front-body cover plate (x -62.5 to -29.2) and the rear body (x -62.5) are **coplanar**: one flat 175 x 339 mm face | [MEASURED] (removes the earlier "cover not downloaded" assumption) |
 | **Case-fan opening** | **Ø118 mm circle, 10,931 mm2**, centre **265 mm from the I/O end** (74 mm from the PSU end), **centred across the 175 mm width** | [MEASURED] |
 | **Slotted exhaust ("neo" cover, 8 slots)** | **8 slots, each 76 x 6 mm** (448 mm2 each), long axis **30 degrees off the width axis**, **pitch 18 mm along the length** (solid bar between slots about 11 mm measured along the length). Slot centres 43.5, 61.5 ... 169.5 mm from the I/O end, centre line **110.5 mm** from one long edge (64.5 mm from the other). Field bounding box **167 mm (length) x 66 mm (width)**, from 23 to 190 mm from the I/O end | [MEASURED] |
-| **Open area of the neo slots** | **3,588 mm2 = 35.9 cm2**, which is **32% of the 167 x 66 mm field box** and 26.5% of the builder's 76 x 178 mm "3 in x 7 in" rectangle. The "7 in" is the **diameter of the smallest circle around the slanted field (178 mm)**; the "3 in" is the slot length | [MEASURED] |
+| **Open area of the neo slots** | **3,588 mm2 = 35.9 cm2**, which is **32% of the 167 x 66 mm field box** and 26.5% of the owner's 76 x 178 mm "3 in x 7 in" rectangle. The "7 in" is the **diameter of the smallest circle around the slanted field (178 mm)**; the "3 in" is the slot length | [MEASURED] |
 | Slot field centroid (best centre of a round hole) | **106.5 mm from the I/O end**, **110.5 mm across** from one long edge | [MEASURED] |
 | Classic cover (alternative printed part) | about **115 rectangular holes of 11.5 x 10.5 mm**, open **87.5 cm2** (about 59% of its 167.5 x 88 mm field), centred 15 mm to the other side of the width centre | [MEASURED] |
 | 120fan cover (alternative) | **Ø118 mm opening**, about 110 cm2 | [MEASURED] |
@@ -164,7 +161,7 @@ Inside the base the stack is **nyacom 125 mm + 3 mm bumper pads = 128 mm** of 14
 
 ## Heat and airflow (all numbers are estimates)
 
-All electrical power drawn at the wall ends up as heat inside a closed case. Scenarios: **about 132 W [EST]** (Bubo's 112 W GPU-side reading / 0.85 PSU efficiency), **280 W** (HARDWARE.md sustained inference), **370 W** (40-CU unlocked peak). Flow needed `CFM = 1.757 x W / dT`:
+All electrical power drawn at the wall ends up as heat inside a closed case. Scenarios: **about 132 W [EST]** (the reference box's 112 W GPU-side reading / 0.85 PSU efficiency), **280 W** (HARDWARE.md sustained inference), **370 W** (40-CU unlocked peak). Flow needed `CFM = 1.757 x W / dT`:
 
 | Scenario | Heat | Needed at +10 K | Needed at +15 K |
 |---|---|---|---|
@@ -426,7 +423,7 @@ Same rule as HARDWARE.md (lid open first, then closed), with numbers to record. 
 ## Open questions and unverified assumptions
 
 - **Fan choice vs the brief.** The brief asked for the largest fan that fits; the pick is the 140 mm G2 because the measured slots restrict flow (see "Pull fan"). Owner to confirm, or to switch to the classic cover (then the NF-A20 is competitive and quieter).
-- **Which cover is on the builder's case.** The slot geometry is from the **neo** cover; the 76 mm slot length matches it. Confirm against the printed case. The slanted-slot drawing may be a mirror image.
+- **Which cover is on the reference case.** The slot geometry is from the **neo** cover; the 76 mm slot length matches it. Confirm against the printed case. The slanted-slot drawing may be a mirror image.
 - **Case-fan and board airflow curves** are unverified, so the pull-fan-alone numbers are a floor, not a prediction; closed-case temperatures are unmeasured.
 - **Apache 5800 details:** handle channel and wheels versus the 514 mm length, the lid/base split (the 128 mm stack in a 144 mm total interior), pockets in the lid, the real bottom panel's thickness and ribs. The listing's "interior dimensions" are approximate.
 - **nyacom mounting points** (screw/leg holes, bracket grip) are blind features that were **not located**; the hold-down brackets are not designed or tested (with the panel up the case hangs from them).

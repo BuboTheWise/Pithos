@@ -45,18 +45,18 @@ All of this is specific to the hardware and owned by Pithos. Where community pro
 
 ## 3. Inference
 
-- **Host-native Ollama with the Vulkan backend**, running as a systemd service on `0.0.0.0:11434` and firewalled to the LAN and Docker bridges. Defaults: flash attention on, `q8_0` KV cache, keep-alive forever, up to 2 loaded models (chat + embeddings).
+- **Host-native Ollama with the Vulkan backend**, from the Arch `ollama-vulkan` package, with Pithos settings in a systemd drop-in. It listens on `127.0.0.1:11434` by default. It moves to `0.0.0.0` only when N.O.M.A.D. or LAN serving needs it, and even then ufw admits only Docker bridges and, if chosen, the LAN. Defaults: flash attention on, `q8_0` KV cache, keep-alive `-1` with a boot-time warm-up, up to 2 loaded models (chat + embeddings). See [CLI-SPEC](CLI-SPEC.md).
 - **llama.cpp** built with `-DGGML_VULKAN=ON -DGGML_RPC=ON` for cluster mode and benchmarking ([build docs](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md)).
 - Why on the host and not in a container: N.O.M.A.D.'s bundled AMD container is ROCm-based, and ROCm doesn't support gfx1013, so it runs on the CPU. The standard `ollama/ollama` Docker image does include Vulkan ([Ollama Docker docs](https://docs.ollama.com/docker)), so a containerized Vulkan path is possible later. That's a change for **N.O.M.A.D. upstream**, not for Pithos M1.
 
 ## 4. Knowledge: Project N.O.M.A.D.
 
-- **M1 to M5: the stock upstream installer, unmodified** ([Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad)). Pithos adds nothing inside N.O.M.A.D. It only:
+- **Unmodified upstream N.O.M.A.D.** ([Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad)). Pithos adds nothing inside N.O.M.A.D. It only:
   1. prepares the content disk at `/opt/project-nomad/storage` (and makes Docker wait for that mount);
-  2. runs the upstream `install_nomad.sh`;
+  2. on CachyOS, deploys upstream's own `management_compose.yaml` and helper scripts (the stock `install_nomad.sh` is Debian-only); on Debian, runs `install_nomad.sh`;
   3. sets N.O.M.A.D.'s AI Assistant **remote Ollama URL** to `http://<LAN IP>:11434`, so N.O.M.A.D. stops its own `nomad_ollama` container.
 - **N.O.M.A.D. has no authentication**, so Pithos keeps it on the LAN.
-- **Open issue on CachyOS:** upstream `install_nomad.sh` only runs on Debian-based systems (it checks `/etc/debian_version` and uses `apt-get`). How Pithos runs it on CachyOS is undecided; see [INSTALL step 6](INSTALL.md#step-6-project-nomad-stock-upstream-installer). The preference is still an upstream fix, never a Pithos fork.
+- **CachyOS:** upstream `install_nomad.sh` only runs on Debian-based systems, so Pithos deploys the upstream compose stack directly (decision D11 in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md)). Arch support in the upstream installer is still worth proposing; a Pithos fork is not.
 
 ```
  browser ──► N.O.M.A.D. (Docker, :8080) ──► host Ollama (:11434, Vulkan) ──► BC-250 GPU
@@ -75,9 +75,10 @@ One box, three roles, picked at boot (and switchable later):
 | **Server** | `pithos-server.target` | Ollama with the big model (`pithos-ollama-big.service`), N.O.M.A.D. | display manager |
 | **Cluster** | `pithos-cluster.target` | `llama-server` (head) or `ggml-rpc-server` (worker) | Ollama (frees GPU memory) |
 
-- Implemented as GRUB menu entries passing `systemd.unit=<target>`, plus a `pithos-mode` CLI that uses `grub-reboot` for one-shot switches and `systemctl isolate` where safe.
-- Units and the CLI use the `pithos-` prefix (package name `pithos-os` or similar) to avoid clashing with the existing `pithos` package in Debian and Arch, an unrelated Pandora radio client.
-- **Status:** design only (M2).
+- **Iteration 1:** `pithos toggle gui|headless` switches desktop and headless at runtime, with any bootloader, and loads or unloads the matching models. Desktop runs the default 9B. Headless can run the larger server model.
+- **M2:** `pithos mode` adds boot entries and cluster mode. It must support Limine (preferred) as well as GRUB, so `grub-reboot` alone isn't enough. `pithos-ollama-big.service` is dropped (port clash with `ollama.service`).
+- The CLI lives at `/usr/local/bin/pithos`. A package, if one is ever built, would be named `pithos-os`, because Arch and Debian already have an unrelated `pithos` package (a Pandora radio client).
+- **Status:** toggle is iteration 1; boot modes are design only (M2).
 
 ## 6. Clustering
 

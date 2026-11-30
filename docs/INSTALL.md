@@ -18,7 +18,7 @@ Set the 512 MB UMA carve-out, IOMMU off, Secure Boot off, UEFI boot. Full proced
 
 ### Boot from USB → choose CachyOS installer
 
-Keep the default kernel. The recommended bootloader is **Limine** (also the CachyOS installer default). **GRUB** is supported. The mode switch only stops the GUI (`graphical.target`); it does the same thing on either bootloader. Limine kernel-parameter steps are in [BC250-GPU-MEMORY §3.2](hardware/BC250-GPU-MEMORY.md#32-limine-cachyos). GRUB steps are in [§3.1](hardware/BC250-GPU-MEMORY.md#31-grub-used-on-the-reference-unit).
+Keep the default kernel. For the boot manager, keep the CachyOS default, **Limine**: it's the Pithos preference, and a second BC-250 runs it without trouble. **GRUB** is also supported (the reference unit uses it, only because it was switched to GRUB while troubleshooting). `pithos install` detects either one. The mode switch only stops the GUI (`graphical.target`); it does the same thing on either bootloader. Kernel-parameter details: [BC250-GPU-MEMORY §3](hardware/BC250-GPU-MEMORY.md#3-bootloader-specific-steps).
 
 ### Partition table
 
@@ -48,7 +48,8 @@ That gives the GPU a GTT ceiling of about 15 466 MiB (~15.1 GiB). `amdgpu.gttsiz
 
 ```sh
 # /etc/default/limine: append the three tokens inside KERNEL_CMDLINE[default]+="..."
-sudo limine-update
+# and inside any per-kernel KERNEL_CMDLINE["linux-cachyos..."] line, then:
+sudo limine-mkinitcpio
 ```
 
 ### GRUB (supported)
@@ -120,6 +121,8 @@ cat /sys/class/drm/card*/device/mem_info_gtt_total  # should be 16217251840 (~15
 
 ### Swap (16 GiB on NVMe)
 
+Skip this if you made the 16 GiB swap partition in step 1. On a btrfs root (the CachyOS default) `fallocate` swapfiles don't work. Use `sudo btrfs subvolume create /swap; sudo btrfs filesystem mkswapfile --size 16g /swap/swapfile` instead.
+
 ```sh
 sudo fallocate -l 16G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon -p 10 /swapfile
 echo '/swapfile none swap sw,pri=10 0 0' | sudo tee -a /etc/fstab
@@ -131,47 +134,51 @@ echo '/swapfile none swap sw,pri=10 0 0' | sudo tee -a /etc/fstab
 
 ## Step 5: Ollama on the host (Vulkan)
 
-```sh
-curl -fsSL https://ollama.com/install.sh | sh
+Install the Vulkan build from the Arch repos (fish):
+
+```fish
+sudo pacman -S --needed ollama-vulkan
 sudo usermod -aG render,video ollama
-sudo setcap cap_perfmon+ep /usr/local/bin/ollama   # lets Vulkan report real free VRAM
-sudo systemctl edit ollama
+sudo mkdir -p /etc/systemd/system/ollama.service.d
+sudo $EDITOR /etc/systemd/system/ollama.service.d/10-pithos.conf
 ```
 
-Override (replaces the entire file via `sudo systemctl edit ollama --full`):
+Put the Pithos settings in that **drop-in**. Don't edit the packaged unit, which pacman replaces on updates:
 
 ```ini
-[Unit]
-Description=Ollama Service
-After=network.target
-
 [Service]
-Type=simple
-User=ollama
-Group=ollama
-ExecStart=/usr/local/bin/ollama serve
-Restart=on-failure
-RestartSec=5
-ManagedOOMMemoryPressure=auto
-ManagedOOMSwap=auto
-Environment="OLLAMA_IGPU_ENABLE=1"
 Environment="OLLAMA_VULKAN=1"
-Environment="OLLAMA_HOST=0.0.0.0:11434"
-Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_IGPU_ENABLE=1"
+Environment="OLLAMA_HOST=127.0.0.1:11434"
 Environment="OLLAMA_CONTEXT_LENGTH=65536"
-Environment="OLLAMA_KEEP_ALIVE=24h"
 Environment="OLLAMA_FLASH_ATTENTION=1"
 Environment="OLLAMA_KV_CACHE_TYPE=q8_0"
-
-[Install]
-WantedBy=multi-user.target
+Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_MAX_LOADED_MODELS=2"
+Environment="OLLAMA_KEEP_ALIVE=-1"
+Environment="OLLAMA_NO_CLOUD=1"
+AmbientCapabilities=CAP_PERFMON
+ManagedOOMMemoryPressure=auto
+ManagedOOMSwap=auto
+OOMScoreAdjust=-500
 ```
 
-- `KEEP_ALIVE=24h` — models stay loaded for 24 hours, Hermes wakes on every turn so they rarely evict.
-- `KV_CACHE_TYPE=q8_0` — use q8_0 KV cache; q4_0 can break models with few KV heads.
-- `FLASH_ATTENTION=1` enables flash attention for faster inference.
-- `NUM_PARALLEL=1` — single request per box (no benefit on one GPU).
-- **Firewall (nftables):** allow ports 11434 (Ollama) and 8080 (N.O.M.A.D.) only from your LAN and Docker bridges (`172.16.0.0/12`). Ready-to-apply profile in this repo: [`nftables/pithos.nft`](../nftables/pithos.nft) — set the LAN interface name, then verify with `nft -c -f nftables/pithos.nft` and apply as root.
+```fish
+sudo systemctl daemon-reload
+sudo systemctl enable --now ollama
+```
+
+- `KEEP_ALIVE=-1`: the model stays loaded until something deliberately unloads it. That way it never has to reload into memory the desktop has since taken, which would drop it below 100% GPU. Reasoning: [CLI-SPEC §2.5](CLI-SPEC.md#25-keep-alive-decision).
+- `KV_CACHE_TYPE=q8_0` (needs `FLASH_ATTENTION=1`): halves KV memory. Don't use `q4_0`, which can break models with few KV heads.
+- `MAX_LOADED_MODELS=2`: the chat model plus N.O.M.A.D.'s embedding model.
+- `NUM_PARALLEL=1`: one request at a time (no benefit on one GPU).
+- `AmbientCapabilities=CAP_PERFMON` lets Vulkan report real free VRAM. It replaces `setcap`, which a package update would wipe.
+- **Firewall:** CachyOS ships **ufw** on (deny incoming). Leave it on. With `OLLAMA_HOST=127.0.0.1` only this box can reach Ollama. For N.O.M.A.D. (Docker) or other LAN machines, set `OLLAMA_HOST=0.0.0.0:11434` and open the port only to those ranges, for example:
+  ```fish
+  sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp comment pithos   # Docker bridges (N.O.M.A.D.)
+  sudo ufw allow from 192.168.1.0/24 to any port 11434 proto tcp comment pithos  # your LAN, only if you want LAN clients
+  ```
+  Docker-published ports (N.O.M.A.D. 8080 and 9999) **bypass ufw**. See [CLI-SPEC §2.4](CLI-SPEC.md#24-network-exposure-and-firewall).
 
 Pull the tested default model (see [MODELS.md](MODELS.md) for the full tested list):
 
@@ -191,7 +198,7 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad). See also the [official install guide](https://www.projectnomad.us/install).
 
-> **[UNVERIFIED] on CachyOS: the stock installer refuses non-Debian systems.** As of 2026-11-30, upstream `install_nomad.sh` exits unless `/etc/debian_version` exists, and it installs dependencies with `apt-get`. So step 2 below fails on CachyOS as written. How Pithos runs N.O.M.A.D. on CachyOS (upstream Arch support, deploying its Docker Compose stack directly, or a Debian container/VM) is an **open decision**. Steps 1 and 3 still apply.
+> **On CachyOS the stock installer refuses to run.** As of 2026-11-30, upstream `install_nomad.sh` exits unless `/etc/debian_version` exists, and it uses `apt-get`. **Decision (D11):** on CachyOS, `pithos install` deploys upstream's own `management_compose.yaml` and helper scripts unmodified, with Docker from pacman. See [CLI-SPEC phase 5](CLI-SPEC.md#22-phases). Until the CLI ships, step 2 below applies to the Debian appendix only. Steps 1 and 3 apply everywhere.
 
 1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage` *before* running the installer:
    ```
@@ -251,16 +258,16 @@ sudo mkinitcpio -P
 
 ## Step 9: Desktop vs server
 
-```sh
-# Server mode — saves about 1 GB of RAM:
+```fish
+# Headless — saves about 1 GB of RAM and is required for the 35B-A3B model:
 sudo systemctl set-default multi-user.target
 
-# Desktop mode:
+# Desktop:
 sudo pacman -S xfce4 xfce4-goodies   # or your preferred DE
 sudo systemctl set-default graphical.target
 ```
 
-Switching modes only changes the systemd target: `graphical.target` for the desktop, `multi-user.target` with the GUI stopped. It does not depend on Limine or GRUB. M2 automates that switch. See [ARCHITECTURE](ARCHITECTURE.md#5-mode-switching).
+Switching modes only changes the systemd target: `graphical.target` for the desktop, `multi-user.target` with the GUI stopped. It does not depend on Limine or GRUB. `pithos toggle` (iteration 1) switches between the two at runtime, unloading and loading the right models: `sudo pithos toggle headless` / `sudo pithos toggle gui`. See [CLI-SPEC §4](CLI-SPEC.md#4-pithos-toggle).
 
 ---
 
@@ -274,7 +281,8 @@ cat /sys/class/drm/card*/device/mem_info_gtt_total   # 16217251840 (~15466 MiB)
 systemctl status cyan-skillfish-governor-smu         # active (running)
 journalctl -u ollama -b | grep 'inference compute'   # library=Vulkan
 ollama ps                                            # 100% GPU
-curl http://<LAN IP>:11434/v1/models                 # model list
+curl http://127.0.0.1:11434/v1/models                # model list
+sudo ufw status verbose                              # active, deny (incoming)
 docker ps                                            # nomad_* up, no running nomad_ollama
 ```
 
@@ -284,7 +292,8 @@ docker ps                                            # nomad_* up, no running no
 
 - The `ttm.pages_limit` value from `/proc/cmdline` is applied before tmpfiles.d runs. If both exist, **tmpfiles.d wins** — always check the live value after boot.
 - Don't let N.O.M.A.D.'s `nomad_ollama` container and host Ollama both bind port 11434.
-- The remote Ollama URL must use the box's LAN IP (not `localhost`).
+- The remote Ollama URL must use the box's LAN IP (not `localhost`), and Ollama must listen on `0.0.0.0` with the Docker-bridge ufw rule from step 5.
+- After an `ollama` update, if speed drops or `ollama ps` stops showing 100% GPU, see the Vulkan regression note in [CLI-SPEC §7](CLI-SPEC.md#7-troubleshooting-notes).
 - Suspend isn't documented as working on the BC-250. Leave it disabled for now.
 
 ---

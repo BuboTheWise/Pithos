@@ -1,481 +1,307 @@
-# Pithos CLI Specification
+# Pithos CLI Specification (installer iteration 1)
 
-This document specifies the **Pithos CLI** command family and their integration with on-box Hermes and Project N.O.M.A.D.
+This is the command interface for the `pithos` tool. The numbered requirements, acceptance criteria, scope, and build order are in [INSTALLER-REQUIREMENTS.md](INSTALLER-REQUIREMENTS.md). Where the two disagree, **INSTALLER-REQUIREMENTS.md wins** and this file gets fixed.
 
-## Scope
+Spec version **0.2.0** (2026-11-30). It replaces 0.1.0. A table of what changed and why is at the end.
 
-The `pithos` command line tool provides idempotent utilities for deploying, verifying, and configuring Pithos systems. Each command is documented below with exact invocations, flags, and exit codes.
-
-This spec covers **docs only** — implementation (shell scripts, systemd units, binaries) belongs to later cards.
-
-## Command Family Overview
-
-| Command | Purpose |
-|---------|---------|
-| `pithos-install` | Full idempotent installer: packages, GPU tuning, Ollama, N.O.M.A.D., Hermes config, GUI toggle utility |
-| `pithos-check` | System verification script with pass/fail reporting |
-| `pithos-mode` | Switch between desktop/server/cluster modes |
-| `pithos-archive` | Fetch, hash and record model provenance (out of scope per issue #17) |
-
-> **Note on `pithos-archive`:** Model management is handled by N.O.M.A.D./Ollama upstream. Per a comment from the worker on <inference-host> when completing this card, `pithos-archive` is explicitly out of scope for this spec. The command exists in the family naming but is not documented here; it should be addressed separately if adopted upstream.
+Shell examples use **fish**.
 
 ---
 
-## 1. pithos-install
+## 1. Command family
 
-**Purpose:** Full idempotent installer for a freshly installed CachyOS (or Arch) box. Covers every step from system preparation through Hermes configuration — no manual steps required beyond booting the install media and running `sudo pithos-install`.
+One entry point, `pithos`, installed to `/usr/local/bin/pithos`, with subcommands. (Arch and Debian already have an unrelated `pithos` package, a Pandora client, at `/usr/bin/pithos`. If Pithos is ever packaged, the package is named `pithos-os`.)
 
-**Invocation:**
-```bash
-pithos-install [OPTIONS]
+| Command | Iteration | Purpose |
+|---|---|---|
+| `pithos install` | **1** | Install **and update** everything on a CachyOS BC-250 box. Re-running it is how you update. |
+| `pithos update` | **1** | Alias for `pithos install` that reuses the saved config (no new flags needed). |
+| `pithos check` | **1** | Read-only verification, pass/fail per check |
+| `pithos toggle` | **1** | Switch between **GUI** (desktop) and **headless** (no display manager, maximum free memory) |
+| `pithos uninstall` | **1** | Remove what `pithos install` added |
+| `pithos mode` | M2 | Desktop/server/cluster boot modes (design only, see §6) |
+| `pithos archive` | M5 | Model provenance archive (see MODELS.md) |
+
+Every subcommand supports `-h/--help`. `pithos install`, `pithos uninstall` and `pithos toggle` must run as root (`sudo`). `pithos check` runs as any user, and some checks report `SKIP` without root.
+
+---
+
+## 2. `pithos install`
+
+```fish
+sudo pithos install [OPTIONS]
 ```
 
-**Options:**
+### Options
 
-| Option | Description | Default |
-|--------|-------------|---------|
-| `--dry-run` | Show what would be installed without making changes | `false` |
-| `--force` | Skip checks and overwrite existing config (use with caution) | `false` |
-| `--no-hermes` | Skip Hermes agent configuration | `false` |
-| `--model <name>` | Model to pull for Hermes local use (default: qwen3.6:9b) | `qwen3.6:9b` |
-| `--no-gui` | Skip GUI/dektop mode; leave system in server state | `false` |
-| `-h`, `--help` | Print usage information | — |
+| Option | Config key (`/etc/pithos/pithos.conf`) | Default | Meaning |
+|---|---|---|---|
+| `--dry-run` (alias `--plan`) | — | off | Detect only and print the plan. Writes nothing. |
+| `--model <tag>` | `PITHOS_MODEL` | `qwen3.5:9b` | Default chat model, used by Ollama warm-up and as Hermes' default. Any Ollama tag or `hf.co/<repo>:<QUANT>`. A tag not on the MODELS.md tested list gets a `WARN untested-model` line but still installs. |
+| `--server-model <tag>` | `PITHOS_SERVER_MODEL` | empty | Extra model **for headless mode only**, such as `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`. It is pulled, but only `pithos toggle headless` ever loads it. |
+| `--no-model` | `PITHOS_PULL_MODELS=no` | pull | Skip all model pulls. |
+| `--serve-lan` | `PITHOS_SERVE=lan` | `local` | Let LAN clients reach Ollama on 11434. The default, `local`, means this box only (see §2.4). |
+| `--lan-cidr <cidr>` | `PITHOS_LAN_CIDR` | auto | LAN range for `--serve-lan` and for N.O.M.A.D. Defaults to the subnet of the default-route interface. |
+| `--no-nomad` | `PITHOS_NOMAD=no` | install | Skip Project N.O.M.A.D. |
+| `--content-disk <path>` | `PITHOS_CONTENT_DISK` | none | Block device or `/dev/disk/by-uuid/...` to mount at `/opt/project-nomad/storage`. Without it, N.O.M.A.D. uses the root disk and prints a WARN. |
+| `--no-hermes` | `PITHOS_HERMES=no` | install | Skip installing and configuring Hermes. |
+| `--hermes-profile <name>` | `PITHOS_HERMES_PROFILE` | `oracle` | Hermes profile that gets created and configured. (Not `pithos`: Hermes turns every profile name into a shell command, which would shadow this CLI.) |
+| `--user <name>` | `PITHOS_USER` | `$SUDO_USER` | Desktop/Hermes user. The installer stops with an error if neither is set. |
+| `--gui` / `--headless` | `PITHOS_BOOT=gui\|headless` | keep current | Default boot target (`graphical.target` or `multi-user.target`). |
+| `--no-system-upgrade` | `PITHOS_SYSTEM_UPGRADE=no` | upgrade | Skip `pacman -Syu`. Package installs can then fail on a stale database. |
+| `--with-sensors` | `PITHOS_SENSORS=yes` | off | Install `nct6687d-dkms-git` and blacklist `nct6683`. |
+| `--reboot` | — | off | Reboot automatically at the reboot boundary, then exit 3. |
+| `--force` | — | off | Re-render and re-apply every Pithos-owned file even when its hash matches. Never skips preflight. |
+| `--untested-debian` | — | off | Allow the best-effort Debian/Ubuntu path (§2.6). |
+| `--yes` | — | **implied** | Accepted for compatibility. The installer never prompts. |
+| `-v/--verbose`, `-q/--quiet` | — | | Output level. |
 
-**Exit Codes:**
+Precedence: **flags > `/etc/pithos/pithos.conf` > defaults**. After a successful run the effective values are written back to `pithos.conf`, so `pithos update` reproduces the same install. `pithos install --print-config` prints the effective values and exits 0.
+
+`pithos.conf` is `KEY=value` lines, read by a parser and never `source`d. It holds **no secrets**.
+
+### Exit codes (shared by `install`, `update`, `uninstall`)
 
 | Code | Meaning |
-|------|---------|
-| 0 | Success — all phases completed or skipped as configured |
-| 1 | Dry-run mode; changes printed but not applied |
-| 2 | Validation failed (incompatible OS, missing prerequisites); use `--force` to override or investigate |
-| >2 | Unexpected error; check stderr for details |
+|---|---|
+| 0 | Converged. Nothing left to do. (In `--dry-run`: nothing would change.) |
+| 2 | Preflight failed (wrong OS, wrong hardware, no network, disk full, ...). Nothing was changed. |
+| 3 | **Reboot required.** Everything that could be done before the reboot is done. Reboot, then run the same command again. |
+| 4 | Another `pithos install/uninstall/toggle` holds the lock. |
+| 10 | `--dry-run` only: changes are pending. |
+| 20-29 | A phase failed. The code is 20 plus the phase number. stderr names the step. Re-running is safe. |
+| 1 | Usage error (bad flag). |
 
-**Behavior:**
+### 2.1 Idempotency and update model
 
-The installer runs **7 phases** in order. Each phase is idempotent — re-runs detect what's already done and skip:
+`pithos install` is a **convergent** installer. Every step does the same four things: **detect** the live state, **compare** it with the desired state, **apply** only the difference, and **verify**. The full contract, with acceptance criteria, is REQ-IDEM in INSTALLER-REQUIREMENTS.md. In short:
 
-### Phase 1: System Preparation
+- A second run on a converged box changes nothing, restarts nothing, and ends with `0 changed`.
+- **No version pinning.** Re-running is the update path. It runs a full `pacman -Syu` (Arch never does partial upgrades), runs `ollama pull` for each configured model (only changed layers download), `hermes update`, and a N.O.M.A.D. compose `pull` + `up -d`. When something upstream breaks, it is handled in [troubleshooting](#7-troubleshooting-notes), not with a pin.
+- State is read from the live system. `/var/lib/pithos/state.json` only records history, backups and `reboot_required`. Deleting it is always safe.
+- Files Pithos owns are written atomically (temp file, then rename) and tracked in `/var/lib/pithos/manifest`. Files Pithos edits but doesn't own (`/etc/default/limine`, `/etc/default/grub`, `/etc/fstab`) are backed up to `/var/lib/pithos/backup/<timestamp>/` before the first edit, then changed token by token.
+- Log: `/var/log/pithos/install-<timestamp>.log` (mode 0600). Each line is `[phase/step] OK|CHANGE|SKIP|WARN|FAIL message`. Secrets are never logged.
+- Lock: `flock /run/pithos.lock`.
 
-- **OS detection**: Confirms Arch-family base (CachyOS preferred). Aborts on non-Arch distros unless `--force`. Debian/Ubuntu path preserved but requires manual override — the `--untested-debian` flag enables it for reference-only use.
-- **Package install** (pacman): `curl`, `wget`, `vim`, `xdg-utils`, `vulkan-radeon`, `vulkan-validation-layers`, `opencl-mesa`, `nct6687d-dkms-git` (AUR), `paru`.
-- **Kernel cmdline**: Detects bootloader (`systemd-boot` via `sdboot-manage.conf`, or `GRUB` via `/etc/default/grub`) and appends:
-  ```
-  ttm.pages_limit=3959290 amdgpu.gttsize=14 ttm.page_pool_size=3959290
-  ```
-- **tmpfiles.d GPU memory**: Writes `/etc/tmpfiles.d/gpu-ttm-memory.conf` and `/etc/modprobe.d/ttm-gpu-memory.conf`. Runs `systemd-tmpfiles --create`.
-- **initramfs rebuild**: `mkinitcpio -P`. **Requires reboot** — installer warns if cmdline params not yet active.
-- **Swap file**: If no swap exists, creates 16 GiB at `/swapfile` with `pri=10` and adds to `/etc/fstab`.
-- **User groups**: Adds current user to `render`, `video` groups (same as for ollama).
+### 2.2 Phases
 
-### Phase 2: GPU Governor
+The phases always run in this order. Each one ends with its own verify step. A phase that is already converged prints `OK` lines and does nothing else.
 
-- Installs `cyan-skillfish-governor-smu` from AUR. Falls back to manual git clone + install script if `paru` is missing and warns the user.
-- **Never sets minimum voltage below 700 mV** in `/etc/cyan-skillfish-governor-smu/config.toml`.
-- Enables and starts `cyan-skillfish-governor-smu.service`.
+**Phase 0: Preflight (read-only, runs in `--dry-run` too)**
+- Platform: CachyOS or another Arch-family system (`/etc/arch-release`) is supported. Any other OS exits 2 unless `--untested-debian` is set.
+- Hardware: exits 2 if no BC-250 GPU is found (AMD Cyan Skillfish, gfx1013; match on the PCI ID and `vulkaninfo` device name). Prints a WARN if the UMA carve-out isn't 512 MiB (`mem_info_vram_total`; BIOS stays manual) or if Secure Boot is on.
+- Bootloader: detect **Limine** (`/etc/default/limine`), **GRUB** (`/etc/default/grub` and `grub-mkconfig`), or **systemd-boot** (`/etc/sdboot-manage.conf`). If none is found, exit 2 with a pointer to manual steps.
+- Disk: at least 40 GB free on `/` (plus 12 GB more with `--server-model`). Network: `archlinux.org`, `ollama.com`, `huggingface.co`, `github.com`, `ghcr.io` are reachable.
+- Firewall: ufw is installed. (CachyOS enables it at install time with deny incoming and allow outgoing.)
 
-### Phase 3: Ollama Installation & Configuration
+**Phase 1: System**
+- `pacman -Syu --needed --noconfirm` plus base packages: `vulkan-radeon`, `vulkan-tools`, `ufw`, `docker`, `docker-compose`, `jq`, `curl`, `git`, `base-devel`, and `paru` (CachyOS repo; built from AUR on plain Arch). AUR builds run as `--user`, never as root.
+- Kernel parameters: `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. These live in **one** file, `/usr/local/share/pithos/params.env`, which the installer, `pithos check` and the (M2) boot-entry generator all read.
+  - **Limine (preferred):** edit `KERNEL_CMDLINE[default]` **and** every per-kernel `KERNEL_CMDLINE["..."]` line in `/etc/default/limine`, then run `limine-mkinitcpio`.
+  - **GRUB (supported):** edit `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run `grub-mkconfig -o /boot/grub/grub.cfg`.
+  - **systemd-boot (best effort):** edit `LINUX_OPTIONS` in `/etc/sdboot-manage.conf`, then run `sdboot-manage gen`.
+  - Edits are token-aware. An existing `ttm.pages_limit=`, `ttm.page_pool_size=` or `amdgpu.gttsize=` token is **replaced**, never duplicated. Every other token (root, `rd.luks.*`, resume, `quiet`, ...) stays byte-for-byte.
+- `/etc/modprobe.d/ttm-gpu-memory.conf` and `/etc/tmpfiles.d/gpu-ttm-memory.conf` get the same values.
+- Swap: if there is at least 16 GiB of **disk-backed** swap (partition or file), do nothing. Otherwise create a 16 GiB swapfile. On btrfs (the CachyOS default) use `btrfs filesystem mkswapfile` in a `/swap` subvolume; otherwise `fallocate`. CachyOS's zram stays as it is.
+- Groups: `--user` and `ollama` are added to `render` and `video`.
+- **Reboot boundary:** if the live `/proc/cmdline` lacks the params, or the running kernel's modules directory is gone after the upgrade, set `reboot_required`, finish phases 2-5 (they don't depend on the new params), skip the GPU-dependent verify steps in phase 3, and exit **3**.
 
-- Installs Ollama via `curl -fsSL https://ollama.com/install.sh | sh` (idempotent — skips if already installed).
-- Creates `/etc/systemd/system/ollama.service` with the following unit (writes only if file does not exist; use `--force` to overwrite):
+**Phase 2: GPU governor**
+- Install `cyan-skillfish-governor-smu` (AUR via paru, as `--user`). If AUR fails, build from `github.com/filippor/cyan-skillfish-governor` branch `smu`.
+- Config `/etc/cyan-skillfish-governor-smu/config.toml`: the installer **refuses to write any minimum voltage below 700 mV**. If an existing config has a lower value, it is raised to 700 mV and a WARN is printed.
+- Enable and start the service.
+
+**Phase 3: Ollama (Vulkan)**
+- `pacman -S --needed ollama-vulkan` (pulls `ollama`). The binary is `/usr/bin/ollama`, models live in `/var/lib/ollama`, and the unit is the package's `ollama.service`.
+- Pithos settings go **only** in the drop-in `/etc/systemd/system/ollama.service.d/10-pithos.conf`. The packaged unit is never edited. If the drop-in's hash differs from the rendered template, it is rewritten, followed by `daemon-reload` and **one** restart. If nothing changed, nothing restarts.
 
 ```ini
-[Unit]
-Description=Ollama Service
-After=network.target
-
+# /etc/systemd/system/ollama.service.d/10-pithos.conf  (owned by pithos install)
 [Service]
-Type=simple
-User=ollama
-Group=ollama
-ExecStart=/usr/local/bin/ollama serve
-Restart=on-failure
-RestartSec=5
-ManagedOOMMemoryPressure=auto
-ManagedOOMSwap=auto
-Environment="OLLAMA_IGPU_ENABLE=1"
 Environment="OLLAMA_VULKAN=1"
-Environment="OLLAMA_HOST=0.0.0.0:11434"
-Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_IGPU_ENABLE=1"
+Environment="OLLAMA_HOST=127.0.0.1:11434"      # see 2.4: 0.0.0.0:11434 when N.O.M.A.D. or --serve-lan is on
 Environment="OLLAMA_CONTEXT_LENGTH=65536"
-Environment="OLLAMA_KEEP_ALIVE=24h"
 Environment="OLLAMA_FLASH_ATTENTION=1"
 Environment="OLLAMA_KV_CACHE_TYPE=q8_0"
-
-[Install]
-WantedBy=multi-user.target
+Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_MAX_LOADED_MODELS=2"       # chat model + nomic-embed-text
+Environment="OLLAMA_KEEP_ALIVE=-1"             # see 2.5
+Environment="OLLAMA_NO_CLOUD=1"                # all-local box
+AmbientCapabilities=CAP_PERFMON                # Vulkan reports real free VRAM; survives package updates (setcap would not)
+ManagedOOMMemoryPressure=auto
+ManagedOOMSwap=auto
+OOMScoreAdjust=-500
 ```
 
-- Sets `cap_perfmon` capability on `/usr/local/bin/ollama`.
-- Applies Ollama group memberships: `usermod -aG render,video ollama`.
-- Reloads systemd daemon.
-- Starts/restarts `ollama.service`.
+- `pithos-ollama-warm.service` (oneshot, `After=ollama.service`, `Before=display-manager.service`, `WantedBy=multi-user.target`) loads the current default model (§2.5) with one empty request, so the chat model gets GPU memory **before** a desktop or browser does.
+- Verify: `systemctl show ollama -p Environment` matches the drop-in, `journalctl -u ollama -b` shows `library=Vulkan`, and after warm-up `/api/ps` reports `size_vram == size` (100% GPU).
 
-### Phase 4: Model Download (optional)
+**Phase 4: Models** (skipped with `--no-model`)
+- `ollama pull` for `PITHOS_MODEL`, `nomic-embed-text:v1.5` (when N.O.M.A.D. is on), and `PITHOS_SERVER_MODEL` (if set). A pull of a model that's already up to date downloads nothing. Pulls are retried 3 times with backoff.
+- A model that is no longer configured is **not** deleted. Use `ollama rm` or `pithos uninstall --purge-models`.
 
-If `--model <name>` is passed (default: `qwen3.6:9b`):
-- Pulls the model via `ollama pull <name>`.
-- Verifies with `ollama ps` showing GPU utilization.
-- Also pulls `nomic-embed-text:v1.5` for N.O.M.A.D. search if not already present.
+**Phase 5: Project N.O.M.A.D.** (skipped with `--no-nomad`)
+- Upstream `install_nomad.sh` exits on anything that isn't Debian and asks questions, so on CachyOS Pithos deploys from **unmodified upstream artifacts** in `Crosstalk-Solutions/project-nomad` `install/`: `management_compose.yaml`, `start_nomad.sh`, `stop_nomad.sh`, `update_nomad.sh`. That means no fork and no patching of upstream code. The only change is the same `replaceme` value injection that upstream's installer does.
+- Docker comes from pacman (`docker`, `docker-compose`). `docker.service` gets the drop-in `RequiresMountsFor=/opt/project-nomad/storage`.
+- `--content-disk`: mount it by UUID with `nofail`. The installer **never** writes a placeholder line into `/etc/fstab`.
+- Secrets (`APP_KEY`, DB passwords) are generated **once** and kept in `/var/lib/pithos/nomad.env` (0600, root). Every re-run injects the **same** values. Pithos never deletes `/opt/project-nomad/mysql` (upstream's installer does, on re-run).
+- `docker compose -p project-nomad -f /opt/project-nomad/compose.yml pull`, then `up -d`. The containers already have `restart: unless-stopped`, so there is **no** `nomad.service`.
+- N.O.M.A.D.'s AI Assistant still has to be pointed at the host Ollama in its web UI (scripting that is M3, backlog #11). The installer prints the exact URL to enter: `http://<box LAN IP>:11434`.
 
-If `--no-model`, skip — user can pull later manually.
+**Phase 6: Firewall** (ufw; see §2.4)
 
-### Phase 5: N.O.M.A.D. Setup (stock upstream)
+**Phase 7: Hermes** (skipped with `--no-hermes`)
+- As `--user`: if `hermes` is missing, run `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive`. If it's present, run `hermes update`.
+- Create the profile if it's missing (`hermes profile create <profile>`). Then set its model through the Hermes CLI (never by hand-writing files). This is Hermes' "custom endpoint" route for local Ollama:
 
-- Creates `/opt/project-nomad/storage` directory with correct ownership (`ollama:ollama`) and permissions (`700`).
-- If content disk is not mounted at `/opt/project-nomad/storage`, writes an fstab entry placeholder (UUID=___) and alerts user to replace it.
-- Downloads stock `install_nomad.sh` from upstream, verifies checksum if available in BACKLOG.
-- Runs `bash install_nomad.sh`. Installer handles Docker setup — pithos-install does **not** modify the N.O.M.A.D. installer.
-- Post-install: points N.O.M.A.D.'s AI Assistant to `http://<BOX_LAN_IP>:11434` (host Ollama, not container).
-- Creates `/etc/systemd/system/nomad.service` unit for systemd management:
-
-```ini
-[Unit]
-Description=N.O.M.A.D. Service
-After=network.target ollama.service docker.service
-
-[Service]
-Type=simple
-User=ollama
-Group=ollama
-WorkingDirectory=/opt/project-nomad
-ExecStart=/opt/project-nomad/start_nomad.sh
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
+```fish
+hermes -p oracle config set model.provider custom
+hermes -p oracle config set model.base_url http://127.0.0.1:11434/v1
+hermes -p oracle config set model.default qwen3.5:9b
+hermes -p oracle config set model.context_length 65536
 ```
 
-- Enables and starts `nomad.service`.
+- Verify: a one-shot `hermes -p <profile> chat -q "reply with OK"` returns within the timeout. If it doesn't, print a WARN (not a FAIL) with the log path. Gateways and messaging are out of scope.
 
-### Phase 6: GUI Toggle Utility
+**Phase 8: Summary**
+- Print what changed, what was skipped, any WARNs, and next steps (N.O.M.A.D. URL step, `pithos check`). Write `pithos.conf`. Exit 0 (or 3 if a reboot is pending).
 
-Creates `/usr/local/bin/pithos-gui` (chmod +x) — a toggle between desktop/server modes without full reboot:
+### 2.3 Dry run
 
-```bash
-#!/bin/bash
-# pithos-gui: toggle GUI on/off
-# Usage: pithos-gui [on|off]
-set -euo pipefail
+`--dry-run` runs phase 0 and the detect/compare part of every later step. Output is one line per step: `OK`, `CHANGE <what>`, `REBOOT`, or `SKIP <why>`. It writes nothing outside `/tmp`, including no log file under `/var/log`. Exit 0 means nothing would change, 10 means changes are pending, and 2 means preflight failed.
 
-if [[ "${1:-}" == "on" ]]; then
-    # Start display manager (LightDM for XFCE, or fallback to startxfce4)
-    if systemctl is-active --quiet lightdm; then
-        echo "Display manager already running."
-    elif systemctl is-active --quiet sddm; then
-        echo "Display manager already running."
-    else
-        systemctl start lightdm 2>/dev/null || systemctl start sddm 2>/dev/null || {
-            echo "Starting XFCE session manually..."
-            startxfce4 & disown
-        }
-        echo "GUI enabled."
-    fi
-elif [[ "${1:-}" == "off" ]]; then
-    # Stop display manager, leave X running for headless apps
-    systemctl stop lightdm 2>/dev/null || systemctl stop sddm 2>/dev/null || true
-    echo "GUI disabled. Ollama and N.O.M.A.D. continue running."
-else
-    # Toggle mode
-    if systemctl is-active --quiet lightdm >/dev/null 2>&1 || systemctl is-active --quiet sddm >/dev/null 2>&1; then
-        pithos-gui off
-    else
-        pithos-gui on
-    fi
-fi
+### 2.4 Network exposure and firewall
+
+The firewall stays on. CachyOS ships **ufw** enabled (deny incoming, allow outgoing). Pithos uses ufw and **does not** install firewalld or a second nftables ruleset. `nftables/pithos.nft` is superseded; it is removed by the implementation story.
+
+| Setting | `OLLAMA_HOST` | ufw rules added (comment `pithos`) |
+|---|---|---|
+| Default (`local`), N.O.M.A.D. off | `127.0.0.1:11434` | none |
+| Default (`local`), N.O.M.A.D. on | `0.0.0.0:11434` | allow 11434/tcp from `172.16.0.0/12` (Docker bridges) only |
+| `--serve-lan` | `0.0.0.0:11434` | the rule above, plus allow 11434/tcp from `--lan-cidr` |
+
+- If ufw is installed but inactive, the installer first adds `allow ssh` when `sshd` is enabled (so you don't lock yourself out), then enables ufw.
+- **Docker bypasses ufw** for published ports. N.O.M.A.D. publishes 8080 (UI) and 9999 (log viewer), neither with authentication. The installer adds a Pithos-managed `DOCKER-USER` block to `/etc/ufw/after.rules` that accepts established traffic and new connections from `--lan-cidr` and Docker bridges, and drops everything else. **[UNVERIFIED]** on CachyOS's iptables-nft backend; hardware validation is a required step for this story.
+- Re-runs reconcile the rules: Pithos-tagged rules that aren't in the desired set are deleted, and missing ones are added. Rules not tagged `pithos` are never touched.
+
+### 2.5 Keep-alive decision
+
+`OLLAMA_KEEP_ALIVE=-1` (never unload on a timer), plus the warm-up unit, plus explicit unloads in `pithos toggle`.
+
+- **Why not the 5-minute default:** on a 16 GB shared-memory board, an unloaded model has to reload into whatever memory is left. If the desktop, a browser or N.O.M.A.D. has grown in the meantime, Ollama partially offloads to the CPU and loses 100% GPU. That's the failure the owner hit, and the reason `24h` was set.
+- **Why `-1` over `24h`:** `24h` still unloads after a quiet day, so the same reload race comes back the next morning. `-1` keeps the model resident until something deliberately evicts it. Ollama still evicts an idle model when a *different* model needs the memory, so `-1` doesn't block switching models.
+- **The cost:** that memory is never given back, even when the box is idle. On a box whose job is inference, that's what we want. `pithos toggle` (and `ollama stop <model>`) are the deliberate ways to release it.
+- **Boot order:** `pithos-ollama-warm.service` loads the default model before the display manager starts, so the model gets its memory first.
+
+### 2.6 Debian / Ubuntu: best effort, untested
+
+Only with `--untested-debian`. The phases are the same, with apt, `update-initramfs`, `update-grub`, the governor `.deb` and `trixie-backports` Mesa (see INSTALL.md Appendix A). On Debian the stock `install_nomad.sh` is run unmodified. Every Debian-specific step logs `WARN untested-debian`, and the summary says **UNTESTED PLATFORM**. No acceptance criteria apply on Debian in iteration 1.
+
+---
+
+## 3. `pithos check`
+
+```fish
+pithos check [--quiet | --details | --json]
 ```
 
-### Phase 7: Hermes Agent Configuration
+Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a one-line reason. It reads expected values from `params.env` and `pithos.conf`. Exit codes: 0 if nothing FAILed (WARN and SKIP are allowed), 1 if any check FAILed, 2 on a script error. The summary counts must add up (`N pass, N fail, N warn, N skip`).
 
-If `--no-hermes` is **not** passed, configures local Hermes agent for the Pithos box:
+| # | id | PASS when | FAIL/WARN |
+|---|---|---|---|
+| 1 | `os` | `/etc/arch-release` exists. Reports name and kernel. | Non-Arch: WARN `untested-debian` |
+| 2 | `gpu` | BC-250 (Cyan Skillfish, gfx1013) found by PCI ID, and `vulkaninfo --summary` shows RADV | FAIL |
+| 3 | `cmdline` | all three tokens in `/proc/cmdline` equal `params.env` | FAIL, names the bootloader file to fix |
+| 4 | `bootloader` | the durable config (Limine/GRUB/sdboot) holds the same tokens, so they survive kernel updates | FAIL |
+| 5 | `gtt` | `mem_info_gtt_total` is within ±1% of 15466 MiB | FAIL |
+| 6 | `uma` | `mem_info_vram_total` = 512 MiB | WARN (BIOS) |
+| 7 | `swap` | at least 16 GiB of disk-backed swap is active | FAIL |
+| 8 | `governor` | `cyan-skillfish-governor-smu` is active and the config min voltage is ≥ 700 mV | FAIL |
+| 9 | `groups` | `--user` and `ollama` are in `render` and `video` (`id -nG`) | FAIL |
+| 10 | `ollama-service` | active; drop-in present with hash matching the template | FAIL |
+| 11 | `ollama-vulkan` | `library=Vulkan` in this boot's journal | FAIL |
+| 12 | `ollama-gpu` | `/api/ps` shows the default model with `size_vram == size` | FAIL (WARN if the model isn't loaded) |
+| 13 | `models` | every configured model shows in `ollama list` | FAIL |
+| 14 | `firewall` | ufw active, default deny incoming, Pithos rules match config; 11434 not reachable from outside the allowed ranges | FAIL |
+| 15 | `nomad` | containers `nomad_admin`, `nomad_mysql`, `nomad_redis` running; `:8080` answers locally | FAIL (SKIP if `--no-nomad`) |
+| 16 | `nomad-ollama` | no `nomad_ollama` container running | WARN (UI step not done yet) |
+| 17 | `hermes` | profile exists, `model.default` and `model.base_url` match config | FAIL (SKIP if `--no-hermes`) |
+| 18 | `reboot` | `reboot_required` is false | WARN |
 
-- Detects available local models via `ollama list`. Warns if `qwen3.6:9b` (or whatever `--model` specified) is not yet pulled.
-- Creates or updates `/home/<user>/.hermes/profiles/<profile>/config.json` (where `<profile>` is the active Hermes profile name):
-  ```json
-  {
-    "providers": {
-      "ollama": {
-        "model": "qwen3.6:9b",
-        "base_url": "http://localhost:11434"
-      }
-    },
-    "context_length": 65536,
-    "ollama_num_ctx": 65536,
-    "providers.ollama.num_predict": 32768
-  }
+Example output on the reference box: GPU `AMD BC-250 (RADV GFX1013)`. Example output must never show a different GPU or a made-up version number.
+
+---
+
+## 4. `pithos toggle`
+
+```fish
+sudo pithos toggle                # flip between gui and headless
+sudo pithos toggle headless       # stop the desktop, free maximum memory
+sudo pithos toggle gui            # start the desktop
+pithos toggle status              # print the current mode, loaded models, free memory
+sudo pithos toggle headless --persist   # also make it the boot default
+```
+
+- **headless**: unload chat models (`keep_alive: 0`), `systemctl isolate multi-user.target`, then warm `PITHOS_SERVER_MODEL` if set (otherwise `PITHOS_MODEL`). If a server model is set and Hermes is configured, the Hermes profile's `model.default` switches to it. The previous value is saved in state.
+- **gui**: unload the server model, restore the Hermes default, `systemctl isolate graphical.target`, then warm `PITHOS_MODEL`.
+- `--persist` also runs `systemctl set-default` for that target.
+- The server model (for example the 35B-A3B UD-IQ2_M) **is never loaded in GUI mode**. `pithos toggle gui` unloads it first.
+- Works with any bootloader. It needs no GRUB or Limine entries.
+- Exit 0 on success, 1 on failure, 4 if the lock is held.
+
+---
+
+## 5. `pithos uninstall`
+
+```fish
+sudo pithos uninstall [--dry-run] [--purge-models] [--purge-nomad] [--purge-hermes]
+```
+
+Removes everything in the manifest: the drop-in, the warm-up unit, Pithos ufw rules and the `DOCKER-USER` block, `/usr/local/share/pithos`, and `/etc/pithos`. Restores the backed-up bootloader, fstab and modprobe files, or, if those were edited since, removes just the Pithos tokens. Packages stay installed. Models, N.O.M.A.D. data and the Hermes profile are removed only with the matching `--purge-*` flag. Running it twice reports `0 changed` the second time. Exit codes are the same as for install.
+
+---
+
+## 6. `pithos mode` (M2, design only, not iteration 1)
+
+Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When M2 is built:
+- It must support **Limine** (preferred) and GRUB. `grub-reboot` alone isn't enough. A one-shot boot on Limine needs its own mechanism, which is an open design question for M2.
+- Boot entries take their kernel params from `params.env`. (`scripts/grub-pithos-generator.sh` currently hard-codes `ttm.pages_limit=4194304`. That's a known bug; fix it in M2.)
+- `pithos-ollama-big.service` is **dropped**. A second Ollama on port 11434 clashes with `ollama.service`. Model switching happens through `pithos toggle` and the warm-up unit.
+
+---
+
+## 7. Troubleshooting notes
+
+- **Vulkan slowdown after an `ollama` update.** llama.cpp [issue 33369](https://github.com/ggml-org/llama.cpp/issues/33369) (reported on a BC-250): builds from b12818 on push weights to the CPU, and prompt processing gets about 5× slower. If `pithos check ollama-gpu` fails, or speed drops after an update, roll back the package from the pacman cache until the issue is fixed:
+  ```fish
+  ls /var/cache/pacman/pkg/ | string match '*ollama*'
+  sudo pacman -U /var/cache/pacman/pkg/ollama-<older>.pkg.tar.zst /var/cache/pacman/pkg/ollama-vulkan-<older>.pkg.tar.zst
   ```
-- Configures `OLLAMA_HOST=http://localhost:11434` in `/etc/profile.d/hermes-local.sh` (for any future user sessions or service configs).
-- Logs a note recommending the user verify Hermes starts correctly after install.
-
-### Phase 8: Verification & Post-Install
-
-After all phases complete, prints a summary:
-
-```
-=== Pithos Installation Complete ===
-  System:        CachyOS $(uname -r)
-  GPU Tuning:    GTT=15466 MiB | Governor: cyan-skillfish-governor-smu active
-  Ollama:        Running on http://0.0.0.0:11434 (Vulkan ✓, context=65536)
-  N.O.M.A.D.:    Installed via stock upstream at /opt/project-nomad
-  GUI Toggle:    /usr/local/bin/pithos-gui [on|off]
-  Hermes:        Configured for qwen3.6:9b (local) [or SKIPPED --no-hermes]
-  
-Next steps:
-  - Run 'pithos-check' to verify all components
-  - Use 'pithos-gui on' to start desktop if needed
-  - Point N.O.M.A.D. web UI at http://<BOX_LAN_IP>:8080
-```
-
-### Dry-run behavior
-
-In `--dry-run` mode, prints each action prefixed with `[DRY-RUN]` and exits with code 1. No files are modified.
-
-### Force flag
-
-With `--force`, skips validation checks and proceeds with installation even if prerequisites fail or partial config exists. Overwrites existing systemd units and env configs. Use for recovery scenarios only.
+  This is a troubleshooting step, not a pin. The next `pithos update` upgrades again.
+- **Model not 100% GPU after a reload:** `sudo systemctl restart pithos-ollama-warm` (or `sudo pithos toggle headless`) to reload it while memory is free.
+- **Kernel params missing after a kernel update on Limine:** a second `KERNEL_CMDLINE[...]` line overrode the default. `pithos check bootloader` names the line. Re-run `sudo pithos install`.
 
 ---
 
-## 2. pithos-check
-
-**Purpose:** Post-install verification script that checks every component deployed by `pithos-install` and reports pass/fail for each. Designed to run immediately after install (and again later, e.g. after updates) to confirm nothing regressed.
-
-**Invocation:**
-```bash
-pithos-check [OPTIONS]
-```
-
-**Options:**
-
-| Option | Description | Default |
-|--------|-------------|---------|
-| `-h`, `--help` | Print usage information | — |
-| `--details` | Show detailed per-check output with timestamps and diagnostic hints | `false` |
-| `--quiet` | Suppress individual lines; print only the summary table | `false` |
-
-**Exit Codes:**
-
-| Code | Meaning |
-|------|---------|
-| 0 | All checks passed |
-| 1 | One or more checks failed (see output for details) |
-| 2 | Script error (not a validation failure — e.g. missing commands, permission denied) |
-
-**Checks Performed (in order):**
-
-Each check prints `[PASS] <name>` or `[FAIL] <name> — <reason>`. The script returns exit code 1 if any check fails.
-
-1. **OS family**: Confirms Arch-family base (`/etc/arch-release` exists, `pacman -V` works). CachyOS preferred but generic Arch is accepted. Prints OS name and version. *Skip*: if run as non-root with `--details`, prints `[SKIP] os — non-root (reading /etc/*-release)` and continues.
-
-2. **Bootloader config**: Verifies kernel cmdline params are active:
-   - Reads `/proc/cmdline` and checks for `ttm.pages_limit=3959290`, `amdgpu.gttsize=14`, `ttm.page_pool_size=3959290`
-   - If missing, prints hint: "Run pithos-install or add params to bootloader config"
-   
-3. **GTT size**: Reads `/sys/module/amdgpu/parameters/gtt_size` (or equivalent) and checks it shows ~14 GiB. Also reads `/sys/kernel/debug/dri/0/amdgpu_fence_map_size` or `cat /proc/cmdline | grep gttsize` as fallback.
-
-4. **RADV Vulkan**: Checks `radeontop -h 2>&1` or `vulkaninfo --summary 2>/dev/null | grep -i radeon` for RADV driver presence. Also checks `/dev/dri/by-path/` exists. Prints GPU model via `lspci -nn | grep -i vga`.
-
-5. **Swap file**: Checks `/swapfile` exists with correct size (~16 GiB) and permissions (`600`). Confirms it's in `/etc/fstab`. If missing, suggests "create swap: pithos-install will do this".
-
-6. **cyan-skillfish-governor-smu**: Checks `systemctl is-active cyan-skillfish-governor-smu.service` — must be `active`. Also reads `/sys/class/hwmon/*/power1_cap` or governor state file if accessible.
-
-7. **GPU userspace groups**: Checks current user (and `ollama` user) are in `render` and `video` groups: `groups | grep -qw render` and `groups | grep -qw video`.
-
-8. **Ollama installed**: Checks `/usr/local/bin/ollama` exists, is executable, and `ollama --version` works. If `--details`, runs `ollama list` to show available models.
-
-9. **Ollama running**: Checks `systemctl is-active ollama.service` — must be `active`. Also checks port 11434 listening via `ss -tlnp | grep ':11434'` or `curl -sf http://localhost:11434`.
-
-10. **Ollama Vulkan backend**: Runs `journalctl -u ollama -b --no-pager 2>/dev/null | grep -i 'Vulkan'` to confirm Vulkan was detected at startup. If found, prints the log line confirming library=Vulkan. Also checks `OLLAMA_VULKAN=1` in systemd env via `systemctl show ollama.service | grep Env`.
-
-11. **Ollama config values**: Checks `systemctl show ollama.service | grep 'Environment'` for expected env vars:
-    - `OLLAMA_IGPU_ENABLE=1` ✓
-    - `OLLAMA_CONTEXT_LENGTH=65536` ✓
-    - `OLLAMA_KV_CACHE_TYPE=q8_0` ✓
-    - `OLLAMA_KEEP_ALIVE=24h` ✓ (note: `-1` is wrong; must be 24h)
-    - `OLLAMA_FLASH_ATTENTION=1` ✓
-    
-12. **N.O.M.A.D. containers**: Checks Docker/Podman containers are running via `docker ps --filter "name=nomad" --format "{{.Status}}"`. If docker is not installed, checks for podman equivalent. Prints container count and port mapping (8080).
-
-13. **Storage directory**: Verifies `/opt/project-nomad/storage` exists with ownership `ollama:ollama` and permissions `700`.
-
-14. **Systemd units**: Checks both `ollama.service` and `nomad.service` exist under `/etc/systemd/system/` (not just in the drop-in override). Runs `systemctl status ollama nomad 2>&1 | head -20` if `--details`.
-
-15. **nftables rule**: If nftables is active (`systemctl is-active nftables.service`), checks that the pithos profile exists via `nft list ruleset | grep -A5 'pithos'`. Prints `[WARN] nftables-pithos — nftables not installed or no pithos profile found (manual config required)` if absent.
-
-**Output Format:**
-
-Default output:
-```
-=== Pithos System Check ===
-
-[PASS] os           — CachyOS 6.12.40-1-cachyos (x86_64)
-[PASS] cmdline      — ttm.pages_limit=3959290 ✓ | amdgpu.gttsize=14 ✓ | page_pool_size=3959290 ✓
-[PASS] gtt          — 14 GiB (amdgpu.gttsize)
-[PASS] radv         — RADV radeon driver active (AMD Radeon RX 6700 XT)
-[FAIL] swap         — /swapfile not found
-[PASS] governor     — cyan-skillfish-governor-smu active
-[PASS] groups       — render: yes | video: yes
-[PASS] ollama-installed — /usr/local/bin/ollama v0.5.x
-[PASS] ollama-running — systemd active, listening on 0.0.0.0:11434
-[PASS] ollama-vulkan — library=Vulkan detected in journal
-[PASS] ollama-config — ALL env vars correct (IGPU_ENABLE=1, KV_CACHE=q8_0, etc.)
-[PASS] nomad-containers — 2 running: pithos-nomad-ai (8080), pithos-nomad-cpuworker (offloaded)
-[PASS] storage      — /opt/project-nomad/storage ollama:ollama 700
-[PASS] systemd      — ollama.service ✓ | nomad.service ✓
-[WARN] nftables     — no pithos profile found
-
-========================================
-SUMMARY: 14/15 checks passed, 1 failed, 0 warnings
-========================================
-```
-
-With `--quiet`:
-```
-=== Pithos System Check ===
-  os            PASS
-  cmdline       PASS
-  gtt           PASS
-  radv          PASS
-  swap          FAIL   (/swapfile not found)
-  governor      PASS
-  groups        PASS
-  ollama-installed PASS
-  ollama-running PASS
-  ollama-vulkan PASS
-  ollama-config PASS
-  nomad-containers PASS
-  storage       PASS
-  systemd       PASS
-  nftables      WARN   (no pithos profile)
-SUMMARY: 14/15 passed, 1 failed, 0 warnings
-```
-
-With `--details`: each check outputs additional diagnostic info below its line — actual values found, where to look if something is wrong.
-
----
-
-## 3. pithos-mode
-
-**Purpose:** Switch between desktop/server/cluster modes via GRUB + systemd isolate. Changes the runtime role of the system.
-
-**Invocation:**
-```bash
-pithos-mode <MODE> [--once]
-```
-
-**Arguments:**
-
-| Argument | Description | Values |
-|----------|-------------|--------|
-| `<MODE>` | Target mode to switch to | `desktop`, `server`, `cluster` |
-
-**Options:**
-
-| Option | Description | Default |
-|--------|-------------|---------|
-| `-h`, `--help` | Print usage information | — |
-| `--once` | Reboot into the new mode without persisting; GRUB entry applied for one boot only | `false` |
-
-**Modes:**
-
-| Mode | Systemd Target | Description |
-|------|----------------|-------------|
-| desktop | `graphical.target` (XFCE) | Light GUI, Ollama with small model, N.O.M.A.D., optional Steam |
-| server | `pithos-server.target` | Ollama with big model (`pithos-ollama-big.service`), N.O.M.A.D., no display manager |
-| cluster | `pithos-cluster.target` | llama-server (head) or ggml-rpc-server (worker); Ollama stopped to free GPU memory |
-
-**Exit Codes:**
-
-| Code | Meaning |
-|------|---------|
-| 0 | Mode switch requested successfully; rebooting or GRUB entry prepared |
-| 1 | Invalid mode argument or GRUB/systemd operation failed |
-
-**Behavior:**
-
-- Uses `grub-reboot` to set the next boot target.
-- Optionally reboots immediately via `systemctl isolate`.
-- The `--once` flag applies a one-shot change; after reboot, the mode resets to the default (desktop) unless persisted elsewhere.
-- Without `--once`, sets up a persistent GRUB entry so the mode persists across reboots.
-
-**Example usage:**
-```bash
-# Switch to server mode persistently
-pithos-mode server
-
-# One-shot switch to cluster, then reboot back to desktop
-pithos-mode cluster --once
-```
-
----
-
-## 4. Out of Scope for This Spec
-
-The following items are explicitly out of scope for this documentation-only spec card:
-
-1. **Shell scripts and systemd units**: These belong to implementation cards (M2/M3 milestones).
-2. **Binary CLI tool**: The actual `pithos` binary/runner is implemented later; this doc describes its API only.
-3. **`pithos-archive` command**: Model fetch, hashing and verification is handled by N.O.M.A.D./Ollama upstream per issue #17. This command does not exist in the spec.
-4. **nftables firewall configuration**: Profile for Ollama/N.O.M.A.D. LAN-only access (issue #6) belongs to deployment docs, not CLI spec.
-5. **Cluster networking and RPC setup**: Detailed cluster topology, binding interfaces, and security policies are covered by llama.cpp RPC docs and Pithos architecture docs.
-
----
-
-## On-Box Hermes Integration
-
-Hermes is configured during `pithos-install` Phase 7. The installer configures the agent to use the **local** Ollama instance at `http://localhost:11434`.
-
-### Configuration (performed by pithos-install)
-
-The installer writes `/home/<user>/.hermes/profiles/<profile>/config.json` pointing Hermes at local Ollama:
-
-```json
-{
-  "providers": {
-    "ollama": {
-      "model": "qwen3.6:9b",
-      "base_url": "http://localhost:11434"
-    }
-  },
-  "context_length": 65536,
-  "ollama_num_ctx": 65536,
-  "providers.ollama.num_predict": 32768
-}
-```
-
-Additionally writes `/etc/profile.d/hermes-local.sh` with `export OLLAMA_HOST=http://localhost:11434` for any future user sessions or service configs.
-
-### Model selection
-
-The default local model is `qwen3.6:9b`. Override with `pithos-install --model <name>`. The installer pulls the specified model (and `nomic-embed-text:v1.5` for N.O.M.A.D. search) after Ollama starts. Skip with `--no-model` — pull later manually.
-
-### Hermes behavior per mode
-
-| Mode | Hermes Behavior |
-|------|-----------------|
-| desktop | Runs as a local service; points to localhost Ollama (`http://localhost:11434`) |
-| server | Runs as a LAN-facing service on port 8080; remote clients connect via `http://<BOX_LAN_IP>:8080` — model inference still uses local Ollama |
-| cluster | Hermes runs on the head node's Ollama endpoint; workers use llama.cpp RPC for model sharing — this mode requires manual config beyond pithos-install scope |
-
-### N.O.M.A.D. Integration
-
-- **No fork:** Pithos uses the pristine upstream Project N.O.M.A.D. compose template from `Crosstalk-Solutions/project-nomad`.
-- **Override mechanism:** After stock install, pithos-install sets N.O.M.A.D.'s AI Assistant remote Ollama URL to `http://<BOX_LAN_IP>:11434` (host Ollama, not container). This is a post-install configuration step — N.O.M.A.D. pulls the URL via its web UI or config file after first launch.
-- **Content disk:** `/opt/project-nomad/storage` is prepared with correct ownership (`ollama:ollama`) and permissions (`700`). If no content disk exists, an fstab placeholder (UUID=___) is written as a reminder.
-- Docker is installed by the stock N.O.M.A.D. installer — pithos-install does not modify it.
-
-This override approach avoids maintaining a N.O.M.A.D. fork while allowing Pithos-specific configuration.
-
----
-
-## References
-
-- [Pithos Architecture](ARCHITECTURE.md) — Layered design and component relationships
-- [Pithos Backlog](BACKLOG.md) — Issue list mapping CLI commands to milestones
-- [INSTALL](INSTALL.md) — Base system preparation (CachyOS primary, Debian/Ubuntu untested appendix)
-
----
-
-## Version
-
-This spec is version 0.1.0 (documentation-only, implementation pending).
+## 8. Changes from 0.1.0
+
+| 0.1.0 | 0.2.0 | Why |
+|---|---|---|
+| `amdgpu.gttsize=14`, check expects ~14 GiB | `15466` from `params.env`; check expects 15466 MiB ±1% | Value is in MiB; tested set is in BC250-GPU-MEMORY.md |
+| systemd-boot + GRUB only | Limine (preferred), GRUB, systemd-boot best effort | Owner preference; second board runs Limine |
+| `curl \| sh` Ollama to `/usr/local/bin`, unit written only if absent | `pacman -S ollama-vulkan`, drop-in rewritten on hash drift | install.sh's own unit meant Pithos settings were never applied |
+| `qwen3.6:9b` default | `qwen3.5:9b` default, configurable | `qwen3.6:9b` doesn't exist |
+| `KEEP_ALIVE=24h`, no MAX_LOADED_MODELS | `-1`, `MAX_LOADED_MODELS=2`, warm-up unit | §2.5 |
+| `OLLAMA_HOST=0.0.0.0` always, firewall out of scope | localhost by default; ufw rules only for Docker or `--serve-lan` | Keep the firewall on |
+| Stock `install_nomad.sh` on CachyOS | Upstream compose and helper scripts deployed directly; stock installer only on Debian | Upstream installer is Debian-only and asks questions |
+| `nomad.service` as `User=ollama` | none; Docker restart policy | The ollama user can't drive Docker; upstream already sets restart |
+| fstab `UUID=___` placeholder | `--content-disk` or WARN | A placeholder can break boot |
+| Hermes `config.json` at a hard-coded home path | Hermes installed, then configured with `hermes config set` as `$SUDO_USER` | Hermes uses `config.yaml`; OPSEC |
+| Hermes on :8080 in server mode | Hermes never binds 8080 | Clashes with N.O.M.A.D. |
+| `pithos-gui` script, `pithos-ollama-big.service` | `pithos toggle`; big service dropped | Port clash; one entry point |
+| Dry run exits 1 | 0 / 10 | 1 means failure everywhere else |
+| `--force` skips validation | `--force` only re-applies files | Preflight always runs |
+| No state, log, lock, rollback or uninstall | §2.1, §5 | Idempotency has to be testable |
+| Swap check needs `/swapfile` | any disk-backed swap ≥ 16 GiB; btrfs-aware | INSTALL creates a swap partition; CachyOS defaults to btrfs |
+| Example output: RX 6700 XT, wrong totals | BC-250, sums must add up | Accuracy |

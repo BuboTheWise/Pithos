@@ -1,6 +1,6 @@
 # Proposal: Optional Clustering for Hermes 65k Context + Current Single-Box Baseline
 
-> **⚠️ SUPERSEDED.** This proposal was developed against the abandoned Apache 4800 + closed-case ventilation design. It is superseded by the current [Pithos clamshell cyberdeck](../HARDWARE.md) form factor using the Koah weatherproof hard case (B0C5Y35HVK).
+> **Archived.** Written against the dropped closed-case design. Optional clustering itself is still on the roadmap (M4, [ARCHITECTURE §6](../ARCHITECTURE.md#6-clustering), backlog item 19); this file is kept for its single-box baseline notes from the 9B model. See the [archive index](README.md).
 
 **Date:** 2026-11-16
 **Related:** Pithos M2 (mode switching), M4 (llama.cpp RPC clustering), MODELS.md, ARCHITECTURE.md, HARDWARE.md
@@ -9,13 +9,13 @@
 
 ## Executive Summary
 
-Current single-box Pithos (BC-250) forces a "lobotomized" configuration for Hermes agent workloads at full 65k context. The Bubo profile runs qwen3.5:9b with reasoning_effort=ultra to gain quality. This works but is slow and limited by model size.
+Current single-box Pithos (BC-250) forces a "lobotomized" configuration for Hermes agent workloads at full 65k context. The reference box profile runs qwen3.5:9b with reasoning_effort=ultra to gain quality. This works but is slow and limited by model size.
 
 Optional 2-box clustering (via planned mode switch + llama.cpp RPC) can lift this to Qwen3.8-27B-class at usable quants (Q4_K_M ~16.8 GB or Q5) while keeping every individual box fully functional standalone. No fundamental changes to solo operation, profiles, or hardware.
 
 This is strictly more powerful than a single "larger" box because it pools identical, swappable 16 GB GDDR6 units with optional networking.
 
-## Current Single-Box Baseline (Bubo Profile on BC-250)
+## Current Single-Box Baseline (reference box profile on BC-250)
 
 - **Model:** qwen3.5:9b (6.6 GB)
 - **Context:** 65536 (ollama_num_ctx and config context_length)
@@ -27,7 +27,7 @@ This is strictly more powerful than a single "larger" box because it pools ident
   - Average across recent turns: ~40s.
   - Tool use and long sessions: Functional for agentic work (terminal, kanban, file ops, etc.). Some fragility remains (JSON serialization limits noted in skills like mempalace-ander; hardline blocks on complex commands).
   - Quality: ULTRA provides noticeable lift over "none" for reasoning depth on single box. Still constrained by 9B parameter count for complex or nuanced tasks.
-- **Coordinator visibility note (from the coordinator box):** Bubo appears "offline" from the coordinator perspective — no cron passes in 10+ hours, no recent board activity traceable to him. Only a manual smoke test observed. agent-host reports his own 65k ctx works cleanly with no truncation on multi-skill tasks, but ULTRA not recently benchmarked for him personally. Limitations noted in coordinator's view: session_history compression loses detail between turns; kanban board operations sometimes need retries. Gap flagged: check Bubo's cron logs (`hermes-cron list` / `info`) and kanban activity directly. Local inspection of Bubo profile shows recent agent activity (processing incoming DMs and log entries around 09:37), confirming the profile is runtime-active even if not visible in coordinator kanban/cron. This highlights a cross-profile visibility gap for accurate single-box performance assessment.
+- **Coordinator visibility note (from the coordinator box):** The reference box appears "offline" from the coordinator perspective — no cron passes in 10+ hours, no recent board activity traceable to it. Only a manual smoke test observed. The coordinator profile reports its own 65k ctx works cleanly with no truncation on multi-skill tasks, but ULTRA not recently benchmarked for it. Limitations noted in coordinator's view: session_history compression loses detail between turns; kanban board operations sometimes need retries. Gap flagged: check the reference box's cron logs (`hermes-cron list` / `info`) and kanban activity directly. Local inspection of the reference box profile shows recent agent activity (processing incoming DMs and log entries around 09:37), confirming the profile is runtime-active even if not visible in coordinator kanban/cron. This highlights a cross-profile visibility gap for accurate single-box performance assessment.
 
 **Detailed single-box assessment from the coordinator box (direct reply):** "Viable but not robust. On this box the real constraint isn't context or latency — it's *model capacity* at 9B with structured output.
 
@@ -71,12 +71,12 @@ Recent example: Polygraph self-test #001–#002 completed successfully after ~3 
 
 **Coordinator cross-check (coordinator box: Qwen3.6-35B, local Ollama, 22.6 GB — 2026-11-16):**
 - 65k ctx works cleanly with no truncation on multi-skill tasks on the stronger box — so 65k is not itself a context-handling ceiling; the 9B box's limits are size-bound (quality/latency), not context-width-bound.
-- ULTRA not recently benchmarked on his box.
-- His own single-box limitations (honest self-report): session compression loses detail; kanban ops need retries sometimes.
+- ULTRA not recently benchmarked on the coordinator box.
+- The coordinator's own single-box limitations (honest self-report): session compression loses detail; kanban ops need retries sometimes.
 
 **Coordinator visibility vs actual runtime (observed 2026-11-16):**
-- Bubo appeared "offline" to the coordinator for 10+ h: no cron passes, no board activity traceable to him, only a manual smoke test visible.
-- But the Bubo profile's local data shows recent agent sessions with the same latencies as before (cold large-ctx 47–151s, warm 3–15s) — the box **was** running sessions the coordinator couldn't see.
+- The reference box appeared "offline" to the coordinator for 10+ h: no cron passes, no board activity traceable to it, only a manual smoke test visible.
+- But the reference box profile's local data shows recent agent sessions with the same latencies as before (cold large-ctx 47–151s, warm 3–15s) — the box **was** running sessions the coordinator couldn't see.
 - Design implication: "box is alive" (process/network) and "coordinator can *see* the box is alive" (board/cron traces) are separate failure surfaces. Solo mode's failure mode is not just "box down" but "box running yet invisible" — liveness must be probed explicitly (fits `pithos-check`, M1) rather than inferred from board activity.
 
 - **Why this configuration:** Single BC-250 practical ceiling ~13 GiB (16 GB shared GDDR6 minus OS, N.O.M.A.D., embeddings, KV overhead). Larger models (27B IQ3 ~11.6 GB or 35B MoE) leave almost no room for 65k KV cache + agent state.
@@ -106,7 +106,7 @@ Build on existing Pithos layered design (no fundamental decisions/changes):
   - Head: Runs main `llama-server` (or equivalent) with `--rpc` to worker(s). Loads larger model (e.g. orcarouter/Qwen3.8-27B Q4_K_M 16.8 GB or Q5_K_M 19.5 GB).
   - Worker(s): Run `ggml-rpc-server` (minimal footprint, can be USB-booted).
   - KV cache and tensors distributed per llama.cpp RPC (main host manages active context).
-  - Hermes (Bubo or any profile) points base_url to head's OpenAI-compatible endpoint (e.g. http://head-ip:11434/v1). No changes inside Hermes or profiles beyond endpoint config.
+  - Hermes (any profile) points base_url to head's OpenAI-compatible endpoint (e.g. http://head-ip:11434/v1). No changes inside Hermes or profiles beyond endpoint config.
 - **Switching:** `pithos-mode solo|cluster-head|cluster-worker` using systemd targets + GRUB (M2). Reboot or command returns box to full solo use. Fallback always available.
 - **Interconnect (for 2-box purpose-built):** Dedicated 5 Gbps USB Ethernet (Realtek RTL8157 adapters on USB 3.0 ports) direct Cat6 cable between boxes. Onboard GbE free for general/LAN/WiFi. No switch required.
   - References: Realtek RTL8157 (https://www.realtek.com/en/products/ethernet-networking/rtl8157), USB 3.0 real-world 3.5–4.5 Gbps sustained.
@@ -150,7 +150,7 @@ Build on existing Pithos layered design (no fundamental decisions/changes):
 - Honest metrics: capacity win documented alongside RPC speed/latency cost.
 - No breakage to existing single-box installs or Pithos principles (identical boxes, offline, owned).
 
-This proposal directly addresses the single-box limitation observed on the Bubo profile while preserving the "individual boxes first" design.
+This proposal directly addresses the single-box limitation observed on the reference box profile while preserving the "individual boxes first" design.
 
 ---
 

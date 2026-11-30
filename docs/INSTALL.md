@@ -133,24 +133,39 @@ sudo setcap cap_perfmon+ep /usr/local/bin/ollama   # lets Vulkan report real fre
 sudo systemctl edit ollama
 ```
 
-Override:
+Override (replaces the entire file via `sudo systemctl edit ollama --full`):
 
 ```ini
+[Unit]
+Description=Ollama Service
+After=network.target
+
 [Service]
-Environment=OLLAMA_VULKAN=1
-Environment=OLLAMA_HOST=0.0.0.0:11434
-Environment=OLLAMA_FLASH_ATTENTION=1
-Environment=OLLAMA_KV_CACHE_TYPE=q8_0
-Environment=OLLAMA_KEEP_ALIVE=-1
-Environment=OLLAMA_MAX_LOADED_MODELS=2
-Environment=OLLAMA_NUM_PARALLEL=1
-Environment=OLLAMA_CONTEXT_LENGTH=65536
-OOMScoreAdjust=-1000
+Type=simple
+User=ollama
+Group=ollama
+ExecStart=/usr/local/bin/ollama serve
+Restart=on-failure
+RestartSec=5
+ManagedOOMMemoryPressure=auto
+ManagedOOMSwap=auto
+Environment="OLLAMA_IGPU_ENABLE=1"
+Environment="OLLAMA_VULKAN=1"
+Environment="OLLAMA_HOST=0.0.0.0:11434"
+Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_CONTEXT_LENGTH=65536"
+Environment="OLLAMA_KEEP_ALIVE=24h"
+Environment="OLLAMA_FLASH_ATTENTION=1"
+Environment="OLLAMA_KV_CACHE_TYPE=q8_0"
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-- `MAX_LOADED_MODELS=2` lets N.O.M.A.D.'s embedding model (`nomic-embed-text:v1.5`) stay loaded next to the chat model.
-- Use KV cache `q8_0`. `q4_0` can break models with few KV heads.
-- Check: `journalctl -u ollama -b | grep -i 'inference compute'` should show `library=Vulkan`, and `ollama ps` should show 100% GPU. ROCm init errors in the log are expected. References: [Ollama GPU docs](https://docs.ollama.com/gpu), [Ollama Linux docs](https://docs.ollama.com/linux).
+- `KEEP_ALIVE=24h` — models stay loaded for 24 hours, Hermes wakes on every turn so they rarely evict.
+- `KV_CACHE_TYPE=q8_0` — use q8_0 KV cache; q4_0 can break models with few KV heads.
+- `FLASH_ATTENTION=1` enables flash attention for faster inference.
+- `NUM_PARALLEL=1` — single request per box (no benefit on one GPU).
 - **Firewall (nftables):** allow ports 11434 (Ollama) and 8080 (N.O.M.A.D.) only from your LAN and Docker bridges (`172.16.0.0/12`). Ready-to-apply profile in this repo: [`nftables/pithos.nft`](../nftables/pithos.nft) — set the LAN interface name, then verify with `nft -c -f nftables/pithos.nft` and apply as root.
 
 Pull a model (see [MODELS.md](MODELS.md)):

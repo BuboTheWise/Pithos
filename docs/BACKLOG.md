@@ -4,7 +4,7 @@ Issues are drafted here first and will be filed once the GitHub repo exists. Eac
 
 | # | Milestone | Title | Summary | Labels |
 |---|---|---|---|---|
-| 1 | M0 | First hardware report: BC-250 on Debian 13 + backports | Run [INSTALL-DEBIAN13](INSTALL-DEBIAN13.md) by hand and file a hardware report. Clear the [UNVERIFIED] marks on kernel 7.2.11, Mesa 26.1.6 and the governor. | hardware |
+| 1 | M0 | First hardware report: BC-250 on CachyOS (primary) | Run [INSTALL](INSTALL.md) by hand and file a hardware report. Clear the [UNVERIFIED] marks on kernel version, Mesa/Vulkan driver, and the governor. Debian/Ubuntu path preserved in this doc but **untested**. | hardware |
 | 2 | M0 | Benchmark the two BC-250 model picks | Run `tools/ollama-bench.sh` on the fast pick (i1-IQ2_M) and the quality pick (IQ3_XXS) at 4K/16K context, and add the numbers to MODELS.md. | hardware, good first issue |
 | 3 | M0 | Measure power draw per mode | Measure watts at the wall for idle, desktop, and sustained server load. Validate the solar/Segway Cube estimates in HARDWARE.md. | hardware |
 | 4 | M1 | `pithos-install`: idempotent installer for INSTALL steps 3-8 | Bash with `set -euo pipefail`, a dry-run flag, and a re-run-safe file writer. Calls the **stock** N.O.M.A.D. installer unmodified. | |

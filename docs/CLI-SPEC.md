@@ -220,7 +220,7 @@ This override approach avoids maintaining a N.O.M.A.D. fork while allowing Pitho
 
 - [Pithos Architecture](ARCHITECTURE.md) — Layered design and component relationships
 - [Pithos Backlog](BACKLOG.md) — Issue list mapping CLI commands to milestones
-- [INSTALL-DEBIAN13](INSTALL-DEBIAN13.md) — Base system preparation steps
+- [INSTALL](INSTALL.md) — Base system preparation (CachyOS primary, Debian/Ubuntu untested appendix)
 
 ---
 

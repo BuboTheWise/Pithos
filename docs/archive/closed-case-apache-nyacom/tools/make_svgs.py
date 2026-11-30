@@ -8,7 +8,7 @@ over the fan that sends the hot exhaust away from the intake windows. Case lies 
 Coordinates of the nyacom features come from the STL files (tools/nyacom_measure.py): envelope 175 x 125 x 339 mm, 118 mm case-fan opening at
 265 mm from the I/O end, eight 76 x 6 mm slanted slots (neo cover) at 18 mm pitch. Board, PSU, adapters and printed parts are SCHEMATIC."""
 import os, textwrap, math
-OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "diagrams")
+OUT = os.path.join(os.path.dirname(__file__), "..", "diagrams")
 BLUE, RED, ORG, GRN, GRY, BRN = "#1f6feb", "#d1242f", "#e07b00", "#1a7f37", "#6e7781", "#92400e"
 NYL, NYW, NYT = 339, 175, 125          # nyacom length (x), width (y), thickness normal to the shared face (STL, measured)
 # local x offsets inside the nyacom case, measured from the I/O end (front panel outer face) of the nyacom case

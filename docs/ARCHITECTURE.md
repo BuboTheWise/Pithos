@@ -13,19 +13,19 @@ Pithos is built in layers. Each layer depends only on the ones below it, so each
 ├──────────────────────────────────────────────────────────────┤
 │ 3. Inference        host-native Ollama + llama.cpp, Vulkan   │
 ├──────────────────────────────────────────────────────────────┤
-│ 2. BC-250 enablement  backports kernel/Mesa, ttm/GTT,        │
+│ 2. BC-250 enablement  current kernel/Mesa, ttm/GTT,          │
 │                       GPU governor, sensors, (40-CU unlock)  │
 ├──────────────────────────────────────────────────────────────┤
-│ 1. Base OS          vanilla Debian 13 trixie + backports     │
+│ 1. Base OS          CachyOS (Arch); Debian best effort       │
 └──────────────────────────────────────────────────────────────┘
           hardware: Pithos clamshell cyberdeck (docs/HARDWARE.md)
 ```
 
 ## 1. Base OS
 
-- **Reference:** vanilla Debian 13 "trixie" netinst with no desktop, plus `trixie-backports`. Debian is stable, needs no account, has a long support life, and has good offline mirroring tools.
-- **Distro-independent by design.** Layers 2-6 are written as plain systemd units, config drop-ins and shell, with per-distro package lists kept in one place. Debian 13 is just the first target. Other distros arrive at [M6](ROADMAP.md).
-- No Ubuntu-specific tooling (no snaps, no PPAs).
+- **Supported:** CachyOS x86_64, installed with no desktop. It ships a current kernel and Mesa, which the gfx1013 GPU needs, with no backports. See [INSTALL](INSTALL.md).
+- **Best effort, untested:** Debian 13 + `trixie-backports` (appendix in INSTALL, full old guide in the [archive](archive/INSTALL-DEBIAN13.md)).
+- **Distro-independent by design.** Layers 2-6 are plain systemd units, config drop-ins and shell, with per-distro package lists kept in one place. Other distros arrive at [M6](ROADMAP.md). No snaps or PPAs.
 
 ## 2. BC-250 enablement
 
@@ -33,11 +33,11 @@ Everything needed to make the GPU usable:
 
 | Piece | Why |
 |---|---|
-| Backports kernel 7.2.x + Mesa 26.1.x + firmware | Stock trixie Mesa (25.0.7) can't drive gfx1013 with RADV |
+| Current kernel + Mesa (CachyOS) | Old Mesa (e.g. stock Debian trixie 25.0.7) can't drive gfx1013 with RADV; Debian needs backports |
 | Kernel params `amdgpu.sg_display=0 ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466` | Display stability; 15466 MiB (~15.1 GiB) GTT ceiling — tested values, not the 16 GiB default, which is more than the OS can hand out after the 512 MB carve-out. The primary box currently runs driver defaults (`pages_limit`=8162647, `page_pool_size`=0; verified 2026-11-26) |
-| modprobe.d + tmpfiles.d ttm settings, `update-initramfs` | Makes the GTT size stick (tmpfiles.d wins last) |
+| modprobe.d + tmpfiles.d ttm settings, `mkinitcpio -P` | Makes the GTT size stick (tmpfiles.d wins last) |
 | 16 GiB swapfile | Headroom when loading models |
-| `cyan-skillfish-governor-smu` (.deb) | Without it the GPU is stuck at 1500 MHz |
+| `cyan-skillfish-governor-smu` (AUR) | Without it the GPU is stuck at 1500 MHz |
 | BIOS: 512 MB UMA, IOMMU off, Secure Boot off | Required memory layout; unsigned optional modules |
 | Optional: nct6687d sensors, ACPI fix, 40-CU unlock | Monitoring and performance |
 
@@ -56,7 +56,7 @@ All of this is specific to the hardware and owned by Pithos. Where community pro
   2. runs the upstream `install_nomad.sh`;
   3. sets N.O.M.A.D.'s AI Assistant **remote Ollama URL** to `http://<LAN IP>:11434`, so N.O.M.A.D. stops its own `nomad_ollama` container.
 - **N.O.M.A.D. has no authentication**, so Pithos keeps it on the LAN.
-- **Multi-distro work:** adapt N.O.M.A.D. installation for non-Debian bases where upstream will accept changes, rather than maintaining a fork. Pithos should never need its own N.O.M.A.D. fork.
+- **Open issue on CachyOS:** upstream `install_nomad.sh` only runs on Debian-based systems (it checks `/etc/debian_version` and uses `apt-get`). How Pithos runs it on CachyOS is undecided; see [INSTALL step 6](INSTALL.md#step-6-project-nomad-stock-upstream-installer). The preference is still an upstream fix, never a Pithos fork.
 
 ```
  browser ──► N.O.M.A.D. (Docker, :8080) ──► host Ollama (:11434, Vulkan) ──► BC-250 GPU
@@ -76,7 +76,7 @@ One box, three roles, picked at boot (and switchable later):
 | **Cluster** | `pithos-cluster.target` | `llama-server` (head) or `ggml-rpc-server` (worker) | Ollama (frees GPU memory) |
 
 - Implemented as GRUB menu entries passing `systemd.unit=<target>`, plus a `pithos-mode` CLI that uses `grub-reboot` for one-shot switches and `systemctl isolate` where safe.
-- Units and the CLI use the `pithos-` prefix (package name `pithos-os` or similar) to avoid clashing with Debian's existing `pithos` package, which is an unrelated Pandora radio client.
+- Units and the CLI use the `pithos-` prefix (package name `pithos-os` or similar) to avoid clashing with the existing `pithos` package in Debian and Arch, an unrelated Pandora radio client.
 - **Status:** design only (M2).
 
 ## 6. Clustering
@@ -94,7 +94,7 @@ Two or three identical Pithos clamshell units on a gigabit switch can pool memor
 - **Expectations:** clustering adds **capacity** (a bigger model or a higher-quality quant), not speed. Over gigabit Ethernet, generation is usually slower than one box running a model that fits. **[UNVERIFIED on BC-250]**
 - Ollama is stopped on all cluster nodes. Clients use the head's `:8081` endpoint, and N.O.M.A.D. can keep using a single box's Ollama.
 - **Status:** design only (M4).
-- **Hermes sizing:** an [optional clustering proposal](PROPOSALS/optional-clustering-for-hermes-65k-and-single-box-baseline.md) targets a 2-box 27B Q4/Q5 at full 65k for agent workloads, with every box retaining full solo operation; backlog item 19.
+- **Hermes sizing:** an older [clustering proposal](archive/PROPOSAL-optional-clustering-hermes-65k.md) (archived) targets a 2-box 27B Q4/Q5 at full 65k for agent workloads, with every box retaining full solo operation; backlog item 19.
 
 ## Clients and tiers
 
@@ -102,4 +102,4 @@ Laptops, phones and other machines reach a box through a browser or API. Bigger 
 
 ## Image builder (later)
 
-[M5](ROADMAP.md) wraps layers 1-3 (and the N.O.M.A.D. pre-seed) into a flashable Debian image using [live-build](https://live-team.pages.debian.net/live-manual/), so a new box can be set up from a single USB stick, offline.
+[M5](ROADMAP.md) wraps layers 1-3 (and the N.O.M.A.D. pre-seed) into a flashable CachyOS-based image, so a new box can be set up from a single USB stick, offline.

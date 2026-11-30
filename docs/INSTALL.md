@@ -18,7 +18,7 @@ Set the 512 MB UMA carve-out, IOMMU off, Secure Boot off, UEFI boot. Full proced
 
 ### Boot from USB → choose CachyOS installer
 
-Keep the default kernel. The recommended bootloader is **Limine** (also the CachyOS installer default). **GRUB** is supported. The mode switch only stops the GUI (`graphical.target`); it does the same thing on either bootloader. Limine kernel-parameter steps are in [BC250-GPU-MEMORY §3.2](hardware/BC250-GPU-MEMORY.md#32-limine-cachyos). GRUB steps are in [§3.1](hardware/BC250-GPU-MEMORY.md#31-grub-used-on-the-reference-unit).
+Keep the default kernel. For the boot manager, keep the CachyOS default, **Limine**: it's the Pithos preference, and a second BC-250 runs it without trouble. **GRUB** is also supported (the reference unit uses it, only because it was switched to GRUB while troubleshooting). `pithos install` detects either one. The mode switch only stops the GUI (`graphical.target`); it does the same thing on either bootloader. Kernel-parameter details: [BC250-GPU-MEMORY §3](hardware/BC250-GPU-MEMORY.md#3-bootloader-specific-steps).
 
 ### Partition table
 
@@ -48,7 +48,8 @@ That gives the GPU a GTT ceiling of about 15 466 MiB (~15.1 GiB). `amdgpu.gttsiz
 
 ```sh
 # /etc/default/limine: append the three tokens inside KERNEL_CMDLINE[default]+="..."
-sudo limine-update
+# and inside any per-kernel KERNEL_CMDLINE["linux-cachyos..."] line, then:
+sudo limine-mkinitcpio
 ```
 
 ### GRUB (supported)
@@ -69,31 +70,58 @@ sudo dmesg | grep -i gtt              # about 15466M
 
 ---
 
-## Step 3: GPU governor
+## Step 3: AUR access, GPU governor and CPU ACPI fix
 
-The BC-250's APU needs a custom governor to unlock performance. An Arch Linux AUR package is available for the latest release.
+`pithos install` does all of this step by default (opt out with `--no-governor` / `--no-acpi-fix`). The background, sources and measured effects are in [CLI-SPEC §2.7](CLI-SPEC.md#27-bc-250-power-stack-governor-acpi-fix).
 
-```sh
-# Install from AUR (requires paru or your preferred AUR helper):
-paru -S cyan-skillfish-governor-smu
+**AUR access.** CachyOS no longer preinstalls an AUR helper (installer 26.06 dropped `paru` in favour of Shelly). `paru` is still in the CachyOS repo:
 
-# Or build manually:
-git clone https://github.com/filippor/cyan-skillfish-governor.git
-cd cyan-skillfish-governor && git checkout smu
-chmod +x scripts/install.sh
-sudo ./scripts/install.sh  # installs binary, service, default config
+```fish
+type -q paru; or type -q yay; or sudo pacman -S --needed paru
 ```
 
-**Never set minimum voltage below 700 mV in `/etc/cyan-skillfish-governor-smu/config.toml`.**
+On plain Arch, bootstrap it from the AUR as your normal user, never as root:
 
-Check it's running:
+```fish
+sudo pacman -S --needed base-devel git
+git clone https://aur.archlinux.org/paru-bin.git /tmp/paru-bin
+cd /tmp/paru-bin; and makepkg -si
+```
 
-```sh
+**GPU governor.** Without one the GPU sits at a fixed 1500 MHz. `cyan-skillfish-governor-smu` idles it at 1000 MHz and ramps it to 1850 MHz under load. It throttles at 85 °C, recovers at 75 °C, and needs no kernel patch. It's in the AUR only.
+
+```fish
+paru -S --needed cyan-skillfish-governor-smu     # or: yay -S --needed …
+# Only one GPU governor may run:
+for u in oberon-governor cyan-skillfish-governor cyan-skillfish-governor-tt
+    systemctl is-active -q $u; and sudo systemctl disable --now $u
+end
+sudo systemctl enable --now cyan-skillfish-governor-smu
+```
+
+- Keep the shipped `/etc/cyan-skillfish-governor-smu/config.toml`. **Never set a voltage below 700 mV.** If you build from source, don't keep the repo's `config.toml` (it has `set-method = "kernel"`); use `default-config.toml`.
+- Don't undervolt or overclock with Pithos. If the GPU runs hot, fix the cooling first, then lower `[frequency-range] max` (for example to 1500) and run `sudo systemctl restart cyan-skillfish-governor-smu`.
+
+```fish
 systemctl status cyan-skillfish-governor-smu
-cat /sys/class/drm/card*/device/pp_dpm_sclk  # * values should shift under load
+cat /sys/class/drm/card*/device/pp_dpm_sclk     # ~1000 MHz idle, higher under load
+cat /sys/class/drm/card*/device/hwmon/hwmon*/temp1_input   # GPU edge, millidegrees C
 ```
 
-Optional CPU C/P-state fix: [bc250-collective/bc250-acpi-fix](https://github.com/bc250-collective/bc250-acpi-fix).
+**CPU C/P-state ACPI fix.** It gives the CPU idle states and frequency scaling, which lowers idle power and heat. Inference speed doesn't change. Use [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix) (the older `bc250-collective` repo is archived). The same steps work on Limine and GRUB, because the tables live in the initramfs. Skip this if `/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver` already exists (your BIOS provides the tables).
+
+```fish
+sudo mkdir -p /etc/initcpio/acpi_override
+sudo rm -f /etc/initcpio/acpi_override/SSDT-*.aml          # duplicates fail to load
+for t in SSDT-CPU SSDT-PST SSDT-STUBS
+    sudo curl -fsSLo /etc/initcpio/acpi_override/$t.aml https://github.com/e-tho/bc250-acpi-fix/releases/latest/download/$t.aml
+end
+sudo sed -i '/^HOOKS=/ { /acpi_override/! s/microcode/& acpi_override/ }' /etc/mkinitcpio.conf
+if test -e /etc/default/limine; sudo limine-mkinitcpio; else; sudo mkinitcpio -P; end
+sudo reboot
+# After the reboot:
+cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies   # 8 steps, 800000 to 3200000
+```
 
 ---
 
@@ -120,6 +148,8 @@ cat /sys/class/drm/card*/device/mem_info_gtt_total  # should be 16217251840 (~15
 
 ### Swap (16 GiB on NVMe)
 
+Skip this if you made the 16 GiB swap partition in step 1. On a btrfs root (the CachyOS default) `fallocate` swapfiles don't work. Use `sudo btrfs subvolume create /swap; sudo btrfs filesystem mkswapfile --size 16g /swap/swapfile` instead.
+
 ```sh
 sudo fallocate -l 16G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon -p 10 /swapfile
 echo '/swapfile none swap sw,pri=10 0 0' | sudo tee -a /etc/fstab
@@ -131,47 +161,56 @@ echo '/swapfile none swap sw,pri=10 0 0' | sudo tee -a /etc/fstab
 
 ## Step 5: Ollama on the host (Vulkan)
 
-```sh
-curl -fsSL https://ollama.com/install.sh | sh
+Install the Vulkan build from the Arch repos (fish):
+
+```fish
+sudo pacman -S --needed ollama-vulkan
 sudo usermod -aG render,video ollama
-sudo setcap cap_perfmon+ep /usr/local/bin/ollama   # lets Vulkan report real free VRAM
-sudo systemctl edit ollama
+sudo mkdir -p /etc/systemd/system/ollama.service.d
+sudo $EDITOR /etc/systemd/system/ollama.service.d/10-pithos.conf
 ```
 
-Override (replaces the entire file via `sudo systemctl edit ollama --full`):
+Put the Pithos settings in that **drop-in**. Don't edit the packaged unit, which pacman replaces on updates:
 
 ```ini
-[Unit]
-Description=Ollama Service
-After=network.target
-
 [Service]
-Type=simple
-User=ollama
-Group=ollama
-ExecStart=/usr/local/bin/ollama serve
-Restart=on-failure
-RestartSec=5
-ManagedOOMMemoryPressure=auto
-ManagedOOMSwap=auto
-Environment="OLLAMA_IGPU_ENABLE=1"
 Environment="OLLAMA_VULKAN=1"
-Environment="OLLAMA_HOST=0.0.0.0:11434"
-Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_IGPU_ENABLE=1"
+Environment="OLLAMA_HOST=127.0.0.1:11434"
 Environment="OLLAMA_CONTEXT_LENGTH=65536"
-Environment="OLLAMA_KEEP_ALIVE=24h"
 Environment="OLLAMA_FLASH_ATTENTION=1"
 Environment="OLLAMA_KV_CACHE_TYPE=q8_0"
-
-[Install]
-WantedBy=multi-user.target
+Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_MAX_LOADED_MODELS=2"
+Environment="OLLAMA_KEEP_ALIVE=-1"
+Environment="OLLAMA_NO_CLOUD=1"
+AmbientCapabilities=CAP_PERFMON
+ManagedOOMMemoryPressure=auto
+ManagedOOMSwap=auto
+OOMScoreAdjust=-500
 ```
 
-- `KEEP_ALIVE=24h` — models stay loaded for 24 hours, Hermes wakes on every turn so they rarely evict.
-- `KV_CACHE_TYPE=q8_0` — use q8_0 KV cache; q4_0 can break models with few KV heads.
-- `FLASH_ATTENTION=1` enables flash attention for faster inference.
-- `NUM_PARALLEL=1` — single request per box (no benefit on one GPU).
-- **Firewall (nftables):** allow ports 11434 (Ollama) and 8080 (N.O.M.A.D.) only from your LAN and Docker bridges (`172.16.0.0/12`). Ready-to-apply profile in this repo: [`nftables/pithos.nft`](../nftables/pithos.nft) — set the LAN interface name, then verify with `nft -c -f nftables/pithos.nft` and apply as root.
+```fish
+sudo systemctl daemon-reload
+sudo systemctl enable --now ollama
+```
+
+- `KEEP_ALIVE=-1`: the model stays loaded until something deliberately unloads it. That way it never has to reload into memory the desktop has since taken, which would drop it below 100% GPU. Reasoning: [CLI-SPEC §2.5](CLI-SPEC.md#25-keep-alive-decision).
+- `KV_CACHE_TYPE=q8_0` (needs `FLASH_ATTENTION=1`): halves KV memory. Don't use `q4_0`, which can break models with few KV heads.
+- `MAX_LOADED_MODELS=2`: the chat model plus N.O.M.A.D.'s embedding model.
+- `NUM_PARALLEL=1`: one request at a time (no benefit on one GPU).
+- `AmbientCapabilities=CAP_PERFMON` lets Vulkan report real free VRAM. It replaces `setcap`, which a package update would wipe.
+- **Firewall:** CachyOS ships **ufw** on (deny incoming). Leave it on. With `OLLAMA_HOST=127.0.0.1` only this box can reach Ollama. For N.O.M.A.D. (Docker) or other LAN machines, set `OLLAMA_HOST=0.0.0.0:11434` and open the port only to those ranges, for example:
+  ```fish
+  # Docker subnets only (run after step 6 has created project-nomad_default):
+  for net in bridge project-nomad_default
+      for cidr in (sudo docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' $net | string split -n ' ')
+          sudo ufw allow from $cidr to any port 11434 proto tcp comment pithos
+      end
+  end
+  sudo ufw allow from 192.168.1.0/24 to any port 11434 proto tcp comment pithos  # your LAN, only if you want LAN clients
+  ```
+  Docker-published ports (N.O.M.A.D. 8080, Kiwix 8090, Qdrant 6333/6334, and 9999 if you enable the log viewer) **bypass ufw**. See [CLI-SPEC §2.4](CLI-SPEC.md#24-network-exposure-and-firewall).
 
 Pull the tested default model (see [MODELS.md](MODELS.md) for the full tested list):
 
@@ -187,13 +226,11 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 ---
 
-## Step 6: Project N.O.M.A.D. (stock upstream installer)
+## Step 6: Project N.O.M.A.D. (Pithos compose file)
 
-M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-nomad](https://github.com/Crosstalk-Solutions/project-nomad). See also the [official install guide](https://www.projectnomad.us/install).
+[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) runs from upstream's images. The compose file is a **Pithos-maintained copy** of upstream's: [`nomad/compose.yml`](../nomad/compose.yml). Upstream's `install_nomad.sh` won't run on CachyOS: it exits unless `/etc/debian_version` exists, and it uses `apt-get`. The Pithos copy runs only admin, MySQL (tuned) and Redis. It drops the self-updater, makes the log viewer and disk-collector optional, and puts a memory limit on every container. [`nomad/README.md`](../nomad/README.md) has the service audit and the diff, and REQ-NOM in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md) has the memory budget. `pithos install` does all of this. The manual steps are:
 
-> **[UNVERIFIED] on CachyOS: the stock installer refuses non-Debian systems.** As of 2026-11-30, upstream `install_nomad.sh` exits unless `/etc/debian_version` exists, and it installs dependencies with `apt-get`. So step 2 below fails on CachyOS as written. How Pithos runs N.O.M.A.D. on CachyOS (upstream Arch support, deploying its Docker Compose stack directly, or a Debian container/VM) is an **open decision**. Steps 1 and 3 still apply.
-
-1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage` *before* running the installer:
+1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage`:
    ```
    UUID=<uuid>  /opt/project-nomad/storage  ext4  defaults,nofail  0 2
    ```
@@ -203,18 +240,33 @@ M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-
    RequiresMountsFor=/opt/project-nomad/storage
    ```
 
-2. **Install (stock):**
-   ```sh
-   sudo pacman -S --noconfirm curl
-   curl -fsSL https://raw.githubusercontent.com/Crosstalk-Solutions/project-nomad/refs/heads/main/install/install_nomad.sh -o install_nomad.sh
-   less install_nomad.sh      # read it before running it
-   sudo bash install_nomad.sh
+2. **Docker, secrets, compose** (fish, from the repo root):
+   ```fish
+   sudo pacman -S --needed docker docker-compose
+   sudo systemctl enable --now docker
+   sudo install -d -m 0755 /opt/project-nomad /opt/project-nomad/storage
+   sudo install -m 0644 nomad/compose.yml /opt/project-nomad/compose.yml
+   # Secrets: generate ONCE. Re-running this would lock you out of the existing database.
+   if not sudo test -f /var/lib/pithos/nomad.env
+       sudo install -d -m 0700 /var/lib/pithos
+       printf 'NOMAD_APP_KEY=%s\nNOMAD_DB_PASSWORD=%s\nNOMAD_DB_ROOT_PASSWORD=%s\nNOMAD_URL=http://%s:8080\n' \
+           (openssl rand -hex 24) (openssl rand -hex 24) (openssl rand -hex 24) (ip -4 route get 1.1.1.1 | string match -rg 'src (\S+)') \
+           | sudo install -m 0600 /dev/stdin /var/lib/pithos/nomad.env
+   end
+   sudo docker compose -p project-nomad --env-file /var/lib/pithos/nomad.env -f /opt/project-nomad/compose.yml up -d
    ```
-   The installer checks for the system, installs Docker and sets up `/opt/project-nomad`. It detects the AMD GPU and plans a ROCm container — **ignore that**. The next step replaces it with the host Ollama.
+   Add `--profile logs` (Dozzle on 9999) or `--profile diskinfo` (disk panel) only if you want them.
 
-3. **Point N.O.M.A.D. at the host Ollama.** Open `http://<box LAN IP>:8080` → Easy Setup (or AI Assistant settings). Choose remote/existing Ollama and enter **`http://<box LAN IP>:11434`**. Don't use `localhost` — inside the container that refers to itself. N.O.M.A.D. tests the URL, saves it, and stops its own `nomad_ollama` container.
+3. **Point N.O.M.A.D. at the host Ollama.** First allow the Docker subnets to reach 11434 (step 5, `OLLAMA_HOST=0.0.0.0:11434`). Then, **before** you install the AI Assistant in the UI:
+   ```fish
+   curl -s http://127.0.0.1:8080/api/ollama/remote-status
+   curl -s -X POST http://127.0.0.1:8080/api/ollama/configure-remote \
+       -H 'Content-Type: application/json' -d '{"remoteUrl":"http://host.docker.internal:11434"}'
+   ```
+   The admin tests the URL, saves it, and installs Qdrant. `nomad_ollama` is never created. `host.docker.internal` comes from the admin's `extra_hosts: host-gateway`, so it keeps working when the box's LAN IP changes. (In the UI this is AI Assistant → remote Ollama.)
    - N.O.M.A.D.'s bundled AI Assistant uses `ollama/ollama:rocm` for AMD, but ROCm doesn't support gfx1013 so it would run **CPU-only**. Host Vulkan Ollama uses the GPU. Getting a Vulkan path into N.O.M.A.D.'s container setup is upstream work tracked in the [BACKLOG](BACKLOG.md).
-   - N.O.M.A.D. needs `nomic-embed-text:v1.5` for search — it pulls it through the remote Ollama.
+   - N.O.M.A.D. needs `nomic-embed-text:v1.5` for search. It pulls it through the remote Ollama.
+   - Cap the runtime containers once they exist: `sudo docker update --memory 768m --memory-swap 1536m nomad_qdrant` and `sudo docker update --memory 384m --memory-swap 768m nomad_kiwix_server`.
 
 4. **N.O.M.A.D. has no authentication.** Keep it on the LAN and never port-forward it.
 5. **Disk sizing (from N.O.M.A.D. FAQ):** full Wikipedia ≈ 95 GB (125 GB with pictures), Khan Academy ≈ 50 GB, state maps 2-3 GB each, N.O.M.A.D. itself ≈ 5 GB. A 2 TB+ content disk is comfortable **[EST]**.
@@ -226,7 +278,7 @@ M1 uses the **unmodified upstream installer** from [Crosstalk-Solutions/project-
 [Fred78290/nct6687d](https://github.com/Fred78290/nct6687d) via DKMS, with `nct6683` blacklisted. No VRAM or VRM sensors — check the backplate temperature by touch or with an IR thermometer.
 
 ```sh
-# CachyOS: from AUR
+# CachyOS: from AUR (or `pithos install --with-sensors`)
 paru -S nct6687d-dkms-git
 
 # Arch manual: git clone + makepkg
@@ -251,16 +303,16 @@ sudo mkinitcpio -P
 
 ## Step 9: Desktop vs server
 
-```sh
-# Server mode — saves about 1 GB of RAM:
+```fish
+# Headless — saves about 1 GB of RAM and is required for the 35B-A3B model:
 sudo systemctl set-default multi-user.target
 
-# Desktop mode:
+# Desktop:
 sudo pacman -S xfce4 xfce4-goodies   # or your preferred DE
 sudo systemctl set-default graphical.target
 ```
 
-Switching modes only changes the systemd target: `graphical.target` for the desktop, `multi-user.target` with the GUI stopped. It does not depend on Limine or GRUB. M2 automates that switch. See [ARCHITECTURE](ARCHITECTURE.md#5-mode-switching).
+Switching modes only changes the systemd target: `graphical.target` for the desktop, `multi-user.target` with the GUI stopped. It does not depend on Limine or GRUB. `pithos toggle` (iteration 1) switches between the two at runtime, unloading and loading the right models: `sudo pithos toggle headless` / `sudo pithos toggle gui`. See [CLI-SPEC §4](CLI-SPEC.md#4-pithos-toggle).
 
 ---
 
@@ -274,7 +326,8 @@ cat /sys/class/drm/card*/device/mem_info_gtt_total   # 16217251840 (~15466 MiB)
 systemctl status cyan-skillfish-governor-smu         # active (running)
 journalctl -u ollama -b | grep 'inference compute'   # library=Vulkan
 ollama ps                                            # 100% GPU
-curl http://<LAN IP>:11434/v1/models                 # model list
+curl http://127.0.0.1:11434/v1/models                # model list
+sudo ufw status verbose                              # active, deny (incoming)
 docker ps                                            # nomad_* up, no running nomad_ollama
 ```
 
@@ -283,8 +336,9 @@ docker ps                                            # nomad_* up, no running no
 ## Gotchas
 
 - The `ttm.pages_limit` value from `/proc/cmdline` is applied before tmpfiles.d runs. If both exist, **tmpfiles.d wins** — always check the live value after boot.
-- Don't let N.O.M.A.D.'s `nomad_ollama` container and host Ollama both bind port 11434.
-- The remote Ollama URL must use the box's LAN IP (not `localhost`).
+- N.O.M.A.D.'s `nomad_ollama` container should never exist. If it does, `docker rm -f nomad_ollama` and set the remote URL again.
+- The remote Ollama URL is `http://host.docker.internal:11434` (not `localhost`, which inside the container means the container itself). Ollama must listen on `0.0.0.0` with the Docker-subnet ufw rule from step 5.
+- After an `ollama` update, if speed drops or `ollama ps` stops showing 100% GPU, see the Vulkan regression note in [CLI-SPEC §7](CLI-SPEC.md#7-troubleshooting-notes).
 - Suspend isn't documented as working on the BC-250. Leave it disabled for now.
 
 ---

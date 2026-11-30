@@ -190,7 +190,7 @@ fi
 If `--no-hermes` is **not** passed, configures local Hermes agent for the Pithos box:
 
 - Detects available local models via `ollama list`. Warns if `qwen3.6:9b` (or whatever `--model` specified) is not yet pulled.
-- Creates or updates `/home/<user>/.hermes/profiles/agent-host/config.json`:
+- Creates or updates `$HOME/.hermes/profiles/<profile>/config.json` (where `<profile>` is the active Hermes profile name):
   ```json
   {
     "providers": {

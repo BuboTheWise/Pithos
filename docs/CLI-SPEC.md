@@ -45,12 +45,16 @@ sudo pithos install [OPTIONS]
 | `--no-nomad` | `PITHOS_NOMAD=no` | install | Skip Project N.O.M.A.D. |
 | `--nomad-logs` | `PITHOS_NOMAD_LOGS=yes` | off | Also run N.O.M.A.D.'s Dozzle log viewer (compose profile `logs`, port 9999, no authentication). |
 | `--nomad-diskinfo` | `PITHOS_NOMAD_DISKINFO=yes` | off | Also run N.O.M.A.D.'s disk-collector (compose profile `diskinfo`, which mounts the host root read-only) for the Settings disk panel. |
+| `--nomad-hold` / `--no-nomad-hold` | `PITHOS_NOMAD_HOLD` | off | Freeze N.O.M.A.D. images: no pull, no recreate, no app updates (NUP-8). Use it after a rollback. |
+| `--no-nomad-app-updates` | `PITHOS_NOMAD_APP_UPDATES=no` | update | Don't update the apps the admin created (qdrant, kiwix, …) through its API (NUP-6). |
 | `--content-disk <path>` | `PITHOS_CONTENT_DISK` | none | Block device or `/dev/disk/by-uuid/...` to mount at `/opt/project-nomad/storage`. Without it, N.O.M.A.D. uses the root disk and prints a WARN. |
 | `--no-hermes` | `PITHOS_HERMES=no` | install | Skip installing and configuring Hermes. |
 | `--hermes-profile <name>` | `PITHOS_HERMES_PROFILE` | `oracle` | Hermes profile that gets created and configured. (Not `pithos`: Hermes turns every profile name into a shell command, which would shadow this CLI.) |
 | `--user <name>` | `PITHOS_USER` | `$SUDO_USER` | Desktop/Hermes user. The installer stops with an error if neither is set. |
 | `--gui` / `--headless` | `PITHOS_BOOT=gui\|headless` | keep current | Default boot target (`graphical.target` or `multi-user.target`). |
 | `--no-system-upgrade` | `PITHOS_SYSTEM_UPGRADE=no` | upgrade | Skip `pacman -Syu`. Package installs can then fail on a stale database. |
+| `--no-governor` | `PITHOS_GOVERNOR=no` | install | Skip the BC-250 GPU governor (§2.7). The GPU then stays at 1500 MHz. |
+| `--acpi-fix` | `PITHOS_ACPI_FIX=yes` | off | Install the BC-250 CPU C/P-state ACPI tables in the initramfs (GOV-7, §2.7). Needs a reboot. |
 | `--with-sensors` | `PITHOS_SENSORS=yes` | off | Install `nct6687d-dkms-git` and blacklist `nct6683`. |
 | `--reboot` | — | off | Reboot automatically at the reboot boundary, then exit 3. |
 | `--force` | — | off | Re-render and re-apply every Pithos-owned file even when its hash matches. Never skips preflight. |
@@ -108,10 +112,16 @@ The phases always run in this order. Each one ends with its own verify step. A p
 - Groups: `--user` and `ollama` are added to `render` and `video`.
 - **Reboot boundary:** if the live `/proc/cmdline` lacks the params, or the running kernel's modules directory is gone after the upgrade, set `reboot_required`, finish phases 2-5 (they don't depend on the new params), skip the GPU-dependent verify steps in phase 3, and exit **3**.
 
-**Phase 2: GPU governor**
-- Install `cyan-skillfish-governor-smu` (AUR via paru, as `--user`). If AUR fails, build from `github.com/filippor/cyan-skillfish-governor` branch `smu`.
-- Config `/etc/cyan-skillfish-governor-smu/config.toml`: the installer **refuses to write any minimum voltage below 700 mV**. If an existing config has a lower value, it is raised to 700 mV and a WARN is printed.
-- Enable and start the service.
+**Phase 2: GPU governor and BC-250 power** (REQ-GOV; background in §2.7)
+- Unless `--no-governor`: `paru -S --needed cyan-skillfish-governor-smu` as `--user`. Fallback: download the release tarball and verify it against its `.sha256` asset. Don't run the repo's `scripts/install.sh` unattended: it installs the repo's `config.toml`, which has `set-method = "kernel"`.
+- Stop and disable any other governor unit (`oberon-governor`, `cyan-skillfish-governor`, `cyan-skillfish-governor-tt`) with a WARN. The SMU unit already declares `Conflicts=` with them.
+- Config `/etc/cyan-skillfish-governor-smu/config.toml`: if it's missing, install the release's `default-config.toml` (SMU method, `frequency-range` 1000-1850 MHz, throttle 85 °C / recover 75 °C, shipped `[[safe-points]]`). Pithos **never** rewrites an existing config, with one exception: any `[[safe-points]]` voltage below **700 mV** is raised to 700 mV, with a backup and a WARN.
+- `systemctl enable --now`. Restart only if the config hash changed (the governor reads its config only at start).
+- `--acpi-fix` (GOV-7): SKIP if `/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver` already exists. Otherwise:
+  - fetch the latest [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix/releases) release tables into `/etc/initcpio/acpi_override/` and remove any other `SSDT-*.aml` there;
+  - add `acpi_override` after `microcode` in `HOOKS=` in `/etc/mkinitcpio.conf` (token-aware edit, backed up);
+  - rebuild with `limine-mkinitcpio` (Limine) or `mkinitcpio -P` (GRUB);
+  - set `reboot_required`. The CPU governor stays at the kernel default (`schedutil`).
 
 **Phase 3: Ollama (Vulkan)**
 - `pacman -S --needed ollama-vulkan` (pulls `ollama`). The binary is `/usr/bin/ollama`, models live in `/var/lib/ollama`, and the unit is the package's `ollama.service`.
@@ -152,7 +162,14 @@ OOMScoreAdjust=-500
 - Install `nomad/compose.yml` to `/opt/project-nomad/compose.yml` (atomic, hash-compared). Then `docker compose -p project-nomad --env-file /var/lib/pithos/nomad.env -f /opt/project-nomad/compose.yml [--profile logs] [--profile diskinfo] pull`, then `up -d --remove-orphans`. The containers already have `restart: unless-stopped`, so there is **no** `nomad.service`. On a box that used upstream's stack, `--remove-orphans` removes `nomad_updater`, `nomad_dozzle` and `nomad_disk_collector`. Their volumes and data are kept.
 - **Remote Ollama (scripted):** wait for `nomad_admin` to be healthy (up to 180 s). Then call `GET http://127.0.0.1:8080/api/ollama/remote-status`. Unless it returns `configured` and `connected`, call `POST /api/ollama/configure-remote` with `{"remoteUrl":"http://host.docker.internal:11434"}`. The admin checks `/v1/models`, saves the URL, stops any `nomad_ollama`, and installs `nomad_qdrant`. This runs before anyone can install the AI Assistant, so `nomad_ollama` is never created. If an old `nomad_ollama` exists, the installer removes the container (`docker rm -f`, which keeps its volume) and logs a `CHANGE`. Phase 6 must already allow the Docker subnets to 11434. The step re-checks after phase 6 when it runs for the first time.
 - **Runtime containers:** once they exist, `nomad_qdrant` gets `docker update --memory 768m --memory-swap 1536m` and `nomad_kiwix_server` gets `384m`/`768m`, only when the current limit differs. A running `nomad_*` container that isn't in the audit gets a WARN with no limit (Supply Depot apps are the user's choice).
-- **Upstream drift:** fetch upstream's `install/management_compose.yaml`. A service missing from both the Pithos copy and the dropped list gets `WARN nomad-upstream-drift <service>`. Deploying the Pithos copy continues.
+- **Updates (every run; REQ-NUP):** N.O.M.A.D.'s updater is gone, so this is the only update path. Skipped with `--nomad-hold`, except steps 1 and 7.
+  1. **Upstream resync report.** Fetch upstream's `install/management_compose.yaml` and compare it with `nomad/upstream/management_compose.yaml`. If they differ: `WARN nomad-upstream-changed`, the diff goes to `/var/log/pithos/nomad-upstream-<ts>.diff`, and the summary lists added or removed services, image and tag changes (a MySQL major change is called out) and new env keys. The Pithos copy is still what gets deployed; it is never overwritten automatically.
+  2. **Pull.** Save each service's running image ID, then `docker compose … pull`.
+  3. **Dump gate.** If the `admin` or `mysql` image changed, run `mysqldump --single-transaction --routines --triggers --add-drop-database --all-databases` in `nomad_mysql`, with the password through `docker exec -e MYSQL_PWD`. The output goes to `/var/lib/pithos/backup/nomad/<ts>.sql.zst` (0600) plus `images-<ts>.json` (old image IDs), and the last 5 are kept. If the dump fails: FAIL, nothing is recreated, and the old containers keep running.
+  4. **Recreate.** `up -d --remove-orphans`. Only services whose image or config changed are recreated. A new admin image runs its schema migrations on start.
+  5. **Health.** Wait up to 180 s for `nomad_admin` healthy, then re-check remote Ollama. On failure: FAIL, with the dump path and the §7 rollback note.
+  6. **Admin-created apps.** For each installed app, `GET /api/system/services/<name>/available-versions` (same major only). If something newer exists, snapshot Qdrant's collections first (when the app is Qdrant), then `POST /api/system/services/update`. Afterwards, re-apply the `docker update --memory` limits. `--no-nomad-app-updates` skips this step.
+  7. **Retention.** After a healthy update, delete the images that the *previous* update replaced, so exactly one rollback generation stays. Never `docker system prune`.
 
 **Phase 6: Firewall** (ufw; see §2.4)
 
@@ -203,6 +220,24 @@ The firewall stays on. CachyOS ships **ufw** enabled (deny incoming, allow outgo
 
 Only with `--untested-debian`. The phases are the same, with apt, `update-initramfs`, `update-grub`, the governor `.deb` and `trixie-backports` Mesa (see INSTALL.md Appendix A). On Debian the stock `install_nomad.sh` is run unmodified. Every Debian-specific step logs `WARN untested-debian`, and the summary says **UNTESTED PLATFORM**. No acceptance criteria apply on Debian in iteration 1.
 
+### 2.7 BC-250 power stack (governor, ACPI fix)
+
+Sources were checked on 2026-11-30. Numbers are community measurements on other boards, not on Pithos hardware; GOV-6 measures ours.
+
+| Piece | What it does | Pithos default | Source |
+|---|---|---|---|
+| **`cyan-skillfish-governor-smu`** (filippor; Rust, MIT; AUR 0.4.15, 2026-11-04) | Sets GPU clock and voltage through SMU firmware calls, so it needs no kernel patch. It follows GPU load and has thermal throttling. Shipped defaults: 1000-1850 MHz, 85 °C throttle / 75 °C recover, a 500-2000 MHz voltage curve from 700 to 960 mV. Its unit has `Conflicts=` with the older governors. | **On** (GOV-1 to GOV-4) | [repo (smu branch)](https://github.com/filippor/cyan-skillfish-governor), [AUR](https://aur.archlinux.org/packages/cyan-skillfish-governor-smu), [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
+| `oberon-governor` (original two-state, C++) and `cyan-skillfish-governor-tt` | Older governors. Oberon needs the extended-frequency kernel patch to reach the top clocks, and so does `-tt`. | Disabled if found | [filippor/oberon-governor](https://github.com/filippor/oberon-governor), [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
+| **ACPI fix** (`SSDT-CPU`, `SSDT-PST`, `SSDT-STUBS`; MIT; release v1.1.1, 2026-10-05) | The stock firmware's CPU idle table never loads, and it publishes no P-states. These tables give the CPU C-states and 8 frequency steps from 800 MHz to 3.2 GHz (it boosts to about 3.5 GHz), and clear the boot-time ACPI errors. On CachyOS they go in through the mkinitcpio `acpi_override` hook, the same way on Limine and GRUB. The older `bc250-collective` repo is archived and points here. | **Opt-in** `--acpi-fix` (GOV-7) | [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix) |
+| CPU frequency governor | With the ACPI fix: `acpi-cpufreq` with the kernel default (`schedutil`). Without it there is no cpufreq at all. | Kernel default (GOV-8) | [e-tho/bc250-acpi-fix](https://github.com/e-tho/bc250-acpi-fix), [mendesrr/bc250-acpi-fix-updated-8c](https://github.com/mendesrr/bc250-acpi-fix-updated-8c) |
+| `power_dpm_force_performance_level`, `pp_od_clk_voltage` | Manual GPU sysfs controls. The governor drives the clocks (SMU method), and manual writes would fight it. | Never touched (GOV-9) | [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
+| Undervolting or overclocking (custom `[[safe-points]]`, above 2000 MHz) | Board-specific. Undervolting at the top of the curve can cause silent output corruption (a model that runs but is subtly wrong) rather than a crash. | **Never automated**; you edit the config by hand, and Pithos keeps your edit | [wdonega/bc250-llm-setup §7](https://github.com/wdonega/bc250-llm-setup), [BC-250 docs: governor](https://elektricm.github.io/amd-bc250-docs/system/governor/) |
+| `linux-cachyos-bc250` repo (patched kernel and Mesa, `bc250-fixes`) | Third-party pacman repo configured with `SigLevel = Optional TrustAll`. It replaces the kernel and Mesa. | **Not used**: trust (unsigned packages) and D1 forward compatibility | [MastaG/linux-cachyos-bc250](https://github.com/MastaG/linux-cachyos-bc250) |
+
+**What it buys for LLMs.** Without a governor the GPU sits at a fixed 1500 MHz. Prompt processing is compute-bound, so it scales with clock: on a 40-CU board, Qwen3.5-9B pp512 went from 372 tok/s at 1500 MHz to 466 at 2000 MHz (+25%), but at 181 W and **96 °C** ([bc-250.com wiki, AI inference](https://bc-250.com/wiki?article=linux%2F12-ai-inference)). Generation is mostly memory-bandwidth-bound and is capped by heat. The closest match to Pithos is a 40-CU board in a **nyacom case with an ARCTIC P12 Pro** running `qwen3:14b`: it hit 85 °C after 90 s, the governor held 85 °C by stepping from 1850 to 1490 MHz, and generation went from 35.2 to 33.0 tok/s, about 6% lower. On an open bench with continuous load it lost about 15% ([rowie.at, AI box](https://rowie.at/en/ki-box/)). A well-cooled 24-CU board settles around 1700 MHz under sustained load whatever `max` says ([wdonega/bc250-llm-setup](https://github.com/wdonega/bc250-llm-setup)). One llama.cpp fork credits the governor with about 30% of its generation gain ([TechMakesArt/llama.cpp-bc250](https://github.com/TechMakesArt/llama.cpp-bc250)); that's a single source and conflicts with the thermal data above. **Expect on Pithos (stock 24 CU, nyacom case, one P12 Pro, so less heat than the 40-CU reports):** faster prompt processing while the chip is cool, decode within a few percent of today's, 20-30 W less at idle with the GPU at 1000 MHz ([BC-250 docs](https://elektricm.github.io/amd-bc250-docs/system/governor/)), and less heat at idle. That matters most on an always-on box with keep-alive `-1`. GOV-6 measures the real numbers.
+
+**Thermal risk.** The GPU should stay under about 90 °C edge under sustained load. 95 °C and up means throttling, and the fix is cooling, not voltage ([BC-250 docs](https://elektricm.github.io/amd-bc250-docs/system/governor/)). The shipped 85/75 °C throttle keeps margin, which is why Pithos keeps it. The community "sweet spot" for sustained load is 1500 MHz at 900 mV ([bc-250.com wiki](https://bc-250.com/wiki?article=linux%2F12-ai-inference)). Lowering `max` to 1500 is the documented fallback if GOV-6 fails in the nyacom case. Known issue: a GPU crash while the governor is running can leave a black screen that needs a hard reboot.
+
 ---
 
 ## 3. `pithos check`
@@ -222,7 +257,7 @@ Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a on
 | 5 | `gtt` | `mem_info_gtt_total` is within ±1% of 15466 MiB | FAIL |
 | 6 | `uma` | `mem_info_vram_total` = 512 MiB | WARN (BIOS) |
 | 7 | `swap` | at least 16 GiB of disk-backed swap is active | FAIL |
-| 8 | `governor` | `cyan-skillfish-governor-smu` is active and the config min voltage is ≥ 700 mV | FAIL |
+| 8 | `governor` | `cyan-skillfish-governor-smu` is active, no other governor unit is active, and every safe-point voltage is ≥ 700 mV | FAIL (SKIP with `--no-governor`) |
 | 9 | `groups` | `--user` and `ollama` are in `render` and `video` (`id -nG`) | FAIL |
 | 10 | `ollama-service` | active; drop-in present with hash matching the template | FAIL |
 | 11 | `ollama-vulkan` | `library=Vulkan` in this boot's journal | FAIL |
@@ -234,6 +269,9 @@ Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a on
 | 17 | `hermes` | profile exists, `model.default` and `model.base_url` match config | FAIL (SKIP if `--no-hermes`) |
 | 18 | `reboot` | `reboot_required` is false | WARN |
 | 19 | `mem-budget` | every audited `nomad_*` container has the `mem_limit` from REQ-NOM; in GUI mode `MemAvailable` ≥ 1 GiB with the default model loaded | WARN; also WARN per unlimited `nomad_*` container |
+| 20 | `gpu-thermal` | GPU edge temp < 85 °C and `sclk` reported (hwmon `temp1_input`, `pp_dpm_sclk`) | WARN, with the "cooling first, then lower `frequency-range.max`" hint |
+| 21 | `cpu-power` | INFO: `scaling_driver`, CPU governor, C-states. With `--acpi-fix`: three SSDT tables loaded and 8 P-states | WARN if `--acpi-fix` is set but the tables aren't loaded |
+| 22 | `nomad-updates` | the last N.O.M.A.D. update was healthy; reports hold status and whether upstream's compose has changed since the shipped copy | WARN on `nomad-upstream-changed`, a failed last update, or hold left on for over 30 days |
 
 Example output on the reference box: GPU `AMD BC-250 (RADV GFX1013)`. Example output must never show a different GPU or a made-up version number.
 
@@ -265,7 +303,7 @@ sudo pithos toggle headless --keep-nomad   # with a server model: don't stop N.O
 sudo pithos uninstall [--dry-run] [--purge-models] [--purge-nomad] [--purge-hermes]
 ```
 
-Removes everything in the manifest: the drop-in, the warm-up unit, Pithos ufw rules and the `DOCKER-USER` block, `/usr/local/share/pithos`, and `/etc/pithos`. Restores the backed-up bootloader, fstab and modprobe files, or, if those were edited since, removes just the Pithos tokens. Packages stay installed. Models, N.O.M.A.D. data and the Hermes profile are removed only with the matching `--purge-*` flag. Running it twice reports `0 changed` the second time. Exit codes are the same as for install.
+Removes everything in the manifest: the drop-in, the warm-up unit, the `acpi_override` hook token and the Pithos-installed SSDT tables (followed by an initramfs rebuild), Pithos ufw rules and the `DOCKER-USER` block, `/usr/local/share/pithos`, and `/etc/pithos`. Restores the backed-up bootloader, fstab and modprobe files, or, if those were edited since, removes just the Pithos tokens. Packages stay installed. Models, N.O.M.A.D. data and the Hermes profile are removed only with the matching `--purge-*` flag. Running it twice reports `0 changed` the second time. Exit codes are the same as for install.
 
 ---
 
@@ -287,6 +325,26 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
   ```
   This is a troubleshooting step, not a pin. The next `pithos update` upgrades again.
 - **Model not 100% GPU after a reload:** `sudo systemctl restart pithos-ollama-warm` (or `sudo pithos toggle headless`) to reload it while memory is free.
+- **N.O.M.A.D. broke after `pithos update` (rollback).** The installer keeps the previous images (NUP-7) and a MySQL dump taken before any admin or mysql image change (NUP-2). The block below picks the newest backup; to use another, set `ts` to the timestamp on the FAIL line:
+  ```fish
+  set b /var/lib/pithos/backup/nomad
+  set ts (sudo ls $b | string match -rg '^images-(.+)\.json$' | tail -n 1)   # newest; or set it by hand
+  # Point each tag back at the image ID it had before the update
+  for line in (sudo jq -r 'to_entries[] | "\(.value.ref) \(.value.id)"' $b/images-$ts.json)
+      set f (string split ' ' $line)
+      sudo docker tag $f[2] $f[1]
+  end
+  set c docker compose -p project-nomad --env-file /var/lib/pithos/nomad.env -f /opt/project-nomad/compose.yml
+  sudo $c stop admin
+  # Only if the new admin ran migrations: restore the database from before the update
+  set pw (sudo cat /var/lib/pithos/nomad.env | string replace -rf '^NOMAD_DB_ROOT_PASSWORD=' '')
+  sudo zstdcat $b/$ts.sql.zst | sudo docker exec -i -e MYSQL_PWD=$pw nomad_mysql mysql -uroot
+  set -e pw
+  sudo $c up -d
+  sudo pithos install --nomad-hold    # stays held (written to pithos.conf) until --no-nomad-hold
+  ```
+  The compose file has no `pull_policy: always`, so `up -d` uses the retagged local images. Report the breakage upstream, and release the hold once it's fixed.
+- **GPU hot or unstable under load.** Check cooling first: the nyacom case fan and backplate airflow. Then lower `[frequency-range] max` in `/etc/cyan-skillfish-governor-smu/config.toml` (1500 is the community "sweet spot"; §2.7) and run `sudo systemctl restart cyan-skillfish-governor-smu`. Pithos keeps your edit. Don't raise the voltage when the GPU is thermal-limited. If the GPU crashes and the screen goes black (a known issue with the governor running), it needs a hard reboot. Use ssh to collect `journalctl -k -b -1`.
 - **Kernel params missing after a kernel update on Limine:** a second `KERNEL_CMDLINE[...]` line overrode the default. `pithos check bootloader` names the line. Re-run `sudo pithos install`.
 
 ---
@@ -304,6 +362,8 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 | Stock `install_nomad.sh` on CachyOS | Pithos-maintained copy of upstream's compose (`nomad/`, documented diff); stock installer only on Debian | Upstream installer is Debian-only and asks questions; load only what's needed |
 | All six upstream services, MySQL defaults, no limits | admin, mysql (tuned), redis; updater dropped; dozzle and disk-collector optional; `mem_limit` everywhere | 16 GB memory budget; one update path; fewer Docker-socket mounts |
 | Remote-Ollama URL typed in the UI (LAN IP) | Scripted via N.O.M.A.D.'s API with `host.docker.internal:11434` | Unattended; `nomad_ollama` never created; survives DHCP |
+| N.O.M.A.D. updates by its own updater sidecar | `pithos update` (REQ-NUP): pull, MySQL dump gate, recreate only what changed, app updates through the admin API, one rollback generation, `--nomad-hold` | One update path; recoverable migrations |
+| Governor: install, plus 700 mV guard only | Shipped default config, kept if edited; conflicting governors disabled; thermal check; `--acpi-fix` opt-in (§2.7) | D14 |
 | `nomad.service` as `User=ollama` | none; Docker restart policy | The ollama user can't drive Docker; upstream already sets restart |
 | fstab `UUID=___` placeholder | `--content-disk` or WARN | A placeholder can break boot |
 | Hermes `config.json` at a hard-coded home path | Hermes installed, then configured with `hermes config set` as `$SUDO_USER` | Hermes uses `config.yaml`; OPSEC |

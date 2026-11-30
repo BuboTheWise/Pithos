@@ -48,8 +48,9 @@ Dropping or disabling these three saves only about 55 MB of RAM. The reasons are
 | 5 | `updater` service and the `nomad-update-shared` volume (top level and admin mount) removed | One update path (`pithos update`) |
 | 6 | `dozzle` → `profiles: ["logs"]` | Off by default (unauthenticated port, Docker socket) |
 | 7 | `disk-collector` → `profiles: ["diskinfo"]` | Off by default (host root mount) |
+| 8 | `pull_policy: always` removed (admin, disk-collector) | Images change only during `pithos update`'s explicit `compose pull`. Then `up -d` never swaps an image behind the installer's back, which `--nomad-hold`, the pre-update MySQL dump and rollback all depend on (REQ-NUP). |
 
-Not changed: images and tags (unpinned, D1), `pull_policy`, ports, `extra_hosts: host.docker.internal:host-gateway`, volumes and paths, healthchecks, log rotation.
+Not changed: images and tags (unpinned, D1), ports, `extra_hosts: host.docker.internal:host-gateway`, volumes and paths, healthchecks, log rotation.
 
 ## How N.O.M.A.D. reaches the host Ollama
 
@@ -60,6 +61,6 @@ Not changed: images and tags (unpinned, D1), `pull_policy`, ports, `extra_hosts:
 ## Resyncing with upstream
 
 1. Copy the new upstream file over `upstream/management_compose.yaml` and note the commit.
-2. Re-apply the seven changes above to `compose.yml`.
+2. Re-apply the changes above to `compose.yml`. `git merge-file nomad/compose.yml <old upstream> <new upstream>` does a three-way merge that keeps the Pithos edits.
 3. Re-check the service audit for any new service: keep, drop or optional, with a reason, RAM, disk and a limit. Then update the budget in INSTALLER-REQUIREMENTS §4 REQ-NOM.
 4. The installer does this check on every run: if upstream's current file has a service that isn't in `compose.yml` or in the dropped list, it prints `WARN nomad-upstream-drift` and keeps using the Pithos copy.

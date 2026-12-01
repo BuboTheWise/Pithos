@@ -117,6 +117,17 @@ for j in range(int(P["fan_count"])):
     ax.add_patch(Rectangle((P["fan_x"] - P["fan_size"] / 2, y - P["fan_size"] / 2), P["fan_size"], P["fan_size"], fc="none", ec="#888", lw=0.7, ls="-."))
     ax.text(ox + ow - 6, y, f"exhaust fan {P['fan_size']:g} mm: opening O{P['fan_open_d']:g}, 4 holes at {P['fan_pitch']:g} mm pitch\n(centre x={P['fan_x']:.1f}, y={y:g}) ESTIMATE",
             fontsize=9.5, va="center", ha="right", color=BLUE)
+# Powerpole cut-outs (labels only, the holes come from the SVG)
+if SRC.count("pp_enable   = true") and P.get("pp_enable", 1) != 0:
+    pp_round = 'pp_style    = "round"' in SRC
+    ppx = P["plate_w"] - P["pp_x_in"]
+    for i in range(int(P["pp_count"])):
+        y = P["pp_y"] - i * P["pp_pitch"]
+        rail = "12 V" if i == 0 else "5 V (optional)"
+        d = P["pp_hole_d"] if pp_round else P["pp_slot_h"]
+        shape = f"O{P['pp_hole_d']:g} round" if pp_round else f"slot {P['pp_slot_w']:g} x {P['pp_slot_h']:g}"
+        ax.text(ox + ow - 6, y - (P["pp_hole_d"] if pp_round else P["pp_slot_h"]) / 2 - 9,
+                f"Powerpole pair #{i + 1}, {rail}\n{shape} (x={ppx:.1f}, y={y:g})", fontsize=8.5, va="center", ha="right", color=BLUE)
 ax.text(ox + ow - 6, P["pn_y"], f"power cable notch {P['pn_w']:g} wide x {P['pn_d']:g} deep\n(centre y={P['pn_y']:.1f}) ESTIMATE",
         fontsize=9.5, va="center", ha="right", color=BLUE)
 
@@ -124,5 +135,5 @@ ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away fr
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.4c (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+ax.set_title("Pithos lip plate, fit-test v0.5 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
 fig.savefig(sys.argv[3], bbox_inches="tight")

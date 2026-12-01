@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.4c (flat slab)
+// Pithos lip plate, fit-test v0.5 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -46,6 +46,28 @@ sw_nut_relief = false;       // PRINT only: true = also cut a hex pocket under t
                              // too short for 3.175 mm; an M16 switch thread is usually 12 mm or more, so leave it off)
 sw_nut_af   = 19;            // ESTIMATE: M16 x 1 hex nut across flats (about 19). Not in the listing. Used only when sw_nut_relief = true
 
+// =====================================================================================
+// 12 V POWERPOLE OUTPUT (panel mount, required) and optional 5 V pair
+// Fused 12 V (and optional 5 V) from the ATX breakout board inside the case, out through the plate on
+// Anderson Powerpoles. Default part: Powerwerx PanelPole2 (one housing = ONE red/black pair, 2 positions,
+// round body that fits a standard 1-1/8 in = 28.6 mm panel hole, panel thickness 0.04 to 0.80 in, so 3.175 mm is fine).
+// pp_count = 1 : one pair (12 V).   pp_count = 2 : a second pair, 40 mm toward the front, for 5 V.
+// =====================================================================================
+pp_enable   = true;          // false = no Powerpole cutout at all
+pp_count    = 1;             // 1 = 12 V pair only, 2 = 12 V pair and a 5 V pair (second pair toward the front)
+pp_style    = "round";       // "round" = round hole for a threaded panel mount (PanelPole2, DX Store PowerPort), 1-1/8 in
+                             // "slot"  = rectangular slot with two mounting holes (flange-style or printed holder; sizes below are ESTIMATE)
+pp_hole_d   = 28.6;          // round style: hole diameter, 1-1/8 in = 28.575 from the Powerwerx and DX Store listings
+                             // (cut_clr is added on top)
+pp_slot_w   = 14;            // ESTIMATE, slot style: slot width (across the two housings' short side). A PP15-45 housing is about 0.5 in
+pp_slot_h   = 26;            // ESTIMATE, slot style: slot length (a side-by-side red/black pair is about 1 in)
+pp_mount_d  = 3.4;           // ESTIMATE, slot style: mounting screw hole diameter (M3 clearance)
+pp_mount_pitch = 36;         // ESTIMATE, slot style: distance between the two mounting holes (along the slot length)
+pp_slot_rot = 0;             // slot style: 0 = slot long along Y, 90 = long along X
+pp_x_in     = 23.8;          // centre of the Powerpole column, measured IN from the RIGHT edge (the middle of the right strip, same column as the fan)
+pp_y        = 95;            // centre Y of the first (12 V) pair. Free plate: below the fan and beside the keyboard
+pp_pitch    = 40;            // centre-to-centre distance to the next pair (toward the FRONT, low Y)
+
 $fn = 48;
 
 // ---------- Plate (from the owner) ----------
@@ -62,6 +84,7 @@ open_d = 7 * 25.4;           // 177.8  depth measured down from the high-Y edge
 open_r = 5;                  // ESTIMATE: radius of the two inner corners (avoids a sharp stress point)
 open_x = (plate_w - open_w) / 2;   // left edge of the opening (47.625)
 open_y = plate_d - open_d;         // front edge of the opening (117.475)
+pp_x = plate_w - pp_x_in;          // centre X of the Powerpole cut-outs (414.35)
 strip_w = open_x;                  // width of the plate strip left and right of the opening (47.625)
 
 // ---------- Cutting tolerance and fabrication ----------
@@ -255,6 +278,16 @@ module access_merged() {
     }
 }
 
+module pp_cut() {                            // one Powerpole pair cut-out, centred on (0,0)
+    if (pp_style == "round") circle(d = pp_hole_d + 2*cut_clr);
+    else rotate(pp_slot_rot) {
+        r = min(ir(1.5), (pp_slot_w + 2*cut_clr) / 2 - 0.01);
+        offset(r) square([pp_slot_w + 2*cut_clr - 2*r, pp_slot_h + 2*cut_clr - 2*r], center = true);
+        for (d = [-pp_mount_pitch/2, pp_mount_pitch/2]) translate([0, d]) circle(d = pp_mount_d + 2*cut_clr);
+    }
+}
+function pp_y_at(i) = pp_y - i * pp_pitch;
+
 module cuts2d() {                            // every through-cut
     open_area();
     power_notch();
@@ -266,6 +299,7 @@ module cuts2d() {                            // every through-cut
     at_port(4) panel_cut(usb2_cut_w, usb2_cut_l, usb2_pitch);
     at_port(5) panel_cut(usb2_cut_w, usb2_cut_l, usb2_pitch);
     at_port(6) circle(d = sw_hole_d + 2*cut_clr);
+    if (pp_enable) for (i = [0 : pp_count - 1]) translate([pp_x, pp_y_at(i)]) pp_cut();
     if (riser_slot)
         translate([kb_x + kb_w/2 - riser_len/2, kb_y + kb_d - riser_rear_inset - riser_wid]) rrect(riser_len, riser_wid, ir(3));
     if (access_hole) {
@@ -320,6 +354,14 @@ if ((strip_w - fan_open_d) / 2 < min_web) echo("NOTE: web beside the fan opening
 if (port_x - usb2_pitch/2 - screw_clr/2 < min_web) echo("NOTE: USB 2.0 screw hole is closer to the left edge than min_web");
 if ((strip_w - sw_hole_d - 2*cut_clr) / 2 < min_web) echo("NOTE: web beside the switch hole is thinner than min_web");
 if (port_pitch - (sw_hole_d/2 + cut_clr) - usb2_flange_w/2 < min_web) echo("NOTE: the switch hole is closer to the USB 2.0 flange above it than min_web");
+// Powerpole checks: extent of one cut-out, then its distance to the plate edges and neighbours
+pp_ext_x = pp_style == "round" ? pp_hole_d + 2*cut_clr : (pp_slot_rot == 90 ? pp_slot_h : pp_slot_w) + 2*cut_clr;
+pp_ext_y = pp_style == "round" ? pp_hole_d + 2*cut_clr : (pp_slot_rot == 90 ? pp_slot_w : pp_slot_h) + 2*cut_clr;
+if (pp_enable && plate_w - pp_x - pp_ext_x/2 < min_web) echo("NOTE: the Powerpole cut-out is closer to the right edge than min_web");
+if (pp_enable && pp_x - pp_ext_x/2 < kb_x + kb_w + rail_clr + rail_t) echo("NOTE: the Powerpole cut-out touches the keyboard area or its rail");
+if (pp_enable && pp_count > 1 && pp_pitch - pp_ext_y < min_web) echo("NOTE: the two Powerpole cut-outs are closer than min_web");
+if (pp_enable && pp_y_at(max(pp_count, 1) - 1) - pp_ext_y/2 < min_web) echo("NOTE: the last Powerpole cut-out is closer to the front edge than min_web");
+if (pp_enable && pp_y + pp_ext_y/2 > fan_y0 - fan_open_d/2 - min_web) echo("NOTE: the Powerpole cut-out is closer to the fan opening than min_web");
 if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
 if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");
 if (strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");

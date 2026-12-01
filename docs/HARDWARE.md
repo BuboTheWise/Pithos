@@ -57,7 +57,7 @@ The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) ha
 | # | Part | Qty | Spec | Notes |
 |---|---|---|---|---|
 | 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
-| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.3, 17.25 x 11.625 x 0.125 in). Open U-notch for the nyacom case along the hinge edge, port column and power switch in the upper-left strip, power-cable notch and fan opening on the right. Dimensions marked ESTIMATE until measured. | Open notch for the BC-250 case, ports, power switch, cord notch, fan and keyboard riser slot. |
+| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.4, 17.25 x 11.625 x 0.125 in). Open U-notch for the nyacom case along the hinge edge, port column and power switch in the upper-left strip, power-cable notch and fan opening on the right. Dimensions marked ESTIMATE until measured. | Open notch for the BC-250 case, ports, power switch, cord notch, fan, and one continuous keyboard/storage opening (no bridge). Prints or cuts from 1.5 to 3 mm sheet (see the Fabrication section). |
 | 17 | Power inlet keystone / panel inlet, IEC **C14**, fused | 1 | **PLACEHOLDER**: C14 keystone or snap-in inlet with a 5×20 mm **6.3 A slow-blow** fuse, plus a short C13 lead to the PSU | Right bezel. The only power entry. Earth must stay bonded. |
 | 18 | Cat6 keystone jack | 1 | **ASIN TBD**: generic Cat6 keystone. Optional alternative: Maixbomr 90-degree Cat6 panel-mount cable, 30 cm, 2-pack, [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7), $9.39 | Left column. The lip plate defaults to a keystone (`eth_style`). The 2-pack is only the panel-mount option. |
 | 19 | USB 3.0 keystone jack | 2 | Standard keystone body. The listing could not be fetched, so the **ASIN is unverified** **[UNVERIFIED]** | Snap-in jacks on the lip plate. |
@@ -87,16 +87,17 @@ Rows 2-5 and 8-13 come to about **US $451**. Add the BC-250, the two drives (~$1
   ┌─┬────────────── hinge edge ───────┬─┐
   │P│  OPEN: nyacom case stands here  │F│   P = ports + power switch (left strip)
   │P│  (342.9 x 177.8 mm U-notch)     │ │   F = fan opening, cord notch (right strip)
-  │P├─────┐ riser slot ┌──────────────┤ │
-  │ │     └────────────┘              │ │
-  │ │   MX Keys Mini + storage hole   │ │
+  │P├─────┐  merged opening  ┌────────┤ │
+  │ │     └──┐ (riser + storage)├──┘     │ │
+  │ │        └─────────────────┘         │ │
+  │ │      MX Keys Mini sits over it     │ │
   └─┴─────────────────────────────────┴─┘
                  front
 ```
 
 - **Airflow.** The nyacom case's fan pulls air through the stock heatsink. With the lid open, the case's air exchanges freely with the room. Keep the fan intake and exhaust clear of the lid, the foam and the cable storage.
 - **Lid-closed means off.** Never run it closed: 220-370 W of heat has nowhere to go.
-- **Cable storage.** Spare cables, adapters and small tools ride under the plate. The spare-parts access hole is under the keyboard, in the front of the plate. Add foam dividers so nothing rattles into the fan.
+- **Cable storage.** Spare cables, adapters and small tools ride under the plate. The spare-parts access is the lower part of the one opening under the keyboard. Add foam dividers so nothing rattles into the fan.
 - **Monitor storage.** The lid closes onto the screen. Pad the lid and protect the screen without anything sticking to it (row 14).
 
 ## Power

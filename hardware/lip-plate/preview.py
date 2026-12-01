@@ -70,15 +70,17 @@ ax.add_patch(Rectangle((kx, ky), kw, kd, fc="none", ec=GREEN, lw=1.4, ls=":"))
 over = ky + kd - oy
 ax.text(kx + kw / 2, 74.5, f"MX Keys Mini footprint {kw:g} x {kd:g}\n(front margin {ky:g}; rear {over:.1f} mm overhangs the opening)",
         ha="center", fontsize=9.5, color=GREEN)
-ax.text(P["access_w"] / 2 + kx + (kw - P["access_w"]) / 2, P["access_y"] + P["access_d"] / 2,
-        f"storage access hole {P['access_w']:g} x {P['access_d']:g} (ESTIMATE)\n(under the keyboard)", ha="center", va="center", fontsize=9.5)
-
-# riser slot
+# merged keyboard-area opening (storage access hole + riser slot + open area)
 rx0 = kx + kw / 2 - P["riser_len"] / 2
 ry0 = ky + kd - P["riser_rear_inset"] - P["riser_wid"]
+ax0 = kx + kw / 2 - P["access_w"] / 2
+ax.text(kx + kw / 2, (P["access_y"] + ry0) / 2 + 4, f"storage access hole {P['access_w']:g} wide, now joined to the riser slot\n(Y {P['access_y']:g} to {ry0:.2f}), ESTIMATE",
+        ha="center", va="center", fontsize=9.5)
 ax.text(kx + kw / 2, ry0 + 8, f"riser slot {P['riser_len']:.1f} x {P['riser_wid']:.1f} (ESTIMATE), merged with the open area above y={oy:.1f}",
         ha="center", fontsize=9.5, color=RED)
 ax.add_patch(Rectangle((rx0, ry0), P["riser_len"], P["riser_wid"], fc="none", ec=RED, lw=0.8, ls=":"))
+ax.text(kx + kw / 2, P["access_y"] + 8, "ONE continuous opening: no bridge between hole and slot. Step at Y=%.2f keys the keyboard." % ry0,
+        ha="center", fontsize=9, color="#555")
 
 # left port column
 px = P["port_x"]
@@ -112,5 +114,5 @@ ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away fr
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.3 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+ax.set_title("Pithos lip plate, fit-test v0.4 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
 fig.savefig(sys.argv[3], bbox_inches="tight")

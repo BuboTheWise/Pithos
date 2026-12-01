@@ -4,6 +4,6 @@
 *.zim
 *.iso
 *.img
-archive/
+/archive/
 build/
 *.log

@@ -2,7 +2,7 @@
 # ollama-bench.sh - quick speed test for Ollama models
 # Usage: ./ollama-bench.sh            # test every installed model (ollama list)
 #        ./ollama-bench.sh --loaded   # only models currently in memory (ollama ps)
-#        ./ollama-bench.sh qwen3.6:35b gemma4   # test named models
+#        ./ollama-bench.sh qwen3.5:9b hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M   # test named models
 # Needs: curl, jq. Set OLLAMA_HOST to test a remote box (e.g. http://bc250:11434).
 set -euo pipefail
 HOST="${OLLAMA_HOST:-http://localhost:11434}"

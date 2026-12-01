@@ -115,8 +115,27 @@ fy = P["fan_y0"]
 for j in range(int(P["fan_count"])):
     y = fy - j * (P["fan_size"] + P["fan_gap"])
     ax.add_patch(Rectangle((P["fan_x"] - P["fan_size"] / 2, y - P["fan_size"] / 2), P["fan_size"], P["fan_size"], fc="none", ec="#888", lw=0.7, ls="-."))
-    ax.text(ox + ow - 6, y, f"exhaust fan {P['fan_size']:g} mm: opening O{P['fan_open_d']:g}, 4 holes at {P['fan_pitch']:g} mm pitch\n(centre x={P['fan_x']:.1f}, y={y:g}) ESTIMATE",
-            fontsize=9.5, va="center", ha="right", color=BLUE)
+    if j == 0:
+        txt = f"exhaust fan #1, 40 mm (Noctua NF-A4x10 12 V): opening O{P['fan_open_d']:g},\n4 holes at {P['fan_pitch']:g} mm pitch (centre x={P['fan_x']:.1f}, y={y:g})"
+        ax.text(ox + ow - 6, y, txt, fontsize=9.5, va="center", ha="right", color=BLUE)
+    else:
+        ax.text(ox + ow - 6, y - P["fan_size"] / 2 - 9, f"exhaust fan #{j + 1}: same O{P['fan_open_d']:g}, 4 holes\n(centre x={P['fan_x']:.1f}, y={y:g})",
+                fontsize=9, va="center", ha="right", color=BLUE)
+# Powerpole cut-outs (labels only, the holes come from the SVG)
+if re.search(r"^pp_enable\s*=\s*true", SRC, re.M) or any(a == "pp_enable=true" for a in sys.argv[4:]):
+    pp_round = 'pp_style    = "round"' in SRC
+    ppx = P["plate_w"] - P["pp_x_in"]
+    for i in range(int(P["pp_count"])):
+        y = P["pp_y"] - i * P["pp_pitch"]
+        rail = "12 V" if i == 0 else "5 V (optional)"
+        d = P["pp_hole_d"] if pp_round else P["pp_slot_h"]
+        shape = f"O{P['pp_hole_d']:g} round" if pp_round else f"slot {P['pp_slot_w']:g} x {P['pp_slot_h']:g}"
+        ax.text(ox + ow - 6, y - (P["pp_hole_d"] if pp_round else P["pp_slot_h"]) / 2 - 9,
+                f"Powerpole pair #{i + 1}, {rail}\n{shape} (x={ppx:.1f}, y={y:g})", fontsize=8.5, va="center", ha="right", color=BLUE)
+if re.search(r"^dc_enable\s*=\s*true", SRC, re.M):
+    dcx = P["plate_w"] - P["dc_x_in"]
+    ax.text(ox + ow - 6, P["dc_y"] + 13, f"fan daisy-chain pass-through {P['dc_w']:g} x {P['dc_h']:g}\n(centre x={dcx:.1f}, y={P['dc_y']:g}) ESTIMATE",
+            fontsize=9, va="center", ha="right", color=BLUE)
 ax.text(ox + ow - 6, P["pn_y"], f"power cable notch {P['pn_w']:g} wide x {P['pn_d']:g} deep\n(centre y={P['pn_y']:.1f}) ESTIMATE",
         fontsize=9.5, va="center", ha="right", color=BLUE)
 
@@ -124,5 +143,5 @@ ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away fr
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.4c (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+ax.set_title("Pithos lip plate, fit-test v0.6 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
 fig.savefig(sys.argv[3], bbox_inches="tight")

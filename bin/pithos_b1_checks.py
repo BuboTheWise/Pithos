@@ -309,7 +309,7 @@ def run_all_checks(args):
     print()
     print("=" * 60)
     
-    if not una_secureboot_info["warnings"]:
+    if not uma_secureboot_info["warnings"]:
         status = "PASS" if all_checks_passed else "FAIL"
         print(f"PREFLIGHT CHECK COMPLETE - Phase 0: {status}")
     else:

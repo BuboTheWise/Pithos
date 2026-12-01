@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.3 (flat slab)
+// Pithos lip plate, fit-test v0.4c (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -14,6 +14,11 @@
 // Every value marked ESTIMATE is a best guess from a datasheet or a typical
 // spec. Nothing has been measured on real parts yet.
 //
+// FABRICATION: the file serves 3D printing and laser/CNC cutting. See README.md, "Fabrication".
+//   print : defaults. Rear pockets (keystone_relief, nut_traps) are cut into the underside.
+//   cut   : single sheet. Set keystone_relief = false and nut_traps = false; set plate_t to the sheet thickness;
+//           export view="cut". Set kerf to your measured kerf. Two-layer stack: export "cut" and "backer".
+//
 // Export (see README.md): openscad -o out.stl -D 'view="3d"' lip-plate.scad
 //                         openscad -o out.dxf -D 'view="cut"' lip-plate.scad
 //                         openscad -o out.svg -D 'view="cut"' lip-plate.scad
@@ -21,7 +26,25 @@
 // view = "3d"     : the printable slab (STL)
 //        "cut"    : 2D through-cut outline for DXF/SVG (laser, CNC, printing a template)
 //        "relief" : 2D outline of the rear pockets (keystone relief, nut traps; second layer)
+//        "backer" : 2D profile of the BACKER sheet of a two-layer stack (cut profile with the pockets as through holes)
 view = "3d";
+
+// =====================================================================================
+// POWER BUTTON (change the button size here)
+// Ulincos U16F5 latching push button, stainless, red LED ring (Amazon B07FWSWTJR, from the listing):
+// 16 mm (5/8 in) mounting hole, M16 x 1 mm thread, head 18 mm, button 9 mm, 35 mm deep with the
+// contacts, 5 A / 250 VAC, 1NO1NC latching, IP67 with rubber O-ring, LED 12 V 15 mA on separate lugs.
+// Override from the command line: openscad -D sw_hole_d=22 ...   or   ./build.sh -D sw_hole_d=22
+// =====================================================================================
+sw_hole_d   = 16;            // POWER BUTTON HOLE DIAMETER. Nominal thread diameter of the switch (listing: 16 mm).
+                             // cut_clr (0.1 per side) is added on top, so the cut hole is 16.2 mm. Use 16 for a
+                             // 16 mm switch. Alternates: 22 for a 22 mm rocker (GQ22 / Gebildet), 12 for a 12 mm
+                             // pushbutton, 19 for a 19 mm one. The position (port 6) and the web checks follow it.
+sw_head_d   = 18;            // Head / flange diameter (listing: 18 mm). Reference only: drawn on the preview and used
+                             // in the web checks. It sits above the plate and is not cut. Set it to the head of the alternate.
+sw_nut_relief = false;       // PRINT only: true = also cut a hex pocket under the plate for the nut (only if the thread is
+                             // too short for 3.175 mm; an M16 switch thread is usually 12 mm or more, so leave it off)
+sw_nut_af   = 19;            // ESTIMATE: M16 x 1 hex nut across flats (about 19). Not in the listing. Used only when sw_nut_relief = true
 
 $fn = 48;
 
@@ -41,8 +64,18 @@ open_x = (plate_w - open_w) / 2;   // left edge of the opening (47.625)
 open_y = plate_d - open_d;         // front edge of the opening (117.475)
 strip_w = open_x;                  // width of the plate strip left and right of the opening (47.625)
 
-// ---------- Cutting tolerance ----------
-cut_clr = 0.10;              // ESTIMATE: extra clearance added to every cutout, per side.
+// ---------- Cutting tolerance and fabrication ----------
+cut_clr = 0.10;              // ESTIMATE: extra clearance added to every cutout, per side (3D print and cut).
+kerf = 0;                    // Kerf compensation for the 2D files ("cut", "relief", "backer" views only): the
+                             // process removes this much width. The toolpath is offset by kerf/2: the outer outline
+                             // grows, every hole shrinks. 0 = nominal sizes (the default). Typical CO2 laser on 3 mm acrylic: 0.15 to 0.25 (ESTIMATE, measure yours).
+min_inside_r = 2;            // ESTIMATE: smallest inside corner radius on rectangular openings. 2 fits a 4 mm end mill or
+                             // a 1/8 in (3.175 mm, radius 1.59) bit, and is fine for a laser. Keystone openings get dog-bone
+                             // corners instead (the jack body is square), so the 14.9 x 19.2 rectangle stays complete.
+min_web = 3;                 // ESTIMATE: thinnest web of plate left between openings. Only used for the warnings below.
+keystone_relief = true;      // PRINT only: rear pocket under each keystone so just a ks_ledge-thick ledge remains
+nut_traps = true;            // PRINT only: rear hex nut pockets under the panel-port screw holes
+function ir(r) = max(r, min_inside_r);   // inside radius, never below the minimum
 
 // ---------- Keystone cutout (standard snap-in module) ----------
 // Sources: Delock (all modules 14.9 x 19.2), CommScope KJ series (14.79 x 19.31, 1.6 thick panel),
@@ -50,7 +83,6 @@ cut_clr = 0.10;              // ESTIMATE: extra clearance added to every cutout,
 ks_w = 14.9;                 // opening size across X (the short side)
 ks_h = 19.2;                 // opening size along Y (the long side)
 ks_ledge = 1.6;              // the panel the latch/hook grips must be about 1.6 thick
-keystone_relief = true;      // 3D mode: cut a rear pocket so only a 1.6 ledge remains
 ks_pocket_w = 17.45 + 2.0;   // ESTIMATE: wings width + 1 mm each side
 ks_pocket_h = 22.1 + 2.0;    // ESTIMATE: over-latch length + 1 mm each side
 
@@ -100,14 +132,6 @@ function port_y(i) = port_y_top - i * port_pitch;
 // USB 3.0: two standard keystone jacks. The order link could not be opened, so the exact
 // product is unknown: ESTIMATE that it is the standard keystone body (14.9 x 19.2 opening above).
 
-// ---------- Power switch ("nyan" momentary, hex-nut mounted) ----------
-// The nyacom case design offers 12 mm and 16 mm ("M16") switch panels. A 16 mm round panel-mount
-// momentary pushbutton with a hex locking nut is the common part, so the default is a 16 mm hole.
-// ESTIMATE: set sw_hole_d = 12 for a 12 mm switch. The exact part has not been picked.
-sw_hole_d   = 16;            // ESTIMATE: mounting hole diameter
-sw_nut_relief = false;       // true = also cut a hex nut pocket on the rear (needed only if the thread is short)
-sw_nut_af   = 19;            // ESTIMATE: hex nut across flats, used only when sw_nut_relief = true
-
 // ---------- Right edge: power-cable notch ----------
 // For the AC cord coming out of the Apevia ITX-PFC500W's inlet (IEC C14, so a C13 cord end).
 // ESTIMATE: the cord end is about 20 mm; the notch is a rounded slot open to the right edge.
@@ -149,7 +173,10 @@ riser_wid   = 2 * 25.4;      // 50.8  ESTIMATE, along Y
 riser_rear_inset = 0;        // ESTIMATE: how far the slot's rear edge sits in front of the keyboard's rear edge
 
 // Storage access hole. ESTIMATE: location and size are placeholders.
-// v0.3: moved forward and shortened (was y 20, 70 deep) so 15 mm of plate stays between it and the riser slot.
+// v0.4: the bridge of plate between this hole and the riser slot is removed. With merge_access_riser = true the
+// hole runs from access_y all the way to the riser slot's front edge, keeping its own width (access_w), so the
+// outline keeps a step where the wider riser slot starts. That step is what locates the keyboard.
+merge_access_riser = true;
 // It sits under the keyboard footprint so the keyboard covers it.
 access_hole = true;
 access_w = 240;              // ESTIMATE, along X, centred on the keyboard
@@ -176,10 +203,15 @@ module outline2d() {
 }
 
 // ----- port shapes, drawn centred on the origin with the long axis along Y -----
-module keystone_open() { square([ks_w + 2*cut_clr, ks_h + 2*cut_clr], center = true); }
+module keystone_open() {                     // full rectangle plus dog-bone ears so a round bit can reach the corners
+    w = ks_w + 2*cut_clr; h = ks_h + 2*cut_clr; r = min_inside_r;
+    square([w, h], center = true);
+    for (sx = [-1, 1], sy = [-1, 1]) translate([sx * (w/2 - r/sqrt(2)), sy * (h/2 - r/sqrt(2))]) circle(r);
+}
 module keystone_pocket() { offset(1) square([ks_pocket_w - 2, ks_pocket_h - 2], center = true); }
 module panel_cut(w, l, pitch) {              // body hole + two screw holes
-    offset(1) square([w + 2*cut_clr - 2, l + 2*cut_clr - 2], center = true);
+    bw = w + 2*cut_clr; bl = l + 2*cut_clr; r = min(ir(1), bw/2 - 0.01);
+    offset(r) square([bw - 2*r, bl - 2*r], center = true);
     for (d = [-pitch/2, pitch/2]) translate([0, d]) circle(d = screw_clr);
 }
 module nut_pockets(pitch, af) {              // hex nut traps on the rear (relief layer)
@@ -193,15 +225,15 @@ eth_keystone = (eth_style == "keystone");
 
 module open_area() {                         // U-shaped notch open to the high-Y edge
     translate([open_x, open_y]) hull() {
-        translate([open_r, open_r]) circle(open_r);
-        translate([open_w - open_r, open_r]) circle(open_r);
+        translate([ir(open_r), ir(open_r)]) circle(ir(open_r));
+        translate([open_w - ir(open_r), ir(open_r)]) circle(ir(open_r));
         translate([0, open_d]) square([open_w, 1]);   // runs past the top edge
     }
 }
 module power_notch() {                       // rounded slot open to the right edge
     translate([plate_w - pn_d, pn_y - pn_w/2]) hull() {
-        translate([pn_r, pn_r]) circle(pn_r);
-        translate([pn_r, pn_w - pn_r]) circle(pn_r);
+        translate([ir(pn_r), ir(pn_r)]) circle(ir(pn_r));
+        translate([ir(pn_r), pn_w - ir(pn_r)]) circle(ir(pn_r));
         translate([pn_d, 0]) square([1, pn_w]);
     }
 }
@@ -209,6 +241,17 @@ module fans(holes_only = false) {
     for (j = [0 : fan_count - 1]) translate([fan_x, fan_y0 - j * (fan_size + fan_gap)]) {
         circle(d = fan_open_d);
         for (sx = [-1, 1], sy = [-1, 1]) translate([sx * fan_pitch/2, sy * fan_pitch/2]) circle(d = fan_screw_d);
+    }
+}
+
+// Access hole stretched back to the riser slot (front corners rounded, rear end square so it merges cleanly).
+module access_merged() {
+    y_front = access_y;
+    y_rear  = kb_y + kb_d - riser_rear_inset - riser_wid + 1;      // 1 mm into the riser slot
+    translate([kb_x + kb_w/2 - access_w/2, y_front]) hull() {
+        translate([ir(access_r), ir(access_r)]) circle(ir(access_r));
+        translate([access_w - ir(access_r), ir(access_r)]) circle(ir(access_r));
+        translate([0, y_rear - y_front - 1]) square([access_w, 1]);
     }
 }
 
@@ -224,20 +267,28 @@ module cuts2d() {                            // every through-cut
     at_port(5) panel_cut(usb2_cut_w, usb2_cut_l, usb2_pitch);
     at_port(6) circle(d = sw_hole_d + 2*cut_clr);
     if (riser_slot)
-        translate([kb_x + kb_w/2 - riser_len/2, kb_y + kb_d - riser_rear_inset - riser_wid]) rrect(riser_len, riser_wid, 3);
-    if (access_hole)
-        translate([kb_x + kb_w/2 - access_w/2, access_y]) rrect(access_w, access_d, access_r);
+        translate([kb_x + kb_w/2 - riser_len/2, kb_y + kb_d - riser_rear_inset - riser_wid]) rrect(riser_len, riser_wid, ir(3));
+    if (access_hole) {
+        if (merge_access_riser && riser_slot) access_merged();
+        else translate([kb_x + kb_w/2 - access_w/2, access_y]) rrect(access_w, access_d, ir(access_r));
+    }
 }
 module cut_profile() { difference() { outline2d(); cuts2d(); } }
-module relief_profile() {                    // rear pockets: keystone ledges and nut traps
-    at_port(0) { if (eth_keystone) keystone_pocket(); else nut_pockets(eth_pitch, eth_nut_af); }
-    at_port(1) keystone_pocket();
-    at_port(2) keystone_pocket();
-    at_port(3) nut_pockets(dp_pitch, dp_nut_af);
-    at_port(4) nut_pockets(usb2_pitch, usb2_nut_af);
-    at_port(5) nut_pockets(usb2_pitch, usb2_nut_af);
-    if (sw_nut_relief) at_port(6) rotate(30) circle(d = (sw_nut_af + 0.3) / cos(30), $fn = 6);
+module relief_profile(force = false) {       // rear pockets: keystone ledges and nut traps
+    if (force || keystone_relief) {
+        at_port(1) keystone_pocket();
+        at_port(2) keystone_pocket();
+        if (eth_keystone) at_port(0) keystone_pocket();
+    }
+    if (force || nut_traps) {
+        if (!eth_keystone) at_port(0) nut_pockets(eth_pitch, eth_nut_af);
+        at_port(3) nut_pockets(dp_pitch, dp_nut_af);
+        at_port(4) nut_pockets(usb2_pitch, usb2_nut_af);
+        at_port(5) nut_pockets(usb2_pitch, usb2_nut_af);
+        if (sw_nut_relief) at_port(6) rotate(30) circle(d = (sw_nut_af + 0.3) / cos(30), $fn = 6);
+    }
 }
+module kerf_comp() { if (kerf != 0) offset(delta = kerf / 2) children(); else children(); }
 
 // Keyboard guide rails (3D only): left and right of the keyboard, over the solid part of the plate.
 module rails3d() {
@@ -252,12 +303,23 @@ module slab3d() {
             linear_extrude(plate_t) cut_profile();
             if (kb_rails) rails3d();
         }
-        if (keystone_relief)
-            translate([0, 0, -0.01]) linear_extrude(plate_t - ks_ledge + 0.01) relief_profile();
+        translate([0, 0, -0.01]) linear_extrude(plate_t - ks_ledge + 0.01) relief_profile();
     }
     // note: with relief on, the keystone openings still pass through the top ledge.
 }
 
 if (view == "3d") slab3d();
-else if (view == "cut") cut_profile();
-else if (view == "relief") relief_profile();
+else if (view == "cut") kerf_comp() cut_profile();
+else if (view == "relief") kerf_comp() relief_profile(force = true);
+else if (view == "backer") kerf_comp() difference() { cut_profile(); relief_profile(force = true); }
+
+// ---------- checks (printed to the console) ----------
+if (!keystone_relief && plate_t > ks_ledge + 0.3)
+    echo("NOTE: no keystone relief and the plate is thicker than the 1.6 mm ledge. Keystone jacks will not latch. Use a two-layer stack, relief, or thinner sheet.");
+if ((strip_w - fan_open_d) / 2 < min_web) echo("NOTE: web beside the fan opening is thinner than min_web");
+if (port_x - usb2_pitch/2 - screw_clr/2 < min_web) echo("NOTE: USB 2.0 screw hole is closer to the left edge than min_web");
+if ((strip_w - sw_hole_d - 2*cut_clr) / 2 < min_web) echo("NOTE: web beside the switch hole is thinner than min_web");
+if (port_pitch - (sw_hole_d/2 + cut_clr) - usb2_flange_w/2 < min_web) echo("NOTE: the switch hole is closer to the USB 2.0 flange above it than min_web");
+if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
+if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");
+if (strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");

@@ -1,8 +1,15 @@
 #!/bin/sh
 # Regenerate every file in export/ from lip-plate.scad. Run from this folder.
+# Any extra arguments go to every openscad call (and the preview), for example:
+#   ./build.sh -D sw_hole_d=22                      # 22 mm power button hole
+#   ./build.sh -D keystone_relief=false -D nut_traps=false -D plate_t=3 -D kerf=0.2   # flat CUT version
 set -e
-openscad -o export/lip-plate.stl -D 'view="3d"' lip-plate.scad
-openscad -o export/lip-plate-cut.dxf -D 'view="cut"' lip-plate.scad
-openscad -o export/lip-plate-cut.svg -D 'view="cut"' lip-plate.scad
-openscad -o export/lip-plate-keystone-relief.svg -D 'view="relief"' lip-plate.scad
-python3 preview.py export/lip-plate-cut.svg export/lip-plate-keystone-relief.svg export/preview.png
+OV=""
+for a in "$@"; do case "$a" in -D) ;; *) OV="$OV $a" ;; esac; done
+openscad -o export/lip-plate.stl -D 'view="3d"' "$@" lip-plate.scad
+openscad -o export/lip-plate-cut.dxf -D 'view="cut"' "$@" lip-plate.scad
+openscad -o export/lip-plate-cut.svg -D 'view="cut"' "$@" lip-plate.scad
+openscad -o export/lip-plate-keystone-relief.svg -D 'view="relief"' "$@" lip-plate.scad
+openscad -o export/lip-plate-backer.dxf -D 'view="backer"' "$@" lip-plate.scad
+openscad -o export/lip-plate-backer.svg -D 'view="backer"' "$@" lip-plate.scad
+python3 preview.py export/lip-plate-cut.svg export/lip-plate-keystone-relief.svg export/preview.png $OV

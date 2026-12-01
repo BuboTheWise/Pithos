@@ -22,6 +22,14 @@ for line in SRC.splitlines():
         except Exception:
             pass
 
+for arg in sys.argv[4:]:                  # overrides, same as openscad -D: name=value
+    if "=" in arg:
+        k, v = arg.split("=", 1)
+        try:
+            P[k] = float(v)
+        except ValueError:
+            pass
+
 def svg_path(fn):
     txt = open(fn).read()
     verts, codes = [], []
@@ -70,22 +78,24 @@ ax.add_patch(Rectangle((kx, ky), kw, kd, fc="none", ec=GREEN, lw=1.4, ls=":"))
 over = ky + kd - oy
 ax.text(kx + kw / 2, 74.5, f"MX Keys Mini footprint {kw:g} x {kd:g}\n(front margin {ky:g}; rear {over:.1f} mm overhangs the opening)",
         ha="center", fontsize=9.5, color=GREEN)
-ax.text(P["access_w"] / 2 + kx + (kw - P["access_w"]) / 2, P["access_y"] + P["access_d"] / 2,
-        f"storage access hole {P['access_w']:g} x {P['access_d']:g} (ESTIMATE)\n(under the keyboard)", ha="center", va="center", fontsize=9.5)
-
-# riser slot
+# merged keyboard-area opening (storage access hole + riser slot + open area)
 rx0 = kx + kw / 2 - P["riser_len"] / 2
 ry0 = ky + kd - P["riser_rear_inset"] - P["riser_wid"]
+ax0 = kx + kw / 2 - P["access_w"] / 2
+ax.text(kx + kw / 2, (P["access_y"] + ry0) / 2 + 4, f"storage access hole {P['access_w']:g} wide, now joined to the riser slot\n(Y {P['access_y']:g} to {ry0:.2f}), ESTIMATE",
+        ha="center", va="center", fontsize=9.5)
 ax.text(kx + kw / 2, ry0 + 8, f"riser slot {P['riser_len']:.1f} x {P['riser_wid']:.1f} (ESTIMATE), merged with the open area above y={oy:.1f}",
         ha="center", fontsize=9.5, color=RED)
 ax.add_patch(Rectangle((rx0, ry0), P["riser_len"], P["riser_wid"], fc="none", ec=RED, lw=0.8, ls=":"))
+ax.text(kx + kw / 2, P["access_y"] + 8, "ONE continuous opening: no bridge between hole and slot. Step at Y=%.2f keys the keyboard." % ry0,
+        ha="center", fontsize=9, color="#555")
 
 # left port column
 px = P["port_x"]
 eth_ks = 'eth_style   = "keystone"' in SRC
 names = ["Ethernet " + ("keystone" if eth_ks else "panel (Maixbomr)"), "USB 3.0 keystone #1", "USB 3.0 keystone #2",
          "DisplayPort panel (MysRuida)", "USB 2.0 panel #1 (StarTech)", "USB 2.0 panel #2 (StarTech)",
-         f"'nyan' power switch, hole {P['sw_hole_d']:g}"]
+         f"power button (Ulincos U16F5 latching), hole {P['sw_hole_d']:g} (cut {P['sw_hole_d'] + 2 * P['cut_clr']:g}), head {P['sw_head_d']:g} dashed"]
 flanges = {3: (P["dp_flange_l"], P["dp_flange_w"]), 4: (P["usb2_flange_l"], P["usb2_flange_w"]), 5: (P["usb2_flange_l"], P["usb2_flange_w"])}
 rot90 = P["port_rot"] % 180 == 90
 for i, name in enumerate(names):
@@ -94,6 +104,8 @@ for i, name in enumerate(names):
         fl, fw = flanges[i]
         w, h = (fl, fw) if rot90 else (fw, fl)
         ax.add_patch(Rectangle((px - w / 2, y - h / 2), w, h, fc="none", ec="#888", lw=0.7, ls="-."))
+    if i == 6:
+        ax.add_patch(plt.Circle((px, y), P["sw_head_d"] / 2, fc="none", ec="#888", lw=0.7, ls="-."))
     ax.text(ox + 6, y, f"{i}  {name}   (x={px:.1f}, y={y:g})", fontsize=9.5, va="center", color=BLUE)
 ax.text(ox + 6, P["port_y_top"] + 20, "Left port column, back to front (grey dash-dot = flange outline, not cut; red dashed = rear pockets)",
         fontsize=9, color=BLUE, weight="bold")
@@ -112,5 +124,5 @@ ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away fr
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.3 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+ax.set_title("Pithos lip plate, fit-test v0.4c (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
 fig.savefig(sys.argv[3], bbox_inches="tight")

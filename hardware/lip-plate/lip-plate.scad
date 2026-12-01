@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.5 (flat slab)
+// Pithos lip plate, fit-test v0.6 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -47,13 +47,14 @@ sw_nut_relief = false;       // PRINT only: true = also cut a hex pocket under t
 sw_nut_af   = 19;            // ESTIMATE: M16 x 1 hex nut across flats (about 19). Not in the listing. Used only when sw_nut_relief = true
 
 // =====================================================================================
-// 12 V POWERPOLE OUTPUT (panel mount, required) and optional 5 V pair
-// Fused 12 V (and optional 5 V) from the ATX breakout board inside the case, out through the plate on
-// Anderson Powerpoles. Default part: Powerwerx PanelPole2 (one housing = ONE red/black pair, 2 positions,
+// OPTIONAL, OFF BY DEFAULT: POWERPOLE OUTPUT (panel mount) and optional second pair
+// Dropped from the default build in v0.6. Set pp_enable = true to bring it back (for example for a fused
+// 12 V output from an ATX breakout board, see README "Optional / future ideas").
+// Default part: Powerwerx PanelPole2 (one housing = ONE red/black pair, 2 positions,
 // round body that fits a standard 1-1/8 in = 28.6 mm panel hole, panel thickness 0.04 to 0.80 in, so 3.175 mm is fine).
-// pp_count = 1 : one pair (12 V).   pp_count = 2 : a second pair, 40 mm toward the front, for 5 V.
+// pp_count = 1 : one pair (12 V).   pp_count = 2 : a second pair, pp_pitch toward the front, for 5 V.
 // =====================================================================================
-pp_enable   = true;          // false = no Powerpole cutout at all
+pp_enable   = false;         // OFF by default. true = cut the Powerpole hole(s)
 pp_count    = 1;             // 1 = 12 V pair only, 2 = 12 V pair and a 5 V pair (second pair toward the front)
 pp_style    = "round";       // "round" = round hole for a threaded panel mount (PanelPole2, DX Store PowerPort), 1-1/8 in
                              // "slot"  = rectangular slot with two mounting holes (flange-style or printed holder; sizes below are ESTIMATE)
@@ -65,8 +66,21 @@ pp_mount_d  = 3.4;           // ESTIMATE, slot style: mounting screw hole diamet
 pp_mount_pitch = 36;         // ESTIMATE, slot style: distance between the two mounting holes (along the slot length)
 pp_slot_rot = 0;             // slot style: 0 = slot long along Y, 90 = long along X
 pp_x_in     = 23.8;          // centre of the Powerpole column, measured IN from the RIGHT edge (the middle of the right strip, same column as the fan)
-pp_y        = 95;            // centre Y of the first (12 V) pair. Free plate: below the fan and beside the keyboard
-pp_pitch    = 40;            // centre-to-centre distance to the next pair (toward the FRONT, low Y)
+pp_y        = 55;            // centre Y of the first pair. Free plate: below fan #2 and beside the keyboard
+pp_pitch    = 34;            // centre-to-centre distance to the next pair (toward the FRONT, low Y)
+
+// =====================================================================================
+// DAISY-CHAIN CABLE PASS-THROUGH (small slot in the right strip, between fan #1 and the power-cable notch)
+// For passing, or showing, an ARCTIC fan daisy-chain connector (3-pin or 4-pin) out of the case, so the two
+// exhaust fans can be plugged into it. A 3 or 4-pin fan connector is about 12 x 6 mm (ESTIMATE); the slot is
+// a little bigger so it passes the housing.
+// =====================================================================================
+dc_enable   = true;          // false = no pass-through slot
+dc_x_in     = 23.8;          // ESTIMATE: slot centre, measured IN from the RIGHT edge (the strip centre line, same as the fans)
+dc_y        = 194;           // ESTIMATE: slot centre Y. Free plate: between fan #1 (top at Y 179) and the power notch (bottom at Y 208.96)
+dc_w        = 15;            // ESTIMATE: slot size along X (for one 12 x 6 mm connector)
+dc_h        = 8;             // ESTIMATE: slot size along Y
+dc_r        = 2;             // slot corner radius (min_inside_r applies if larger)
 
 $fn = 48;
 
@@ -84,6 +98,7 @@ open_d = 7 * 25.4;           // 177.8  depth measured down from the high-Y edge
 open_r = 5;                  // ESTIMATE: radius of the two inner corners (avoids a sharp stress point)
 open_x = (plate_w - open_w) / 2;   // left edge of the opening (47.625)
 open_y = plate_d - open_d;         // front edge of the opening (117.475)
+dc_x = plate_w - dc_x_in;          // centre X of the pass-through slot
 pp_x = plate_w - pp_x_in;          // centre X of the Powerpole cut-outs (414.35)
 strip_w = open_x;                  // width of the plate strip left and right of the opening (47.625)
 
@@ -164,16 +179,17 @@ pn_y = plate_d * 0.75;       // ESTIMATE: centre Y, the middle of the high-Y hal
 pn_r = 3;                    // ESTIMATE: inner corner radius
 
 // ---------- Exhaust fan opening(s), right strip ----------
-// ESTIMATE: one 40 mm fan, round opening plus 4 screw holes on a square. Sensible for the PSU end.
+// TWO 40 x 40 x 10 mm exhaust fans (Noctua NF-A4x10 FLX, 12 V, 32 mm hole pitch), round opening plus 4 screw holes on a square.
+// Fan #1 is at fan_y0. Further fans stack toward the FRONT: centre-to-centre distance = fan_size + fan_gap.
 // Common square screw pitches: 40 mm fan = 32, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105.
-fan_count   = 1;
+fan_count   = 2;
 fan_size    = 40;            // fan frame size
-fan_pitch   = 32;            // screw hole spacing (square). Change together with fan_size.
+fan_pitch   = 32;            // screw hole spacing (square). Noctua NF-A4x10: 32 x 32 mm. Change together with fan_size.
 fan_open_d  = 38;            // ESTIMATE: round airflow opening (about fan_size - 2)
 fan_screw_d = 3.4;           // M3 clearance, typical 40 mm fan holes are 3.2 to 4.3
 fan_x       = plate_w - strip_w / 2;   // centre X: the middle of the right strip
 fan_y0      = 160;           // ESTIMATE: centre Y of the first fan
-fan_gap     = 6;             // gap between fans when fan_count > 1; extra fans stack toward the FRONT (low Y)
+fan_gap     = 22;            // gap between fan frames. 22 puts fan #2 at Y 98, wholly below the open notch floor (Y 117.475), so the strip is not weakened
 if (fan_size + 6 > strip_w) echo("WARNING: fan is wider than the right strip, it would run into the open area");
 
 // ---------- Logitech MX Keys Mini ----------
@@ -292,6 +308,7 @@ module cuts2d() {                            // every through-cut
     open_area();
     power_notch();
     fans();
+    if (dc_enable) translate([dc_x - dc_w/2, dc_y - dc_h/2]) rrect(dc_w, dc_h, ir(dc_r));
     at_port(0) { if (eth_keystone) keystone_open(); else panel_cut(eth_cut_w, eth_cut_l, eth_pitch); }
     at_port(1) keystone_open();
     at_port(2) keystone_open();
@@ -361,7 +378,17 @@ if (pp_enable && plate_w - pp_x - pp_ext_x/2 < min_web) echo("NOTE: the Powerpol
 if (pp_enable && pp_x - pp_ext_x/2 < kb_x + kb_w + rail_clr + rail_t) echo("NOTE: the Powerpole cut-out touches the keyboard area or its rail");
 if (pp_enable && pp_count > 1 && pp_pitch - pp_ext_y < min_web) echo("NOTE: the two Powerpole cut-outs are closer than min_web");
 if (pp_enable && pp_y_at(max(pp_count, 1) - 1) - pp_ext_y/2 < min_web) echo("NOTE: the last Powerpole cut-out is closer to the front edge than min_web");
-if (pp_enable && pp_y + pp_ext_y/2 > fan_y0 - fan_open_d/2 - min_web) echo("NOTE: the Powerpole cut-out is closer to the fan opening than min_web");
+fan_low_y = fan_y0 - (fan_count - 1) * (fan_size + fan_gap);      // centre Y of the lowest fan
+if (pp_enable && pp_y + pp_ext_y/2 > fan_low_y - fan_open_d/2 - min_web) echo("NOTE: the Powerpole cut-out is closer to the lowest fan opening than min_web");
+if (fan_gap < 2) echo("NOTE: fan frames overlap or nearly touch (fan_gap)");
+if (fan_count > 1 && (fan_size + fan_gap) - fan_open_d < min_web) echo("NOTE: web between the fan openings is thinner than min_web");
+if (fan_low_y - fan_open_d/2 < min_web) echo("NOTE: the lowest fan opening is closer to the front edge than min_web");
+if (fan_low_y - fan_open_d/2 < open_y && fan_low_y + fan_open_d/2 > open_y) echo("NOTE: the lowest fan opening crosses the notch floor (open_y). The right strip is weakened at its root");
+// Pass-through checks
+if (dc_enable && plate_w - dc_x - dc_w/2 < min_web) echo("NOTE: the pass-through slot is closer to the right edge than min_web");
+if (dc_enable && dc_x - dc_w/2 - (plate_w - strip_w) < min_web) echo("NOTE: the pass-through slot is closer to the open notch than min_web");
+if (dc_enable && (dc_y - dc_h/2) - (fan_y0 + fan_open_d/2) < min_web) echo("NOTE: the pass-through slot is closer to fan #1 than min_web");
+if (dc_enable && (pn_y - pn_w/2) - (dc_y + dc_h/2) < min_web && dc_x + dc_w/2 > plate_w - pn_d - min_web) echo("NOTE: the pass-through slot is closer to the power-cable notch than min_web");
 if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
 if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");
 if (strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");

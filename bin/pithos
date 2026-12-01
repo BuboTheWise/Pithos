@@ -102,7 +102,8 @@ def parse_args():
 
     update_parser = subparsers.add_parser("update", help="Update/upgrade components (alias for install)")
     update_parser.add_argument("--dry-run", action="store_true", help="Print changes without applying")
-    
+    update_parser.add_argument("--untested-debian", action="store_true", help="Allow Debian container (bypass platform check)")
+
     # Common option available on all commands
     update_parser.add_argument("--print-config", action="store_true", help="Print configuration and exit")
 

@@ -1,10 +1,15 @@
-# Pithos lip plate (fit-test v0.4)
+# Pithos lip plate (fit-test v0.4c)
 
 A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power switch are in the upper-left strip, a power-cable notch and a fan opening are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
+
+## What changed in v0.4c
+
+- **Power button changed to the Ulincos U16F5** (latching push button, stainless, red LED ring). `sw_hole_d` is now at the **top of `lip-plate.scad`**, default **16** (cut hole 16.2 with the 0.1 mm clearance per side), with `sw_head_d` = 18 (reference only). The slot stays at X 23.8, Y 131. It can be overridden with `-D sw_hole_d=22` on the command line and in `build.sh`. See [Changing the button size](#changing-the-button-size).
+- (v0.4b used a 22 mm rocker. The 22 mm webs were 12.7 mm each side and 7.3 mm to the USB 2.0 flange.)
 
 ## What changed in v0.4
 
@@ -16,7 +21,7 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 
 - **Open area for the BC-250 case.** A U-shaped notch from the hinge-side edge, 13.5 x 7 in (342.9 x 177.8 mm), centred left to right. It is open to the edge, not an enclosed hole. For reference, the nyacom case measured from its STLs is 339 x 175 mm (length x width) ([repo notes](../../docs/archive/closed-case-apache-nyacom/HARDWARE-SINGLE.md)), so it clears the opening by about 2 mm per side if it lies flat. The opening does not depend on those numbers.
 - **Port column rotated 90 degrees** and moved into the upper-left strip (47.6 mm wide). Seven items, evenly spaced 24 mm apart: Ethernet, 2 x USB 3.0, DisplayPort, 2 x USB 2.0, and the power switch.
-- **Power switch hole** for the "nyan" momentary switch.
+- **Power button hole** (16 mm, see Power switch).
 - **Power-cable notch** in the right edge, in the middle of the high-Y half.
 - **Exhaust fan opening**, one 40 mm fan to start, in the right strip.
 - **Rear riser slot** is now 11 x 2 in (279.4 x 50.8 mm) and merges with the open notch.
@@ -46,7 +51,7 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 | USB 2.0 | StarTech **USBPNLAFAM1**, 1 ft panel-mount USB-A female to A male, $6.95 each | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA) |
 | USB 3.0 | Snap-in USB 3.0 A-to-A keystone jack. Standard keystone body. **[UNVERIFIED]**: the listing could not be fetched, so there is no ASIN | 2 | No product link yet |
 | DisplayPort | **MysRuida** 1 ft DP 1.4 panel-mount extension cable, $14.99 (Up Angle style on the fetched page; Left, Straight, Down and Right also exist) | 1 | [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD) |
-| Switch | "nyan" momentary power switch, hex-nut mounted, round panel hole | 1 | **Not picked yet.** Default hole 16 mm. **ESTIMATE** |
+| Switch | **Ulincos U16F5** latching push button, stainless, red LED ring, $8.99 (seller Ulincos Direct). 16 mm (5/8 in) mounting hole, 1 mm thread pitch, head 18 mm, button 9 mm, 35 mm deep with the contacts, 5 A / 250 VAC, 1NO1NC latching, IP67, rubber O-ring, LED 12 V 15 mA on separate lugs | 1 | [Amazon B07FWSWTJR](https://www.amazon.com/dp/B07FWSWTJR). The 16 mm hole and the 18 mm head are from the listing. The M16 nut size (19 mm across flats) is an **ESTIMATE** |
 | Ethernet | Default: a generic Cat6 keystone jack, **ASIN TBD**. Option: **Maixbomr Ma-194** 2-pack, 90 degree Cat6 RJ45 panel-mount cable, 30 cm, $9.39 | 1 (or 1 of the 2-pack) | Default has no listing. Option: [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) |
 
 Set `eth_style = "keystone"` (default) or `"panel"` in `lip-plate.scad`. The Maixbomr listing gives **no flange or hole sizes**, so the `"panel"` option is a pure ESTIMATE until the part arrives. The angle style (Right, Down, Up) only changes where the cable goes, not the cutout.
@@ -65,7 +70,7 @@ The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 Ã
 | Port 3: DisplayPort panel | 23.8, 203 | body 18.0 (X) x 7.0 (Y), holes at X = 23.8 +/- 13.5 | **ESTIMATE** |
 | Port 4: USB 2.0 panel (StarTech) | 23.8, 179 | body 15.5 (X) x 8.0 (Y), holes at X = 23.8 +/- 15 | holes: datasheet. Body: **ESTIMATE** |
 | Port 5: USB 2.0 panel (StarTech) | 23.8, 155 | same | same |
-| Port 6: power switch ("nyan") | 23.8, 131 | round hole O16 | **ESTIMATE** |
+| Port 6: power button (U16F5) | 23.8, 131 | round hole O16.2 (`sw_hole_d` 16 + 0.1 clearance per side). Head O18 is drawn on the preview and is not cut | Hole and head from the listing |
 | Power-cable notch (right edge) | X 418.15 to 438.15, Y 208.96 to 233.96 | 25 (Y) x 20 (X), R3 inner corners | **ESTIMATE** |
 | Exhaust fan opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** |
 | **Merged keyboard opening** (storage access hole + riser slot) | Lower part X 99.075 to 339.075, Y 14 to 87.15. Upper part (riser slot) X 79.375 to 358.775, Y 87.15 to 137.95. It runs into the U-notch above Y 117.475. | Lower part 240 x 73.15, front corners R8. Upper part 279.4 x 50.8, front corners R3 (R2 minimum). One step of 19.7 mm per side at Y 87.15 | Widths: **ESTIMATE** (hole), owner's size (slot) with **ESTIMATE** hump outline |
@@ -88,7 +93,8 @@ Nothing overlaps. The tight spots, so you can decide:
 | Keying features | Keyboard footprint unchanged. The step at Y 87.15 and the side ledges are intact. `kb_rails` rails (print only, X 67.58 to 70.08 on the left and 368.07 to 370.57 on the right, Y 6 to 115.5) stand on solid plate | |
 | USB 2.0 flanges and the strip edges | the hole nut traps sit **4.9 mm** from the plate's left edge and 4.9 mm from the opening | The flange is 38 mm long in a 47.6 mm strip. Tight, but the strip is a full 3.175 mm thick. |
 | Neighbouring ports | 4.5 mm between keystone pockets, 8 mm keystone to DisplayPort, about 10 mm for the rest | Pitch 24 mm. |
-| Switch hole and the left edge / opening | 15.7 mm each side | |
+| Button hole and the left edge / opening | **15.7 mm each side** (strip 47.625, hole O16.2). 14.8 mm each side to the 18 mm head | Well above `min_web` |
+| Button hole and the USB 2.0 above it | **10.3 mm** to the flange outline (USB at Y 155, button at Y 131), 11.8 mm to the body cutout, 9.4 mm to the head circle | Well above `min_web` (3) |
 | Top port (Ethernet pocket) and the top edge | 10.5 mm | |
 | Fan holes and the strip edges | 6.1 mm each side (4.8 mm beside the O38 opening) | A 40 mm fan is the largest that fits in the 47.6 mm strip. Bigger fans need a different spot (see open questions). |
 | Power notch and the fan | 29 mm of plate between the notch and the fan frame | |
@@ -107,7 +113,7 @@ Nothing overlaps. The tight spots, so you can decide:
 | USB 2.0 panel | `usb2_pitch`, `usb2_flange_w`, `usb2_flange_l`, `usb2_cut_w`, `usb2_cut_l`, `usb2_nut_af`, `screw_clr` | 30, 11.2, 38, 8, 15.5, 6.5, 3.2 |
 | DisplayPort panel | `dp_pitch`, `dp_flange_l`, `dp_flange_w`, `dp_cut_w`, `dp_cut_l`, `dp_nut_af` | 27, 35, 12, 7, 18, 5.5 |
 | Ethernet | `eth_style` ("keystone" or "panel"), `eth_pitch`, `eth_cut_w`, `eth_cut_l`, `eth_nut_af` | keystone |
-| Power switch | `sw_hole_d`, `sw_nut_relief`, `sw_nut_af` | 16, false, 19 |
+| Power button (top of the file) | `sw_hole_d`, `sw_head_d`, `sw_nut_relief`, `sw_nut_af` | 16, 18, false, 19 |
 | Power notch | `pn_w`, `pn_d`, `pn_y`, `pn_r` | 25, 20, 221.5, 3 |
 | Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan_gap` | 1, 40, 32, 38, 3.4, strip centre, 160, 6 |
 | Keyboard | `kb_w`, `kb_d`, `kb_h`, `kb_front_margin`, `kb_rails` | 295.99, 131.95, 20.97, 6, false |
@@ -118,7 +124,30 @@ Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Extra 
 
 ## Power switch
 
-The nyacom case design ([Printables 1737913](https://www.printables.com/model/1737913)) ships end-cap variants with a 12 mm and a 16 mm ("M16") switch hole. Its default switch is a 12 mm latching pushbutton wired between PS_ON and GND. The owner's switch is a momentary one with a hex nut. A standard 16 mm round-panel momentary pushbutton (typical panel limit 6 mm, so a 3.175 mm plate is fine) is the common part, so the default hole is 16 mm. If you pick a 12 mm switch, set `sw_hole_d = 12`. The exact part isn't chosen, so this is an ESTIMATE.
+**Part:** Ulincos U16F5 latching push button, stainless, red LED ring, [Amazon B07FWSWTJR](https://www.amazon.com/dp/B07FWSWTJR), $8.99, seller Ulincos Direct. From the listing: 16 mm (5/8 in) mounting hole, 1 mm thread pitch (M16 x 1), head diameter 18 mm, button 9 mm, 35 mm deep including the contacts, 5 A / 250 VAC, 1NO1NC latching, IP67, rubber O-ring. The LED is 12 V 15 mA on separate lugs and is optional.
+
+**Hole numbers:** `sw_hole_d` = 16 is the nominal thread diameter. The plate adds 0.1 mm clearance per side (`cut_clr`), so the cut hole is **16.2 mm**. `sw_head_d` = 18 is the head and is only drawn on the preview (dash-dot circle), not cut. The hole is at X 23.8, Y 131.
+
+**Plate thickness vs thread length:** the plate is 3.175 mm (1/8 in). The nut needs the thread to stand out past the plate by at least the nut thickness. A 16 mm switch thread is typically 12 mm or more (the listing does not give the thread length, so this is an ESTIMATE), so it clears 3.175 mm with room to spare. `sw_nut_relief` stays off. It exists (print only, hex pocket under the plate, `sw_nut_af` = 19 ESTIMATE) in case the thread turns out short.
+
+**Why latching is right:** it replaces the nyacom case's stock switch, which only shorts PS_ON (the green wire on the Apevia ATX connector) to ground. Closing PS_ON to ground turns the supply on, so a latching switch holds the supply on and off.
+
+**Wiring note (do this with the PSU unplugged):**
+- Switch the **green PS_ON wire through the switch to a black ground wire** on the ATX connector. Cut the green wire (or tap it) and put the two ends on the switch's **normally-open (NO)** contact pair, so pressed (latched in) closes the circuit (green to ground) and the supply runs. Released opens it. The switch is 1NO1NC; the NC pair is not used.
+- The LED has separate lugs and is optional. To light it, feed those lugs 12 V and ground from the supply (12 V, 15 mA). It does not carry the PS_ON signal.
+- The listing does not give the lug map. Check the markings on the switch or test with a meter before wiring.
+
+### Changing the button size
+
+`sw_hole_d` is the one variable for the power button circle, at the top of `lip-plate.scad` under the "POWER BUTTON" heading. Set it to the nominal hole size from the switch's data sheet. Set `sw_head_d` to its head diameter.
+
+| Button | `sw_hole_d` | `sw_head_d` |
+|---|---|---|
+| Ulincos U16F5 (default) | 16 | 18 |
+| 12 mm pushbutton | 12 | about 14 (ESTIMATE) |
+| 22 mm rocker / GQ22 | 22 | about 26 (ESTIMATE, check the listing) |
+
+Override it without editing the file: `openscad -D sw_hole_d=22 -D sw_head_d=26 ...`, or `./build.sh -D sw_hole_d=22 -D sw_head_d=26` to rebuild everything in `export/` (the preview follows). The position (X 23.8, Y 131) does not change. The script prints a NOTE if the new hole leaves less than `min_web` (3 mm) of plate beside it or next to the USB 2.0 flange above it. At 22 mm there are 12.7 mm of plate each side and 7.3 mm to the USB flange, so 22 mm still passes with no move. The check starts to warn at about 36 mm. The cut hole is `sw_hole_d` + 2 x `cut_clr` (+ `kerf` for a kerf-compensated cut file).
 
 ## Power-cable notch
 
@@ -142,7 +171,7 @@ Everything not taken directly from a data sheet or from the owner:
 3. The whole DisplayPort geometry (cutout 7 x 18, 27 mm pitch, M3 nuts).
 4. The whole Ethernet `"panel"` option. The default Ethernet keystone uses the standard opening.
 5. That the USB 3.0 keystone is a standard-body jack.
-6. The power switch hole (16 mm) and its nut size.
+6. The power button nut size (19 mm across flats, M16 x 1) and the thread length through the plate. The 16 mm hole and 18 mm head are from the listing.
 7. The power-cable notch (25 x 20, position).
 8. The fan: 40 mm, O38 opening, M3-class screw holes, position.
 9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
@@ -182,7 +211,7 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 2. Drop it on the case lip. It should sit flat without forcing. If it is tight, raise `fit_gap`. Printed parts usually run 0.2 to 0.4 mm large.
 3. Stand the nyacom case in the open area. It should clear the opening, and the hinge-side edge should sit where you expect. Check its power and I/O ends against the left and right strips.
 4. Snap in each keystone jack from the top face. It should click and not rattle. If it will not latch, check the ledge is 1.6 mm. Adjust `ks_ledge`.
-5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power switch. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
+5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power button. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
 6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
 7. Reach the storage through the merged opening under the keyboard and check you can still pull out the stored cables.
 8. Route the AC cord through the power notch and mount the fan. Check the fan holes against the real fan.
@@ -206,12 +235,12 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 1. Set `plate_t` to your sheet thickness, `keystone_relief = false`, `nut_traps = false`. Set `kerf` (see below). Export `view="cut"`. The command is in `build.sh`'s header comment.
 2. **Materials:** cast acrylic (1/8 in), 3 mm Baltic birch plywood, aluminum plate (CNC or waterjet; a CO2 laser will not cut it), or steel sheet (fiber laser, 1.5 mm and up). Thin sheet flexes across 438 x 295 mm, so 3 mm is a better choice than 1.5 mm for the plate itself.
 3. **Kerf:** `kerf` is the width of material the process removes. The toolpath is offset by half of it: the outside edge goes out, every hole shrinks, so the finished part comes out at the nominal size. Default 0 (nominal sizes). A CO2 laser on 3 mm acrylic is typically 0.15 to 0.25 mm. Cut a test square and measure it. Applies to the 2D files only (`cut`, `relief`, `backer`), not to the STL.
-4. **Bit size:** `min_inside_r` (default 2 mm) is the smallest inside corner radius on the rectangular openings. It suits a 1/8 in (radius 1.59 mm) or 4 mm end mill, and is fine for a laser. The keystone openings get **dog-bone** corners instead of rounded ones, because the jack body has square corners. The small screw holes (3.2 and 3.4 mm) and the 16 mm switch hole are round and should be drilled or plunged. Raise `min_inside_r` for a bigger bit.
+4. **Bit size:** `min_inside_r` (default 2 mm) is the smallest inside corner radius on the rectangular openings. It suits a 1/8 in (radius 1.59 mm) or 4 mm end mill, and is fine for a laser. The keystone openings get **dog-bone** corners instead of rounded ones, because the jack body has square corners. The small screw holes (3.2 and 3.4 mm) and the 22 mm switch hole are round and should be drilled or plunged. Raise `min_inside_r` for a bigger bit.
 5. **Webs:** the thinnest plate left between openings is 4.8 mm beside the fan opening and 4.9 mm beside the USB 2.0 nut trap (print only). A cut plate has no nut traps, so the plate beside the USB 2.0 screw holes is about 7 mm. For laser acrylic keep webs at 1.5 times the thickness or more (about 4.8 mm at 1/8 in). `min_web` (default 3) only triggers console warnings.
 
 ### Which ports work at which thickness
 
-| Thickness | Keystone jacks (Ethernet, 2 x USB 3.0) | Panel ports (2 x StarTech USB 2.0, DisplayPort) | Switch and fan |
+| Thickness | Keystone jacks (Ethernet, 2 x USB 3.0) | Panel ports (2 x StarTech USB 2.0, DisplayPort) | Power button and fan |
 |---|---|---|---|
 | 1.5 to 1.6 mm (16 ga steel, aluminum sheet) | Work as cut | Work. The 6.5 mm StarTech screws leave plenty of thread | Work |
 | 3 mm (1/8 in acrylic, 3 mm ply, 3 mm aluminum) | **Do not latch** in a plain hole. Use the two-layer stack (1.6 mm top sheet from `cut`, backer from `backer`) or print | Work with 4-40 x 10 mm screws (the supplied screws are too short for a 3 mm plate plus the 3 mm flange) | Work |
@@ -225,5 +254,4 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 4. **Is the right strip strong enough?** It is a long 47.6 mm finger. Keep it, brace it, or narrow the opening.
 5. **Keyboard retention method**, and whether it is acceptable for the keyboard's rear 20.5 mm to overhang the opening.
 6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.
-7. **Which momentary switch?** The hole is 16 mm until you pick one.
-8. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.
+7. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.

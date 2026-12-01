@@ -270,8 +270,7 @@ def run_install(args):
     """Run the install subcommand."""
     
     # Run B1 preflight checks first (platform, GPU, bootloader, disk, network)
-    if not getattr(args, 'dry_run', False):
-        run_all_checks(args)
+    run_all_checks(args)
     
     try:
         os.makedirs(STATE_DIR, exist_ok=True)

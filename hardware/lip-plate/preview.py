@@ -110,17 +110,26 @@ for i, name in enumerate(names):
 ax.text(ox + 6, P["port_y_top"] + 20, "Left port column, back to front (grey dash-dot = flange outline, not cut; red dashed = rear pockets)",
         fontsize=9, color=BLUE, weight="bold")
 
-# right side
-fy = P["fan_y0"]
-for j in range(int(P["fan_count"])):
-    y = fy - j * (P["fan_size"] + P["fan_gap"])
-    ax.add_patch(Rectangle((P["fan_x"] - P["fan_size"] / 2, y - P["fan_size"] / 2), P["fan_size"], P["fan_size"], fc="none", ec="#888", lw=0.7, ls="-."))
-    if j == 0:
-        txt = f"exhaust fan #1, 40 mm (Noctua NF-A4x10 12 V): opening O{P['fan_open_d']:g},\n4 holes at {P['fan_pitch']:g} mm pitch (centre x={P['fan_x']:.1f}, y={y:g})"
-        ax.text(ox + ow - 6, y, txt, fontsize=9.5, va="center", ha="right", color=BLUE)
-    else:
-        ax.text(ox + ow - 6, y - P["fan_size"] / 2 - 9, f"exhaust fan #{j + 1}: same O{P['fan_open_d']:g}, 4 holes\n(centre x={P['fan_x']:.1f}, y={y:g})",
-                fontsize=9, va="center", ha="right", color=BLUE)
+# right side: fans (FAN 1 and FAN 2) and the case corner keep-out
+import math
+from matplotlib.patches import Polygon
+fans = [(P["fan_x"], P["fan_y0"])]
+if int(P["fan_count"]) > 1:
+    fans.append((P["fan2_x"], P["fan2_y"]))
+for j, (fx, fy) in enumerate(fans):
+    ax.add_patch(Rectangle((fx - P["fan_size"] / 2, fy - P["fan_size"] / 2), P["fan_size"], P["fan_size"], fc="none", ec="#888", lw=0.7, ls="-."))
+    ax.text(ox + ow - 6, fy - (9 if j == 0 else 0), f"FAN {j + 1}  (Noctua NF-A4x10 12 V, 40 mm)\nopening O{P['fan_open_d']:g}, 4 holes at {P['fan_pitch']:g} mm pitch\n(centre x={fx:.1f}, y={fy:.1f}) ESTIMATE",
+            fontsize=9.5, va="center", ha="right", color="#b00020", weight="bold")
+# case corner keep-out: arc of radius case_corner_r, wall inset case_wall_inset from the plate edge
+ccx, ccy, cr, ins = P["case_cx"], P["case_cy"], P["case_corner_r"], P["case_wall_inset"]
+arc = [(ccx + cr * math.cos(math.radians(t)), ccy + cr * math.sin(math.radians(t))) for t in range(0, 91, 3)]
+ax.add_patch(Polygon([(ccx, P["plate_d"] - ins)] + arc[::-1][:0] + [(x, y) for x, y in arc[::-1]] + [(P["plate_w"] - ins, P["plate_d"] - ins)],
+                     closed=True, fc="none", ec="#d32f2f", hatch="////", lw=0.8, alpha=0.8))
+ax.plot([a for a, b in arc], [b for a, b in arc], color="#d32f2f", lw=1.4)
+ax.plot([ccx - 25, ccx], [P["plate_d"] - ins] * 2, color="#d32f2f", lw=0.8, ls=":")
+ax.plot([P["plate_w"] - ins] * 2, [ccy - 25, ccy], color="#d32f2f", lw=0.8, ls=":")
+ax.text(ox + ow - 6, P["plate_d"] - 10, f"case corner R{cr:g}, wall inset {ins:g} (both ESTIMATE)\nhatched = keep-out, fan 2 stays clear of the arc",
+        fontsize=8.5, va="center", ha="right", color="#d32f2f")
 # Powerpole cut-outs (labels only, the holes come from the SVG)
 if re.search(r"^pp_enable\s*=\s*true", SRC, re.M) or any(a == "pp_enable=true" for a in sys.argv[4:]):
     pp_round = 'pp_style    = "round"' in SRC
@@ -143,5 +152,5 @@ ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away fr
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.6 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+ax.set_title("Pithos lip plate, fit-test v0.7 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
 fig.savefig(sys.argv[3], bbox_inches="tight")

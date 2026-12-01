@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.6 (flat slab)
+// Pithos lip plate, fit-test v0.7 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -178,18 +178,30 @@ pn_d = 20;                   // ESTIMATE: notch depth, along X, measured in from
 pn_y = plate_d * 0.75;       // ESTIMATE: centre Y, the middle of the high-Y half (221.5)
 pn_r = 3;                    // ESTIMATE: inner corner radius
 
-// ---------- Exhaust fan opening(s), right strip ----------
-// TWO 40 x 40 x 10 mm exhaust fans (Noctua NF-A4x10 FLX, 12 V, 32 mm hole pitch), round opening plus 4 screw holes on a square.
-// Fan #1 is at fan_y0. Further fans stack toward the FRONT: centre-to-centre distance = fan_size + fan_gap.
+// ---------- Case corner keep-out (upper right) ----------
+// The case has an inside corner radius in the upper right. Nothing may sit in the corner beyond that arc.
+// ESTIMATE both values: measure the real case. The arc is drawn on the preview.
+case_corner_r    = 12;       // ESTIMATE: inside radius of the case wall corner, upper right
+case_wall_inset  = 3;        // ESTIMATE: how far the case's inner wall is inset from the plate edge (plate edge to wall)
+case_cx = plate_w - case_wall_inset - case_corner_r;   // centre of the corner arc (X 423.15)
+case_cy = plate_d - case_wall_inset - case_corner_r;   // centre of the corner arc (Y 280.275)
+
+// ---------- Exhaust fan openings, right strip ----------
+// TWO 40 x 40 x 10 mm exhaust fans (Noctua NF-A4x10 FLX, 12 V, 32 mm hole pitch), each a round opening plus 4 screw holes
+// on a square. Fan #1 is at (fan_x, fan_y0), mid-height on the right strip. Fan #2 is at (fan2_x, fan2_y), the UPPER RIGHT
+// CORNER of the plate. fan_count = 1 cuts only fan #1, 2 cuts both.
 // Common square screw pitches: 40 mm fan = 32, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105.
-fan_count   = 2;
+fan_count   = 2;             // 1 or 2
 fan_size    = 40;            // fan frame size
 fan_pitch   = 32;            // screw hole spacing (square). Noctua NF-A4x10: 32 x 32 mm. Change together with fan_size.
 fan_open_d  = 38;            // ESTIMATE: round airflow opening (about fan_size - 2)
 fan_screw_d = 3.4;           // M3 clearance, typical 40 mm fan holes are 3.2 to 4.3
-fan_x       = plate_w - strip_w / 2;   // centre X: the middle of the right strip
-fan_y0      = 160;           // ESTIMATE: centre Y of the first fan
-fan_gap     = 22;            // gap between fan frames. 22 puts fan #2 at Y 98, wholly below the open notch floor (Y 117.475), so the strip is not weakened
+fan_x       = plate_w - strip_w / 2;   // centre X of fan #1: the middle of the right strip
+fan_y0      = 160;           // ESTIMATE: centre Y of fan #1
+fan2_x      = plate_w - strip_w / 2;   // centre X of fan #2: same column as fan #1
+fan2_y      = case_cy - fan_size / 2;  // centre Y of fan #2: its frame top sits where the case corner arc starts (Y 260.3), so the
+                                       // frame, opening and holes are all clear of the arc. Override with a number (e.g. 268.3) to move it up.
+                                       // The top web to the plate edge is then plate_d - fan2_y - fan_open_d/2 (16 mm)
 if (fan_size + 6 > strip_w) echo("WARNING: fan is wider than the right strip, it would run into the open area");
 
 // ---------- Logitech MX Keys Mini ----------
@@ -276,8 +288,9 @@ module power_notch() {                       // rounded slot open to the right e
         translate([pn_d, 0]) square([1, pn_w]);
     }
 }
+function fan_pos(k) = k == 0 ? [fan_x, fan_y0] : [fan2_x, fan2_y];
 module fans(holes_only = false) {
-    for (j = [0 : fan_count - 1]) translate([fan_x, fan_y0 - j * (fan_size + fan_gap)]) {
+    for (k = [0 : min(fan_count, 2) - 1]) translate(fan_pos(k)) {
         circle(d = fan_open_d);
         for (sx = [-1, 1], sy = [-1, 1]) translate([sx * fan_pitch/2, sy * fan_pitch/2]) circle(d = fan_screw_d);
     }
@@ -378,16 +391,39 @@ if (pp_enable && plate_w - pp_x - pp_ext_x/2 < min_web) echo("NOTE: the Powerpol
 if (pp_enable && pp_x - pp_ext_x/2 < kb_x + kb_w + rail_clr + rail_t) echo("NOTE: the Powerpole cut-out touches the keyboard area or its rail");
 if (pp_enable && pp_count > 1 && pp_pitch - pp_ext_y < min_web) echo("NOTE: the two Powerpole cut-outs are closer than min_web");
 if (pp_enable && pp_y_at(max(pp_count, 1) - 1) - pp_ext_y/2 < min_web) echo("NOTE: the last Powerpole cut-out is closer to the front edge than min_web");
-fan_low_y = fan_y0 - (fan_count - 1) * (fan_size + fan_gap);      // centre Y of the lowest fan
-if (pp_enable && pp_y + pp_ext_y/2 > fan_low_y - fan_open_d/2 - min_web) echo("NOTE: the Powerpole cut-out is closer to the lowest fan opening than min_web");
-if (fan_gap < 2) echo("NOTE: fan frames overlap or nearly touch (fan_gap)");
-if (fan_count > 1 && (fan_size + fan_gap) - fan_open_d < min_web) echo("NOTE: web between the fan openings is thinner than min_web");
-if (fan_low_y - fan_open_d/2 < min_web) echo("NOTE: the lowest fan opening is closer to the front edge than min_web");
-if (fan_low_y - fan_open_d/2 < open_y && fan_low_y + fan_open_d/2 > open_y) echo("NOTE: the lowest fan opening crosses the notch floor (open_y). The right strip is weakened at its root");
+// Fan checks: distances from each opening to the plate edges, the other fan and the power-cable notch
+function box_dist(p, x0, x1, y0, y1) = norm([max(x0 - p[0], 0, p[0] - x1), max(y0 - p[1], 0, p[1] - y1)]);
+if (fan_count > 2) echo("NOTE: fan_count is more than 2, only two fan positions exist (fan_pos)");
+for (k = [0 : min(fan_count, 2) - 1]) {
+    p = fan_pos(k); r = fan_open_d / 2;
+    if (plate_w - p[0] - r < min_web) echo("NOTE: a fan opening is closer to the right edge than min_web", k + 1);
+    if (p[0] - r - (plate_w - strip_w) < min_web) echo("NOTE: a fan opening is closer to the open notch than min_web", k + 1);
+    if (plate_d - p[1] - r < min_web) echo("NOTE: a fan opening is closer to the top edge than min_web", k + 1);
+    if (p[1] - r < min_web) echo("NOTE: a fan opening is closer to the front edge than min_web", k + 1);
+    if (box_dist(p, plate_w - pn_d, plate_w, pn_y - pn_w/2, pn_y + pn_w/2) - r < min_web) echo("NOTE: a fan opening is closer to the power-cable notch than min_web", k + 1);
+    if (p[1] - r < open_y && p[1] + r > open_y) echo("NOTE: a fan opening crosses the notch floor (open_y). The right strip is weakened at its root", k + 1);
+}
+// Case corner keep-out: the arc covers the corner quadrant x > case_cx, y > case_cy. Every point of a circle that lies in that
+// quadrant must be at least min_web inside the arc: distance from (case_cx, case_cy) <= case_corner_r - min_web.
+function circ_pts(p, r) = [for (t = [0 : 5 : 355]) [p[0] + r * cos(t), p[1] + r * sin(t)]];
+function arc_reach(p, r) = max(concat([0], [for (q = circ_pts(p, r)) (q[0] > case_cx && q[1] > case_cy) ? norm([q[0] - case_cx, q[1] - case_cy]) : 0]));
+for (k = [0 : min(fan_count, 2) - 1]) {
+    p = fan_pos(k);
+    if (arc_reach(p, fan_open_d/2) > case_corner_r - min_web) echo("NOTE: a fan opening is within min_web of the case corner arc", k + 1);
+    for (sx = [-1, 1], sy = [-1, 1])
+        if (arc_reach([p[0] + sx*fan_pitch/2, p[1] + sy*fan_pitch/2], fan_screw_d/2) > case_corner_r - min_web)
+            echo("NOTE: a fan screw hole is within min_web of the case corner arc", k + 1);
+    // the 40 mm frame corners, for information: a corner inside the quadrant but outside the arc would hit the case wall
+    for (sx = [-1, 1], sy = [-1, 1]) let (q = [p[0] + sx*fan_size/2, p[1] + sy*fan_size/2])
+        if (q[0] > case_cx && q[1] > case_cy && norm([q[0] - case_cx, q[1] - case_cy]) > case_corner_r) echo("NOTE: a fan frame corner is outside the case corner arc", k + 1);
+}
+if (fan_count > 1 && norm(fan_pos(1) - fan_pos(0)) - fan_open_d < min_web) echo("NOTE: web between the two fan openings is thinner than min_web");
+if (pp_enable) for (k = [0 : min(fan_count, 2) - 1]) if (norm([pp_x, pp_y] - fan_pos(k)) - fan_open_d/2 - pp_ext_y/2 < min_web) echo("NOTE: a Powerpole cut-out may be too close to a fan opening");
 // Pass-through checks
 if (dc_enable && plate_w - dc_x - dc_w/2 < min_web) echo("NOTE: the pass-through slot is closer to the right edge than min_web");
 if (dc_enable && dc_x - dc_w/2 - (plate_w - strip_w) < min_web) echo("NOTE: the pass-through slot is closer to the open notch than min_web");
-if (dc_enable && (dc_y - dc_h/2) - (fan_y0 + fan_open_d/2) < min_web) echo("NOTE: the pass-through slot is closer to fan #1 than min_web");
+if (dc_enable) for (k = [0 : min(fan_count, 2) - 1])
+    if (box_dist(fan_pos(k), dc_x - dc_w/2, dc_x + dc_w/2, dc_y - dc_h/2, dc_y + dc_h/2) - fan_open_d/2 < min_web) echo("NOTE: the pass-through slot is closer to a fan opening than min_web", k + 1);
 if (dc_enable && (pn_y - pn_w/2) - (dc_y + dc_h/2) < min_web && dc_x + dc_w/2 > plate_w - pn_d - min_web) echo("NOTE: the pass-through slot is closer to the power-cable notch than min_web");
 if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
 if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");

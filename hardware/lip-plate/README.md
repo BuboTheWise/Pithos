@@ -1,10 +1,17 @@
-# Pithos lip plate (fit-test v0.4c)
+# Pithos lip plate (fit-test v0.5)
 
 A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power switch are in the upper-left strip, a power-cable notch and a fan opening are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
+
+## What changed in v0.5
+
+- **12 V Powerpole output (required).** A panel-mount Anderson Powerpole pair now goes through the plate, in the right strip below the fan: round hole **O28.6** (1-1/8 in, for a Powerwerx PanelPole2 or similar) at **X 414.35, Y 95**. An optional second pair for **5 V** (`pp_count = 2`) sits 40 mm toward the front at Y 55. All of it is controlled by named variables at the top of `lip-plate.scad` (see [Power output](#power-output-atx-breakout-and-powerpoles)). `pp_enable` is true by default.
+- **ATX breakout board in the design** (inside the case, not on the plate): fused rails to the Powerpoles. Primary: the Seeed Studio ATX breakout board, with 1.25 A resettable polyfuses. See Parts and Power output.
+- **Fan:** still one 40 mm fan opening. Recommended part is the **Noctua NF-A4x10 5V** (40x40x10 mm, 3-pin). Power it at **5 V only** from a spare Molex (red 5 V, black ground). **Never 12 V.** The PSU exhaust does the main work.
+- Nothing else moved.
 
 ## What changed in v0.4c
 
@@ -53,6 +60,10 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 | DisplayPort | **MysRuida** 1 ft DP 1.4 panel-mount extension cable, $14.99 (Up Angle style on the fetched page; Left, Straight, Down and Right also exist) | 1 | [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD) |
 | Switch | **Ulincos U16F5** latching push button, stainless, red LED ring, $8.99 (seller Ulincos Direct). 16 mm (5/8 in) mounting hole, 1 mm thread pitch, head 18 mm, button 9 mm, 35 mm deep with the contacts, 5 A / 250 VAC, 1NO1NC latching, IP67, rubber O-ring, LED 12 V 15 mA on separate lugs | 1 | [Amazon B07FWSWTJR](https://www.amazon.com/dp/B07FWSWTJR). The 16 mm hole and the 18 mm head are from the listing. The M16 nut size (19 mm across flats) is an **ESTIMATE** |
 | Ethernet | Default: a generic Cat6 keystone jack, **ASIN TBD**. Option: **Maixbomr Ma-194** 2-pack, 90 degree Cat6 RJ45 panel-mount cable, 30 cm, $9.39 | 1 (or 1 of the 2-pack) | Default has no listing. Option: [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) |
+| ATX breakout | **Primary: Seeed Studio ATX breakout board bench power supply**, Seeed SKU 106990006, 24-pin ATX in, screw terminals for 12 V, 5 V, 3.3 V, -12 V and ground, a **1.25 A resettable polyfuse per rail**, LEDs, on-board on/off button and control circuit, optional 9 W load resistor (included, not soldered). Board size **ESTIMATE about 100 x 80 mm** (the published design uses the 100 x 80 mm maximum board size; the store's 150 x 180 x 30 mm is the box) | 1 | [seeedstudio.com](https://www.seeedstudio.com/ATX-breakout-board-bench-power-supply.html) ($13.80 to $16.99 but **out of stock at all three Seeed warehouses when checked**); the same board on Amazon [B00W0SBUJ0](https://www.amazon.com/dp/B00W0SBUJ0) (**[UNVERIFIED]** stock and price); resellers listed it in stock when checked ($13.80 at [Sinlin](https://www.sinlinelec.com/part-item/01365514-106990006.html)). Fallbacks in [HARDWARE.md](../../docs/HARDWARE.md) |
+| Powerpole panel mount | **Powerwerx PanelPole2**: panel-mount housing for two Powerpoles (one red/black pair) with weather cover and nut; fits a 1-1/8 in (28.6 mm) hole; 30 A contacts supplied. Rear depth 7/8 in | 1 (2 for a 5 V pair) | [powerwerx.com](https://powerwerx.com/panelpole-panel-mount-powerpole-black-dual), $19.99, in stock when checked. Also sold as a "Double PowerPort Panel Mount Housing" for a 1-1/8 in hole, panel thickness 0.04 to 0.80 in, at [DX Store](https://www.dxstore.com/pp.html), $19.99 |
+| Inline fuse | Powerwerx **PPH-12**: 12 AWG ATC fuse holders with Powerpoles on both ends, 2 x 15 A fuses. Replace the fuses with the right rating for the wire (see Power output) | 1 | [powerwerx.com](https://powerwerx.com/powerpole-inline-atc-fuses-12-gauge), $13.99, in stock when checked |
+| Fan | **Noctua NF-A4x10 5V**, 40x40x10 mm, 3-pin, **5 V only**, $15.95. Power from a spare Molex **red 5 V and black ground**. **Never 12 V** | 1 | [Amazon B00NEMGCIA](https://www.amazon.com/dp/B00NEMGCIA) |
 
 Set `eth_style = "keystone"` (default) or `"panel"` in `lip-plate.scad`. The Maixbomr listing gives **no flange or hole sizes**, so the `"panel"` option is a pure ESTIMATE until the part arrives. The angle style (Right, Down, Up) only changes where the cable goes, not the cutout.
 
@@ -71,6 +82,8 @@ The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 Ã
 | Port 4: USB 2.0 panel (StarTech) | 23.8, 179 | body 15.5 (X) x 8.0 (Y), holes at X = 23.8 +/- 15 | holes: datasheet. Body: **ESTIMATE** |
 | Port 5: USB 2.0 panel (StarTech) | 23.8, 155 | same | same |
 | Port 6: power button (U16F5) | 23.8, 131 | round hole O16.2 (`sw_hole_d` 16 + 0.1 clearance per side). Head O18 is drawn on the preview and is not cut | Hole and head from the listing |
+| **Powerpole pair #1 (12 V)**, required | centre **414.35, 95** | round hole **O28.8** (`pp_hole_d` 28.6 + 0.1 clearance per side), X 399.95 to 428.75, Y 80.6 to 109.4 | Hole: Powerwerx/DX Store listing (1-1/8 in). Position: **ESTIMATE** |
+| Powerpole pair #2 (5 V), optional (`pp_count = 2`) | centre 414.35, 55 | same O28.8, Y 40.6 to 69.4 | Off by default |
 | Power-cable notch (right edge) | X 418.15 to 438.15, Y 208.96 to 233.96 | 25 (Y) x 20 (X), R3 inner corners | **ESTIMATE** |
 | Exhaust fan opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** |
 | **Merged keyboard opening** (storage access hole + riser slot) | Lower part X 99.075 to 339.075, Y 14 to 87.15. Upper part (riser slot) X 79.375 to 358.775, Y 87.15 to 137.95. It runs into the U-notch above Y 117.475. | Lower part 240 x 73.15, front corners R8. Upper part 279.4 x 50.8, front corners R3 (R2 minimum). One step of 19.7 mm per side at Y 87.15 | Widths: **ESTIMATE** (hole), owner's size (slot) with **ESTIMATE** hump outline |
@@ -91,6 +104,8 @@ Nothing overlaps. The tight spots, so you can decide:
 | Keyboard support | 8 mm of the keyboard's front edge on the front strip, and a 28 mm ledge on each side (X 71.08 to 99.075, Y 14 to 87.15), plus 8.3 mm side ledges up to Y 117.5 | The keyboard bridges the 240 mm opening between the side ledges. It is rigid, so this should be fine. Check the rocking. |
 | Keyboard overhang | **The keyboard's rear 20.5 mm (and its raised hump) hangs over the opening.** | Front margin is 6 mm (was 12 in v0.2). |
 | Keying features | Keyboard footprint unchanged. The step at Y 87.15 and the side ledges are intact. `kb_rails` rails (print only, X 67.58 to 70.08 on the left and 368.07 to 370.57 on the right, Y 6 to 115.5) stand on solid plate | |
+| Powerpole pair #1 and the plate edges | **9.4 mm** to the right edge, **29.4 mm** to the keyboard rail (X 370.57, print only), 41.2 mm to the riser slot (X 358.775), 31.6 mm to the fan opening (Y 141) | Above `min_web` (3). The Y 80.6 to 109.4 span is solid plate on both sides |
+| Powerpole pair #2 (optional) | 11.2 mm to pair #1, **40.6 mm** to the front edge | Above `min_web` |
 | USB 2.0 flanges and the strip edges | the hole nut traps sit **4.9 mm** from the plate's left edge and 4.9 mm from the opening | The flange is 38 mm long in a 47.6 mm strip. Tight, but the strip is a full 3.175 mm thick. |
 | Neighbouring ports | 4.5 mm between keystone pockets, 8 mm keystone to DisplayPort, about 10 mm for the rest | Pitch 24 mm. |
 | Button hole and the left edge / opening | **15.7 mm each side** (strip 47.625, hole O16.2). 14.8 mm each side to the 18 mm head | Well above `min_web` |
@@ -114,6 +129,7 @@ Nothing overlaps. The tight spots, so you can decide:
 | DisplayPort panel | `dp_pitch`, `dp_flange_l`, `dp_flange_w`, `dp_cut_w`, `dp_cut_l`, `dp_nut_af` | 27, 35, 12, 7, 18, 5.5 |
 | Ethernet | `eth_style` ("keystone" or "panel"), `eth_pitch`, `eth_cut_w`, `eth_cut_l`, `eth_nut_af` | keystone |
 | Power button (top of the file) | `sw_hole_d`, `sw_head_d`, `sw_nut_relief`, `sw_nut_af` | 16, 18, false, 19 |
+| Powerpole (top of the file) | `pp_enable`, `pp_count`, `pp_style` ("round" or "slot"), `pp_hole_d`, `pp_slot_w`, `pp_slot_h`, `pp_mount_d`, `pp_mount_pitch`, `pp_slot_rot`, `pp_x_in` (centre, in from the right edge), `pp_y`, `pp_pitch` | true, 1, "round", 28.6, 14, 26, 3.4, 36, 0, 23.8, 95, 40 |
 | Power notch | `pn_w`, `pn_d`, `pn_y`, `pn_r` | 25, 20, 221.5, 3 |
 | Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan_gap` | 1, 40, 32, 38, 3.4, strip centre, 160, 6 |
 | Keyboard | `kb_w`, `kb_d`, `kb_h`, `kb_front_margin`, `kb_rails` | 295.99, 131.95, 20.97, 6, false |
@@ -149,6 +165,34 @@ Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Extra 
 
 Override it without editing the file: `openscad -D sw_hole_d=22 -D sw_head_d=26 ...`, or `./build.sh -D sw_hole_d=22 -D sw_head_d=26` to rebuild everything in `export/` (the preview follows). The position (X 23.8, Y 131) does not change. The script prints a NOTE if the new hole leaves less than `min_web` (3 mm) of plate beside it or next to the USB 2.0 flange above it. At 22 mm there are 12.7 mm of plate each side and 7.3 mm to the USB flange, so 22 mm still passes with no move. The check starts to warn at about 36 mm. The cut hole is `sw_hole_d` + 2 x `cut_clr` (+ `kerf` for a kerf-compensated cut file).
 
+## Power output (ATX breakout and Powerpoles)
+
+### The cut-out
+
+A Powerpole panel mount goes through the right strip below the fan. It is **required**: `pp_enable = true` by default, with one pair (12 V). Everything is a named variable in the "12 V POWERPOLE OUTPUT" block near the top of `lip-plate.scad`.
+
+- **`pp_style = "round"` (default):** a round hole for a threaded panel mount. `pp_hole_d` = 28.6 (1-1/8 in, from the Powerwerx and DX Store listings). The cut hole is 28.8 mm with the usual 0.1 mm clearance per side. The mount takes panels 0.04 to 0.80 in thick, so the 3.175 mm plate is fine.
+- **`pp_style = "slot"`:** a rectangular slot (`pp_slot_w` x `pp_slot_h`, default 14 x 26) with two mounting holes (`pp_mount_d` 3.4, `pp_mount_pitch` 36) for a flange-style or printed holder. These sizes are **ESTIMATE**. Set them from the holder's drawing. `pp_slot_rot = 90` turns the slot to run along X.
+- **`pp_count`:** 1 = the 12 V pair. 2 = a second pair for 5 V, `pp_pitch` (40 mm) toward the front. Each PanelPole2 carries one red/black pair.
+- **Position:** `pp_x_in` = 23.8 (centre measured in from the right edge, so X 414.35, the same column as the fan) and `pp_y` = 95. Move `pp_y` to slide the pair along the strip. The script warns if a cut-out gets within `min_web` of an edge, the fan opening, the keyboard rail or the next pair.
+- **Cut version:** the Powerpole cut-out is a plain through-hole, so it needs no relief. It is in the cut, backer and relief files as a normal hole.
+
+### Wiring (ATX breakout inside the case)
+
+The breakout board sits **inside the case**, on the PSU's 24-pin plug. It is not mounted to the plate (there is no board hole pattern here, because it isn't picked and stock changes). Fit the board in the case with standoffs. Its size is about 100 x 80 mm (**ESTIMATE**).
+
+1. **Switch:** the latching Ulincos button (see Power switch) controls PS_ON on the PSU's green wire, upstream of the breakout. Splice the green wire (and a black ground wire) of the PSU's 24-pin cable to the Ulincos, as before, then plug the 24-pin into the breakout. **Leave the breakout's own on/off button unused (released/off).** From the published design, that button just grounds the ATX green wire (pin 14), so it sits in parallel with the Ulincos and does nothing while it is released. This is an inference from the published board design. Check it with a meter, or on the open-source schematic, before first power-up.
+2. **12 V output:** screw terminal +12 V and its GND on the breakout, then 16 AWG minimum to the 12 V Powerpole pair on the plate. **Red = +12 V, black = GND**. Use the standard Powerpole orientation from the Anderson or Powerwerx instructions so it mates with other Powerpole gear.
+3. **5 V (optional):** the same for the +5 V terminal to the second pair, if `pp_count = 2`. Label it. A 5 V pair next to a 12 V pair is a real risk of cross-plugging. Use a different housing colour for 5 V (for example white or yellow housings), and mark it on the plate.
+4. **Fuse every output.** The Seeed board already has a 1.25 A resettable polyfuse on each rail, which limits each rail to about 1.25 A hold (it trips at roughly twice that). That is fine for small electronics (an LED strip, a USB charger, a small fan). Nothing more than that should come from the terminals. For more current (up to about 7.5 to 10 A, **ESTIMATE**), do not run it through the breakout. Tap a spare Molex 12 V (yellow) and ground (black) from the PSU and use the **PPH-12** inline fuse holder to the Powerpoles. Fit a fuse that protects the thinnest wire (a Molex lead is usually 18 AWG, so 7.5 A or less), not the 15 A fuses supplied.
+5. **Fan:** **Noctua NF-A4x10 5V** (40x40x10 mm, 3-pin) on the spare Molex **5 V (red) and ground (black)**, constant low flow. It is a **5 V fan**. **Never 12 V** (Molex yellow): that will destroy it. The fan draws well under 0.5 A (ESTIMATE), so the PSU's own protection covers it.
+6. **Minimum load:** some PSUs will not start without a load on the 3.3 V or 5 V rail. The Seeed board includes a 9 W resistor that is not soldered. Most modern supplies start without it, so leave it off first. Solder it on the 5 V rail only if the PSU won't start.
+7. **PSU unplugged** while wiring. Use crimped Powerpoles with the 30 A contacts and the retaining pin installed.
+
+### Powerpole and breakout sources
+
+See [HARDWARE.md](../../docs/HARDWARE.md) for links, prices, stock notes, and fallback boards.
+
 ## Power-cable notch
 
 The PSU is the Apevia ITX-PFC500W FlexATX supply inside the nyacom case; its inlet is an IEC C14, so the cord end is a C13 connector. The notch (25 wide x 20 deep, ESTIMATE) lets that cord cross the plate edge. Check it against the real cord end and strain relief.
@@ -175,8 +219,9 @@ Everything not taken directly from a data sheet or from the owner:
 7. The power-cable notch (25 x 20, position).
 8. The fan: 40 mm, O38 opening, M3-class screw holes, position.
 9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
-10. Fabrication numbers: the 2 mm minimum inside radius, the 3 mm `min_web`, kerf values, bed size and material notes in the Fabrication section.
-11. Opening corner radius, rear nut-trap hex pockets, keyboard position (front margin 6 mm), storage access hole, plate corner radius.
+10. Powerpole: position (X 414.35, Y 95, 40 mm pitch), the slot style sizes (14 x 26, 3.4 mm screws at 36 mm), the breakout board size (about 100 x 80 mm), the fuse ratings for wire gauges, and the 5 V fan start voltage. The 28.6 mm hole is from the listing.
+11. Fabrication numbers: the 2 mm minimum inside radius, the 3 mm `min_web`, kerf values, bed size and material notes in the Fabrication section.
+12. Opening corner radius, rear nut-trap hex pockets, keyboard position (front margin 6 mm), storage access hole, plate corner radius.
 
 ## Keystone note: 3.175 mm is too thick as a plain hole
 
@@ -254,4 +299,6 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 4. **Is the right strip strong enough?** It is a long 47.6 mm finger. Keep it, brace it, or narrow the opening.
 5. **Keyboard retention method**, and whether it is acceptable for the keyboard's rear 20.5 mm to overhang the opening.
 6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.
-7. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.
+7. **Seeed ATX breakout stock.** The Seeed Studio store shows it out of stock at all three warehouses. Amazon (B00W0SBUJ0) and some resellers list it; stock there is **[UNVERIFIED]**. Fallbacks in [HARDWARE.md](../../docs/HARDWARE.md) have 5 A fuses instead of 1.25 A polyfuses.
+8. **Which breakout board will be used**, and is the Ulincos upstream splice acceptable, or should the board's own button be bypassed? (README, Power output, step 1.)
+9. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.

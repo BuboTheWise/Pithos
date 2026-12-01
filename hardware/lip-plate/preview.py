@@ -54,16 +54,26 @@ def dim_v(x, y0, y1, txt, left=True):
 dim_h(0, W, -14, f"{W:.2f} mm (17.25 in)")
 dim_v(-14, 0, D, f"{D:.3f} mm (11.625 in)")
 px = P["port_x"]
-labels = [("Ethernet keystone", P["eth_y"]), ("USB3 keystone", P["usb3_y"]), ("DisplayPort keystone", P["dp_y"]),
-          ("USB adapter slot 1", P["usb1_y"]), ("USB adapter slot 2", P["usb2_y"])]
-ty = D - 25
-for name, y in sorted(labels, key=lambda t: -t[1]):
-    ax.annotate(f"{name}  centre x={px:g}, y={y:g}", (px, y), (px + 18, ty), fontsize=9, color="#1a3c6e",
-                arrowprops=dict(arrowstyle="-", lw=0.6, color="#1a3c6e"))
-    ty -= 14
-ax.text(px + 18, ty - 4, f"keystone cut {P['ks_w']} x {P['ks_h']}; rear relief pocket {P['ks_pocket_w']:.2f} x {P['ks_pocket_h']:.1f} (red dashed)",
-        fontsize=9, color="#c0392b")
-ax.text(px + 18, ty - 18, f"USB slot {P['usb_slot_w']} x {P['usb_slot_h']} (ESTIMATE placeholder)", fontsize=9)
+eth_ks = open(f"{here}/lip-plate.scad").read().find('eth_style   = "keystone"') >= 0
+names = [("Ethernet " + ("keystone" if eth_ks else "panel (Maixbomr)")),
+         "USB 3.0 keystone #1", "USB 3.0 keystone #2", "DisplayPort panel (MysRuida)",
+         "USB 2.0 panel #1 (StarTech)", "USB 2.0 panel #2 (StarTech)"]
+ys = [P["port_y0"] + i * P["port_pitch"] for i in range(6)]
+# flange outlines (info only, not cut)
+for i, (fw, fl) in {3: (P["dp_flange_w"], P["dp_flange_l"]), 4: (P["usb2_flange_w"], P["usb2_flange_l"]),
+                    5: (P["usb2_flange_w"], P["usb2_flange_l"])}.items():
+    ax.add_patch(Rectangle((px - fw / 2, ys[i] - fl / 2), fw, fl, fc="none", ec="#888", lw=0.7, ls="-."))
+short = ["ETH", "USB3 #1", "USB3 #2", "DP", "USB2 #1", "USB2 #2"]
+for sn, y in zip(short, ys):
+    ax.text(px + 15, y, f"{sn}\ny={y:g}", fontsize=7.5, va="center", color="#1a3c6e")
+ty = D - 20
+ax.text(px + 90, ty, "Left port column (centre x=%g, front to back):" % px, fontsize=9, color="#1a3c6e", weight="bold")
+for name, y in zip(names, ys):
+    ty -= 12
+    ax.text(px + 90, ty, f"y={y:g}   {name}", fontsize=9, color="#1a3c6e")
+ax.text(px + 90, ty - 16, f"pitch {P['port_pitch']:g} mm. keystone cut {P['ks_w']} x {P['ks_h']}; red dashed = rear pockets (keystone relief, nut traps)",
+        fontsize=8.5, color="#c0392b")
+ax.text(px + 90, ty - 30, "grey dash-dot = panel flange outline (not cut). DP and Ethernet-panel sizes are ESTIMATE", fontsize=8.5, color="#555")
 acx = kx + kw / 2
 ax.text(acx, P["access_y"] + P["access_d"] / 2,
         f"storage access hole {P['access_w']:g} x {P['access_d']:g} (ESTIMATE)", ha="center", va="center", fontsize=9)
@@ -74,5 +84,5 @@ ax.text(W / 2, -26, "FRONT (user side)  |  view from above, +X right, +Y away fr
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 10); ax.set_ylim(-34, D + 12)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.1 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=11)
+ax.set_title("Pithos lip plate, fit-test v0.2 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=11)
 fig.savefig(sys.argv[3], bbox_inches="tight")

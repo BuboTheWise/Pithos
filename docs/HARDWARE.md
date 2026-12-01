@@ -57,7 +57,7 @@ The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) ha
 | # | Part | Qty | Spec | Notes |
 |---|---|---|---|---|
 | 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
-| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design, TBD | Cutouts for the BC-250, keystones and keyboard riser. |
+| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.1, 17.25 x 11.625 x 0.125 in; ESTIMATE dimensions until measured) | Cutouts for the BC-250, keystones and keyboard riser. |
 | 17 | Power inlet keystone / panel inlet, IEC **C14**, fused | 1 | **PLACEHOLDER**: C14 keystone or snap-in inlet with a 5×20 mm **6.3 A slow-blow** fuse, plus a short C13 lead to the PSU | Right bezel. The only power entry. Earth must stay bonded. |
 | 18 | Ethernet keystone pigtail | 1 | **PLACEHOLDER**: Cat6 RJ45 keystone coupler + 0.3 m patch | Left bezel. |
 | 19 | USB 3.0 keystone pigtails | 2 | **PLACEHOLDER**: USB-A 3.0 female keystone to male, ~0.3 m | Left bezel. Keyboard dongle, content disk, flash drives. |

@@ -47,6 +47,7 @@ Running it gets the box to "Ollama on Vulkan at 100% GPU with the default model 
 - Offline install and image (M5)
 - Debian automation beyond best effort (M6)
 - 40-CU unlock, 8-core unlock, GPU undervolt or overclock curves, third-party BC-250 kernels (never automated; D14)
+- N.O.M.A.D. management-UI first-run setup (admin account, content selection, app installation) — user-configured at runtime in the browser; the installer deploys the admin service but never drives its setup (M1, parked; never automated; the scripted admin-API touchpoints remain NOM-5, NOM-6, NUP-6)
 - An automatic N.O.M.A.D. rollback command (iteration 1 keeps the dump and the previous images, and documents the manual rollback)
 - Hermes gateways and messaging
 - Model benchmarking automation (`tools/ollama-bench.sh` stays manual)

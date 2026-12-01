@@ -11,6 +11,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 from pithos_lib import StepEngine, verify_packages_installed
+from pithos_b1_checks import run_all_checks
 
 
 EXIT_SUCCESS = 0
@@ -50,6 +51,10 @@ def parse_args():
 
     parser = argparse.ArgumentParser(prog="pithos", description="Pithos system installer")
     subparsers = parser.add_subparsers(dest="command", help="Available subcommands")
+    
+    # Add common options to all subcommands
+    common_options = parser.add_argument_group("Common options")
+    common_options.add_argument("--print-config", action="store_true", help="Print configuration and exit")
 
     install_parser = subparsers.add_parser("install", help="Install/upgrade Pithos components")
     install_parser.add_argument("--reboot", action="store_true", help="Reboot after install")
@@ -64,26 +69,58 @@ def parse_args():
     install_parser.add_argument("--nomad-diskinfo", action="store_true", default=False)
     install_parser.add_argument("--content-disk", metavar="UUID", default=None)
     install_parser.add_argument("--untested-debian", action="store_true")
+    
+    # Common option available on all commands
+    install_parser.add_argument("--print-config", action="store_true", help="Print configuration and exit")
 
     check_parser = subparsers.add_parser("check", help="Run verification checks (CLI-SPEC section 3)")
     check_parser.add_argument("--json", action="store_true", help="Output as JSON for automation")
     check_parser.add_argument("--dry-run", action="store_true")
     check_parser.add_argument("--untested-debian", action="store_true")
+    
+    # Common option available on all commands
+    check_parser.add_argument("--print-config", action="store_true", help="Print configuration and exit")
 
     sync_parser = subparsers.add_parser("sync", help="Sync repo packages with pacman -Syu --needed (B2)")
     sync_parser.add_argument("--packages", metavar="FILE", help="File containing package names to install")
     sync_parser.add_argument("--dry-run", action="store_true", help="Print changes without applying")
+    
+    # Common option available on all commands
+    sync_parser.add_argument("--print-config", action="store_true", help="Print configuration and exit")
 
     toggle_parser = subparsers.add_parser("toggle", help="Toggle headless/GUI modes")
     toggle_parser.add_argument("mode", choices=["headless", "gui"])
     toggle_parser.add_argument("--persist", action="store_true")
+    
+    # Common option available on all commands
+    toggle_parser.add_argument("--print-config", action="store_true", help="Print configuration and exit")
 
     uninstall_parser = subparsers.add_parser("uninstall", help="Remove Pithos configuration")
+    
+    # Common option available on all commands
+    uninstall_parser.add_argument("--print-config", action="store_true", help="Print configuration and exit")
+
+    update_parser = subparsers.add_parser("update", help="Update/upgrade components (alias for install)")
+    update_parser.add_argument("--dry-run", action="store_true", help="Print changes without applying")
+    
+    # Common option available on all commands
+    update_parser.add_argument("--print-config", action="store_true", help="Print configuration and exit")
 
     args = parser.parse_args()
 
     if args.command is None:
         print("Error: no subcommand specified. Use 'pithos <subcommand>' or 'pithos --help'")
+        sys.exit(EXIT_SUCCESS)
+    elif hasattr(args, 'print_config') and args.print_config:
+        # Handle --print-config flag (global option that can be added to any command)
+        print("Config summary:")
+        if args.data_dir:
+            print(f"  data-dir: {args.data_dir}")
+        if args.model:
+            print(f"  model: {args.model}")
+        else:
+            print("  model: (default from repo)")
+
         sys.exit(EXIT_SUCCESS)
 
     return args
@@ -231,6 +268,10 @@ def run_check(args):
 def run_install(args):
     """Run the install subcommand."""
     
+    # Run B1 preflight checks first (platform, GPU, bootloader, disk, network)
+    if not getattr(args, 'dry_run', False):
+        run_all_checks(args)
+    
     try:
         os.makedirs(STATE_DIR, exist_ok=True)
         with open(f"{STATE_DIR}/.install.lock", "w") as f:
@@ -275,6 +316,8 @@ def main():
         run_sync(args)
     elif args.command == "install":
         run_install(args)
+    elif args.command == "update":
+        run_install(args)  # update is alias for install
     elif args.command == "check":
         run_check(args)
     elif args.command == "toggle":

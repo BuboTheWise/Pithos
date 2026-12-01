@@ -228,7 +228,11 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 ## Step 6: Project N.O.M.A.D. (Pithos compose file)
 
-[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) runs from upstream's images. The compose file is a **Pithos-maintained copy** of upstream's: [`nomad/compose.yml`](../nomad/compose.yml). Upstream's `install_nomad.sh` won't run on CachyOS: it exits unless `/etc/debian_version` exists, and it uses `apt-get`. The Pithos copy runs only admin, MySQL (tuned) and Redis. It drops the self-updater, makes the log viewer and disk-collector optional, and puts a memory limit on every container. [`nomad/README.md`](../nomad/README.md) has the service audit and the diff, and REQ-NOM in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md) has the memory budget. `pithos install` does all of this. The manual steps are:
+[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) runs from upstream's images. The compose file is a **Pithos-maintained copy** of upstream's: [`nomad/compose.yml`](../nomad/compose.yml). Upstream's `install_nomad.sh` won't run on CachyOS: it exits unless `/etc/debian_version` exists, and it uses `apt-get`. The Pithos copy runs only admin, MySQL (tuned) and Redis. It drops the self-updater, makes the log viewer and disk-collector optional, and puts a memory limit on every container. [`nomad/README.md`](../nomad/README.md) has the service audit and the diff, and REQ-NOM in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md) has the memory budget. `pithos install` does all of this.
+
+> **The management UI is user-configured at runtime.** `pithos install` deploys N.O.M.A.D. — including the admin web UI at `:8080` — but never drives its first-run setup. Admin account, content selection, and app installation happen in the browser. The only scripted touchpoints are the remote-Ollama URL (item 3) and the runtime-container memory limits; there is no step or check that fails for an unconfigured UI.
+
+The manual steps are:
 
 1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage`:
    ```

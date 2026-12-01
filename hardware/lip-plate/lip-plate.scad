@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.1 (flat slab)
+// Pithos lip plate, fit-test v0.2 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -44,23 +44,50 @@ keystone_relief = true;      // 3D mode: cut a rear pocket so only a 1.6 ledge r
 ks_pocket_w = 17.45 + 2.0;   // ESTIMATE: wings width + 1 mm each side
 ks_pocket_h = 22.1 + 2.0;    // ESTIMATE: over-latch length + 1 mm each side
 
-// ---------- USB adapter slots ----------
-// ESTIMATE: PLACEHOLDER SIZE. The exact adapters were not on hand, so this is a
-// generic slot for a right-angle USB-C <-> USB-A adapter body (typical overmold
-// about 14 x 7 mm). Replace with the real adapter's widest cross-section + 0.5 mm.
-usb_slot_w = 8.0;            // ESTIMATE: across X
-usb_slot_h = 16.0;           // ESTIMATE: along Y
-usb_slot_r = 1.5;            // corner radius of the slot
+// ---------- Panel-mount ports (flange + 2 screws) ----------
+// All panel ports have their long axis (the screw line) along Y.
+screw_clr = 3.2;             // screw clearance hole diameter. M3 and #4-40 both pass 3.2.
+
+// USB 2.0: StarTech USBPNLAFAM1 (Amazon B002M8RVKA), 1 ft panel-mount A-female to A-male, x2.
+// Source: StarTech drawing USBPNLAFAMx_Diagram.pdf: flange 11.2 wide, 38 long, holes 30 +/-0.3 apart,
+// 4-40 UNC screws/nuts. Instruction manual shows 15.5 mm, 3 mm and 8 mm.
+usb2_pitch  = 30;            // screw spacing (datasheet)
+usb2_flange_w = 11.2;        // flange across X (datasheet). Info only, not cut.
+usb2_flange_l = 38;          // flange along Y (datasheet). Info only, not cut.
+usb2_cut_w  = 8.0;           // ESTIMATE: body cross-section across X. Read from the manual's "8 mm".
+usb2_cut_l  = 15.5;          // ESTIMATE: body cross-section along Y. Read from the manual's "15.5 mm".
+usb2_nut_af = 6.5;           // ESTIMATE: 4-40 nut across flats, from the drawing's "NUT 4.75 x 6.5 mm".
+
+// DisplayPort: MysRuida 1 ft DP 1.4 panel-mount extension (Amazon B0GSQWRLDD, Up Angle style shown).
+// The listing gives NO flange size or screw pattern. ESTIMATE from comparable panel-mount DP
+// parts: Delock 85123 (opening ca. 18 x 7 mm, screw pitch ca. 27 mm, #4-40) and Delock 87097 (M3, 27 mm).
+dp_pitch    = 27;            // ESTIMATE
+dp_flange_l = 35;            // ESTIMATE, info only
+dp_flange_w = 12;            // ESTIMATE, info only
+dp_cut_w    = 7.0;           // ESTIMATE: across X
+dp_cut_l    = 18.0;          // ESTIMATE: along Y
+dp_nut_af   = 5.5;           // ESTIMATE: M3 nut across flats
+
+// Ethernet: choose "keystone" (default) or "panel" (Maixbomr Ma-194, Amazon B0FMHZYNF7, 30 cm).
+// The Maixbomr listing gives no flange or hole dimensions, so "panel" is a pure ESTIMATE based on
+// the usual screw-ear RJ45 jack (screw pitch 25 mm, 4-40; VPI and Adafruit panel-mount RJ45 cables).
+eth_style   = "keystone";    // "keystone" | "panel"
+eth_pitch   = 25;            // ESTIMATE (panel only)
+eth_cut_w   = 14.5;          // ESTIMATE (panel only): across X
+eth_cut_l   = 16.5;          // ESTIMATE (panel only): along Y, the same direction as the screw line
+eth_nut_af  = 6.5;           // ESTIMATE (panel only)
 
 // ---------- Left-side port column ----------
-// ESTIMATE: positions are sensible defaults, not measured against the case/bezel.
-port_x = 22;                 // centre of every left port, from the left edge. ESTIMATE
-// centres along Y, measured from the FRONT edge. Front to back.
-eth_y  = 50;                 // Ethernet keystone
-usb3_y = 90;                 // USB3 keystone
-dp_y   = 130;                // DisplayPort keystone coupler (same keystone profile)
-usb1_y = 175;                // USB adapter slot 1
-usb2_y = 205;                // USB adapter slot 2
+// Six ports, front to back, centres evenly spaced along Y (from the FRONT edge).
+// ESTIMATE: the column position is a sensible default, not measured against the case/bezel.
+port_x      = 22;            // centre X of every left port, from the left edge. ESTIMATE
+port_y0     = 40;            // centre of the first port (Ethernet). ESTIMATE
+port_pitch  = 42;            // centre-to-centre spacing. Fits the 38 mm USB 2.0 flange with 4 mm to spare.
+// order: 0 Ethernet, 1 USB 3.0 keystone, 2 USB 3.0 keystone, 3 DisplayPort, 4 USB 2.0 panel, 5 USB 2.0 panel
+function port_y(i) = port_y0 + i * port_pitch;
+
+// USB 3.0: two standard keystone jacks. The order link could not be opened, so the exact
+// product is unknown: ESTIMATE that it is the standard keystone body (14.9 x 19.2 opening above).
 
 // ---------- Logitech MX Keys Mini ----------
 // Logitech data sheet: 295.99 W x 131.95 D x 20.97 H, 506.4 g.
@@ -105,22 +132,41 @@ module outline2d() {
 }
 module keystone_open(cx, cy) { crect(cx, cy, ks_w + 2*cut_clr, ks_h + 2*cut_clr); }
 module keystone_pocket(cx, cy) { crect(cx, cy, ks_pocket_w, ks_pocket_h, 1); }
-module usb_slot(cx, cy) { crect(cx, cy, usb_slot_w + 2*cut_clr, usb_slot_h + 2*cut_clr, usb_slot_r); }
 
-// keystone centres (Y from the front edge)
-keystones = [[port_x, eth_y], [port_x, usb3_y], [port_x, dp_y]];
-usb_slots = [[port_x, usb1_y], [port_x, usb2_y]];
+module panel_cut(cx, cy, w, l, pitch) {      // body hole + two screw holes, long axis along Y
+    crect(cx, cy, w + 2*cut_clr, l + 2*cut_clr, 1);
+    for (d = [-pitch/2, pitch/2]) translate([cx, cy + d]) circle(d = screw_clr);
+}
+module nut_pockets(cx, cy, pitch, af) {      // hex nut traps on the rear (relief layer)
+    for (d = [-pitch/2, pitch/2])
+        translate([cx, cy + d]) rotate(30) circle(d = (af + 0.3) / cos(30), $fn = 6);
+}
+
+eth_keystone = (eth_style == "keystone");
 
 module cuts2d() {                    // every through-cut
-    for (k = keystones) keystone_open(k[0], k[1]);
-    for (u = usb_slots) usb_slot(u[0], u[1]);
+    if (eth_keystone) keystone_open(port_x, port_y(0));
+    else panel_cut(port_x, port_y(0), eth_cut_w, eth_cut_l, eth_pitch);
+    keystone_open(port_x, port_y(1));
+    keystone_open(port_x, port_y(2));
+    panel_cut(port_x, port_y(3), dp_cut_w, dp_cut_l, dp_pitch);
+    panel_cut(port_x, port_y(4), usb2_cut_w, usb2_cut_l, usb2_pitch);
+    panel_cut(port_x, port_y(5), usb2_cut_w, usb2_cut_l, usb2_pitch);
     if (riser_slot)
         crect(kb_x + kb_w/2, kb_y + kb_d - riser_from_kb_rear - riser_d/2, riser_w, riser_d, 2);
     if (access_hole)
         crect(kb_x + kb_w/2, access_y + access_d/2, access_w, access_d, access_r);
 }
 module cut_profile() { difference() { outline2d(); cuts2d(); } }
-module relief_profile() { for (k = keystones) keystone_pocket(k[0], k[1]); }
+module relief_profile() {            // rear pockets: keystone ledges and nut traps
+    if (eth_keystone) keystone_pocket(port_x, port_y(0));
+    else nut_pockets(port_x, port_y(0), eth_pitch, eth_nut_af);
+    keystone_pocket(port_x, port_y(1));
+    keystone_pocket(port_x, port_y(2));
+    nut_pockets(port_x, port_y(3), dp_pitch, dp_nut_af);
+    nut_pockets(port_x, port_y(4), usb2_pitch, usb2_nut_af);
+    nut_pockets(port_x, port_y(5), usb2_pitch, usb2_nut_af);
+}
 
 module rails3d() {
     translate([0, 0, plate_t]) linear_extrude(rail_h) difference() {

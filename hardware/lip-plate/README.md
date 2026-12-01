@@ -1,12 +1,18 @@
-# Pithos lip plate (fit-test v0.3)
+# Pithos lip plate (fit-test v0.4)
 
-A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power switch are in the upper-left strip, a power-cable notch and a fan opening are on the right, and the keyboard rests at the front. This version is for checking fit.
+A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power switch are in the upper-left strip, a power-cable notch and a fan opening are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
 
-## What changed since v0.2
+## What changed in v0.4
+
+- **The bridge is gone.** The 15.15 mm strip of plate between the storage access hole and the rear riser slot is removed. They are now **one continuous opening**, and that opening also joins the open U-notch. The stepped outline stays: 240 mm wide for Y 14 to 87.15, then 279.4 mm wide above that. The wider part is the step that locates the keyboard. The keyboard footprint and its position did not move.
+- **Fabrication options.** `kerf` (kerf compensation for the 2D files, default 0), `min_inside_r` (minimum inside radius, default 2 mm, with dog-bone corners on keystone openings), `nut_traps` and `keystone_relief` (print-only features, now separate switches), a new `backer` view and files for a two-layer stack, and a [Fabrication](#fabrication) section.
+
+## What changed in v0.3
+
 
 - **Open area for the BC-250 case.** A U-shaped notch from the hinge-side edge, 13.5 x 7 in (342.9 x 177.8 mm), centred left to right. It is open to the edge, not an enclosed hole. For reference, the nyacom case measured from its STLs is 339 x 175 mm (length x width) ([repo notes](../../docs/archive/closed-case-apache-nyacom/HARDWARE-SINGLE.md)), so it clears the opening by about 2 mm per side if it lies flat. The opening does not depend on those numbers.
 - **Port column rotated 90 degrees** and moved into the upper-left strip (47.6 mm wide). Seven items, evenly spaced 24 mm apart: Ethernet, 2 x USB 3.0, DisplayPort, 2 x USB 2.0, and the power switch.
@@ -22,8 +28,9 @@ A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 case. The nyac
 |---|---|
 | [`lip-plate.scad`](lip-plate.scad) | Parametric OpenSCAD source. All dimensions are named parameters at the top. |
 | [`export/lip-plate.stl`](export/lip-plate.stl) | The slab with the rear pockets (keystone relief and nut traps). For printing. |
-| [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | Through-cut outline, 1:1 in mm. For laser, CNC, or a paper template. |
-| [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets, 1:1 in mm. Only needed for a two-layer cut (see the keystone note). |
+| [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | **Single-layer through-cut profile**, 1:1 in mm: outline, U-notch, merged opening, ports, screw holes, switch, fan, power notch. 19 closed contours, no islands. For laser, CNC, waterjet, or a paper template. |
+| [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets (keystone relief and nut traps), 1:1 in mm. Only for printing or a two-layer stack. |
+| [`export/lip-plate-backer.dxf`](export/lip-plate-backer.dxf), [`.svg`](export/lip-plate-backer.svg) | Backer sheet for a two-layer stack: the cut profile with the pockets cut through. |
 | [`export/preview.png`](export/preview.png) | Labelled top view. |
 | [`preview.py`](preview.py), [`build.sh`](build.sh) | `build.sh` rebuilds everything in `export/`. `preview.py` draws the preview from the exported SVG and the `.scad` parameters. |
 
@@ -61,8 +68,7 @@ The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 Ã
 | Port 6: power switch ("nyan") | 23.8, 131 | round hole O16 | **ESTIMATE** |
 | Power-cable notch (right edge) | X 418.15 to 438.15, Y 208.96 to 233.96 | 25 (Y) x 20 (X), R3 inner corners | **ESTIMATE** |
 | Exhaust fan opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** |
-| Rear riser slot | X 79.375 to 358.775, Y 87.15 to 137.95 | 279.4 x 50.8 | Owner's size; **ESTIMATE** hump outline |
-| Storage access hole | X 99.075 to 339.075, Y 14 to 72 | 240 x 58, 8 mm corners | **ESTIMATE** |
+| **Merged keyboard opening** (storage access hole + riser slot) | Lower part X 99.075 to 339.075, Y 14 to 87.15. Upper part (riser slot) X 79.375 to 358.775, Y 87.15 to 137.95. It runs into the U-notch above Y 117.475. | Lower part 240 x 73.15, front corners R8. Upper part 279.4 x 50.8, front corners R3 (R2 minimum). One step of 19.7 mm per side at Y 87.15 | Widths: **ESTIMATE** (hole), owner's size (slot) with **ESTIMATE** hump outline |
 | Keyboard footprint (not cut) | X 71.08 to 367.07, Y 6 to 137.95 | 295.99 x 131.95 | Logitech data sheet. Position **ESTIMATE** |
 
 The Ethernet keystone can be replaced by the Maixbomr panel cable with `eth_style = "panel"` (pure ESTIMATE, 25 mm hole pitch, 14.5 x 16.5 body hole).
@@ -73,10 +79,13 @@ Nothing overlaps. The tight spots, so you can decide:
 
 | Spot | Margin | Comment |
 |---|---|---|
-| Riser slot and the open area | **They overlap on purpose.** The slot reaches 20.5 mm into the opening. | Merged into one cut-out: the opening has a 279.4 mm wide, 30.3 mm deep tongue below its front edge (Y 87.15 to 117.475). |
-| Riser slot and the storage access hole | 15.15 mm of plate between them | v0.2's hole (Y 20 to 90) would have hit the slot, so it moved forward and shrank to 58 mm deep. |
-| Storage access hole and the front edge | 14 mm | |
-| Keyboard overhang | **The keyboard's rear 20.5 mm (and its raised hump) hangs over the opening.** The front 85% rests on the plate. | Front margin went from 12 to 6 mm to keep this down. Check the keyboard is stable. |
+| The merged opening and the open U-notch | **They overlap on purpose.** The riser part reaches 20.5 mm into the notch. | One cut-out. Below Y 117.475 it is a 279.4 mm wide, 30.3 mm deep tongue; below that, a 240 mm wide, 73.15 mm deep part. |
+| Front strip (the only plate between the opening and the front edge) | **14 mm wide**, full width | It is the one link between the left and right halves at the front, over a 240 mm span. Supported along the front lip. **Fragile spot:** flex under keyboard weight if the plate is not resting on the lip. `access_y` raises it. |
+| Plate left of the opening | 99.1 mm (Y 14 to 87.15), 79.4 mm (Y 87.15 to 117.5), then the 47.6 mm strip | Solid, no thin web. |
+| Plate right of the opening | 99.1 mm, 79.4 mm, then 47.6 mm (27.6 mm at the power notch) | Same. |
+| Keyboard support | 8 mm of the keyboard's front edge on the front strip, and a 28 mm ledge on each side (X 71.08 to 99.075, Y 14 to 87.15), plus 8.3 mm side ledges up to Y 117.5 | The keyboard bridges the 240 mm opening between the side ledges. It is rigid, so this should be fine. Check the rocking. |
+| Keyboard overhang | **The keyboard's rear 20.5 mm (and its raised hump) hangs over the opening.** | Front margin is 6 mm (was 12 in v0.2). |
+| Keying features | Keyboard footprint unchanged. The step at Y 87.15 and the side ledges are intact. `kb_rails` rails (print only, X 67.58 to 70.08 on the left and 368.07 to 370.57 on the right, Y 6 to 115.5) stand on solid plate | |
 | USB 2.0 flanges and the strip edges | the hole nut traps sit **4.9 mm** from the plate's left edge and 4.9 mm from the opening | The flange is 38 mm long in a 47.6 mm strip. Tight, but the strip is a full 3.175 mm thick. |
 | Neighbouring ports | 4.5 mm between keystone pockets, 8 mm keystone to DisplayPort, about 10 mm for the rest | Pitch 24 mm. |
 | Switch hole and the left edge / opening | 15.7 mm each side | |
@@ -91,9 +100,10 @@ Nothing overlaps. The tight spots, so you can decide:
 | Group | Names | Default |
 |---|---|---|
 | Plate | `plate_w`, `plate_d`, `plate_t`, `corner_r`, `fit_gap`, `cut_clr` | 438.15, 295.275, 3.175, 3, 0, 0.1 |
+| Fabrication | `kerf`, `min_inside_r`, `min_web`, `keystone_relief`, `nut_traps` | 0, 2, 3 (warnings only), true, true |
 | Open area | `open_w`, `open_d`, `open_r` (`open_x`, `open_y`, `strip_w` are derived) | 342.9, 177.8, 5 |
 | Port column | `port_rot`, `port_x`, `port_y_top`, `port_pitch` | 90, strip centre, 275, 24 |
-| Keystone | `ks_w`, `ks_h`, `ks_ledge`, `keystone_relief`, `ks_pocket_w`, `ks_pocket_h` | 14.9, 19.2, 1.6, true, 19.45, 24.1 |
+| Keystone | `ks_w`, `ks_h`, `ks_ledge`, `ks_pocket_w`, `ks_pocket_h` | 14.9, 19.2, 1.6, 19.45, 24.1 |
 | USB 2.0 panel | `usb2_pitch`, `usb2_flange_w`, `usb2_flange_l`, `usb2_cut_w`, `usb2_cut_l`, `usb2_nut_af`, `screw_clr` | 30, 11.2, 38, 8, 15.5, 6.5, 3.2 |
 | DisplayPort panel | `dp_pitch`, `dp_flange_l`, `dp_flange_w`, `dp_cut_w`, `dp_cut_l`, `dp_nut_af` | 27, 35, 12, 7, 18, 5.5 |
 | Ethernet | `eth_style` ("keystone" or "panel"), `eth_pitch`, `eth_cut_w`, `eth_cut_l`, `eth_nut_af` | keystone |
@@ -102,7 +112,7 @@ Nothing overlaps. The tight spots, so you can decide:
 | Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan_gap` | 1, 40, 32, 38, 3.4, strip centre, 160, 6 |
 | Keyboard | `kb_w`, `kb_d`, `kb_h`, `kb_front_margin`, `kb_rails` | 295.99, 131.95, 20.97, 6, false |
 | Riser slot | `riser_slot`, `riser_len`, `riser_wid`, `riser_rear_inset` | true, 279.4, 50.8, 0 |
-| Access hole | `access_hole`, `access_w`, `access_d`, `access_y`, `access_r` | true, 240, 58, 14, 8 |
+| Access hole (merged) | `access_hole`, `merge_access_riser`, `access_w`, `access_y`, `access_r` (`access_d` only when not merged) | true, true, 240, 14, 8 |
 
 Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Extra fans stack toward the front of the plate. The script prints a warning if the fan is wider than the right strip.
 
@@ -136,14 +146,15 @@ Everything not taken directly from a data sheet or from the owner:
 7. The power-cable notch (25 x 20, position).
 8. The fan: 40 mm, O38 opening, M3-class screw holes, position.
 9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
-10. Opening corner radius, rear nut-trap hex pockets, keyboard position (front margin 6 mm), storage access hole, plate corner radius.
+10. Fabrication numbers: the 2 mm minimum inside radius, the 3 mm `min_web`, kerf values, bed size and material notes in the Fabrication section.
+11. Opening corner radius, rear nut-trap hex pockets, keyboard position (front margin 6 mm), storage access hole, plate corner radius.
 
 ## Keystone note: 3.175 mm is too thick as a plain hole
 
 A keystone jack's latch and hook grip a panel about **1.6 mm** thick (1.5 to 1.6 mm in the sources). In a 3.175 mm plate with a plain through hole, the jack will not latch, or it pops out.
 
-- **STL (3D print):** the file keeps a 1.6 mm ledge on the top face and cuts a **rear relief pocket** (19.45 x 24.1 mm, ESTIMATE margin, 1.575 mm deep) under each keystone. The jacks snap in from the top face. Turn it off with `keystone_relief = false`. Hex nut traps of the same depth go under each panel-port screw hole, which also leaves 1.6 mm of plate for the screws to cross.
-- **DXF/SVG (flat sheet):** the through-cut file is only correct for **1.5 to 1.6 mm sheet**. For a 1/8 in cut, make it from two layers: a 1.6 mm top sheet with `lip-plate-cut`, and a 1.575 mm backer that uses the cut file plus the rear pocket outlines. Or print the STL.
+- **STL (3D print):** with `keystone_relief = true` (default) the file keeps a 1.6 mm ledge on the top face and cuts a **rear relief pocket** (19.45 x 24.1 mm, ESTIMATE margin, 1.575 mm deep) under each keystone. The jacks snap in from the top face. Turn it off with `keystone_relief = false`. With `nut_traps = true` (default) hex nut traps of the same depth go under each panel-port screw hole, which also leaves 1.6 mm of plate for the screws to cross.
+- **DXF/SVG (flat sheet):** the through-cut file is only correct for **1.5 to 1.6 mm sheet**. For a 1/8 in cut, make it from two layers: a 1.6 mm top sheet from `lip-plate-cut`, and a backer of the remaining thickness (1.575 mm for 1/8 in) from `lip-plate-backer`. Or print the STL. The script prints a NOTE if a single thick sheet would stop the jacks latching.
 - **StarTech USB 2.0 screws:** the supplied 4-40 screws are 6.5 mm long. The flange is about 3 mm, so a 3.175 mm plate leaves almost nothing for the nut. The nut traps fix this by cutting the plate down to 1.6 mm under the nut. If it is still tight, use 4-40 x 10 mm screws.
 - The jack's face stands about 8 mm above the plate top and the body about 28 mm below it. Leave room under the plate. Port spacing is 42 mm, so neighbouring pockets do not collide.
 
@@ -173,9 +184,38 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 4. Snap in each keystone jack from the top face. It should click and not rattle. If it will not latch, check the ledge is 1.6 mm. Adjust `ks_ledge`.
 5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power switch. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
 6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
-7. Reach the storage access hole through the keyboard footprint and check you can still pull out the stored cables.
+7. Reach the storage through the merged opening under the keyboard and check you can still pull out the stored cables.
 8. Route the AC cord through the power notch and mount the fan. Check the fan holes against the real fan.
 9. Write the real numbers back into the parameters and remove the ESTIMATE marks.
+
+## Fabrication
+
+All figures here are **ESTIMATE**s until you have tried them on your machine.
+
+### 3D print
+
+- **Material:** PETG or ASA. PLA softens in a hot car.
+- **Size:** the plate is 438 x 295 mm, which **does not fit a 350 mm bed**. You need a bed of about 440 x 300 mm or more, or the plate has to be split into two or three pieces and joined (the script has no split option yet).
+- **Orientation:** flat, **upside down** (the top face on the bed). The keystone ledges become the first layers, and the rear pockets and nut traps open upward, so nothing needs supports or bridging.
+- **Settings:** 0.2 mm layers, 4 walls, 15 to 25% infill (at 3.175 mm thick the plate is nearly all walls). Use a brim, and print in an enclosure for ASA. A flat 440 mm part warps.
+- **Fit:** printers run 0.2 to 0.4 mm large on holes. `cut_clr` (0.1) is the extra clearance for every opening. Adjust it after the first test piece. Relief pockets and nut traps stay on (`keystone_relief`, `nut_traps`).
+- Optional keyboard rails: `kb_rails = true`.
+
+### Laser or CNC cut (wood, acrylic, aluminum, steel)
+
+1. Set `plate_t` to your sheet thickness, `keystone_relief = false`, `nut_traps = false`. Set `kerf` (see below). Export `view="cut"`. The command is in `build.sh`'s header comment.
+2. **Materials:** cast acrylic (1/8 in), 3 mm Baltic birch plywood, aluminum plate (CNC or waterjet; a CO2 laser will not cut it), or steel sheet (fiber laser, 1.5 mm and up). Thin sheet flexes across 438 x 295 mm, so 3 mm is a better choice than 1.5 mm for the plate itself.
+3. **Kerf:** `kerf` is the width of material the process removes. The toolpath is offset by half of it: the outside edge goes out, every hole shrinks, so the finished part comes out at the nominal size. Default 0 (nominal sizes). A CO2 laser on 3 mm acrylic is typically 0.15 to 0.25 mm. Cut a test square and measure it. Applies to the 2D files only (`cut`, `relief`, `backer`), not to the STL.
+4. **Bit size:** `min_inside_r` (default 2 mm) is the smallest inside corner radius on the rectangular openings. It suits a 1/8 in (radius 1.59 mm) or 4 mm end mill, and is fine for a laser. The keystone openings get **dog-bone** corners instead of rounded ones, because the jack body has square corners. The small screw holes (3.2 and 3.4 mm) and the 16 mm switch hole are round and should be drilled or plunged. Raise `min_inside_r` for a bigger bit.
+5. **Webs:** the thinnest plate left between openings is 4.8 mm beside the fan opening and 4.9 mm beside the USB 2.0 nut trap (print only). A cut plate has no nut traps, so the plate beside the USB 2.0 screw holes is about 7 mm. For laser acrylic keep webs at 1.5 times the thickness or more (about 4.8 mm at 1/8 in). `min_web` (default 3) only triggers console warnings.
+
+### Which ports work at which thickness
+
+| Thickness | Keystone jacks (Ethernet, 2 x USB 3.0) | Panel ports (2 x StarTech USB 2.0, DisplayPort) | Switch and fan |
+|---|---|---|---|
+| 1.5 to 1.6 mm (16 ga steel, aluminum sheet) | Work as cut | Work. The 6.5 mm StarTech screws leave plenty of thread | Work |
+| 3 mm (1/8 in acrylic, 3 mm ply, 3 mm aluminum) | **Do not latch** in a plain hole. Use the two-layer stack (1.6 mm top sheet from `cut`, backer from `backer`) or print | Work with 4-40 x 10 mm screws (the supplied screws are too short for a 3 mm plate plus the 3 mm flange) | Work |
+| 3.175 mm plate printed | Work with `keystone_relief = true` | Work with `nut_traps = true`, or with longer screws | Work |
 
 ## Open questions
 
@@ -186,3 +226,4 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 5. **Keyboard retention method**, and whether it is acceptable for the keyboard's rear 20.5 mm to overhang the opening.
 6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.
 7. **Which momentary switch?** The hole is 16 mm until you pick one.
+8. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.

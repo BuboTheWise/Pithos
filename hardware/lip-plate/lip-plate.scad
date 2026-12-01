@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.4 (flat slab)
+// Pithos lip plate, fit-test v0.4c (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -28,6 +28,23 @@
 //        "relief" : 2D outline of the rear pockets (keystone relief, nut traps; second layer)
 //        "backer" : 2D profile of the BACKER sheet of a two-layer stack (cut profile with the pockets as through holes)
 view = "3d";
+
+// =====================================================================================
+// POWER BUTTON (change the button size here)
+// Ulincos U16F5 latching push button, stainless, red LED ring (Amazon B07FWSWTJR, from the listing):
+// 16 mm (5/8 in) mounting hole, M16 x 1 mm thread, head 18 mm, button 9 mm, 35 mm deep with the
+// contacts, 5 A / 250 VAC, 1NO1NC latching, IP67 with rubber O-ring, LED 12 V 15 mA on separate lugs.
+// Override from the command line: openscad -D sw_hole_d=22 ...   or   ./build.sh -D sw_hole_d=22
+// =====================================================================================
+sw_hole_d   = 16;            // POWER BUTTON HOLE DIAMETER. Nominal thread diameter of the switch (listing: 16 mm).
+                             // cut_clr (0.1 per side) is added on top, so the cut hole is 16.2 mm. Use 16 for a
+                             // 16 mm switch. Alternates: 22 for a 22 mm rocker (GQ22 / Gebildet), 12 for a 12 mm
+                             // pushbutton, 19 for a 19 mm one. The position (port 6) and the web checks follow it.
+sw_head_d   = 18;            // Head / flange diameter (listing: 18 mm). Reference only: drawn on the preview and used
+                             // in the web checks. It sits above the plate and is not cut. Set it to the head of the alternate.
+sw_nut_relief = false;       // PRINT only: true = also cut a hex pocket under the plate for the nut (only if the thread is
+                             // too short for 3.175 mm; an M16 switch thread is usually 12 mm or more, so leave it off)
+sw_nut_af   = 19;            // ESTIMATE: M16 x 1 hex nut across flats (about 19). Not in the listing. Used only when sw_nut_relief = true
 
 $fn = 48;
 
@@ -114,14 +131,6 @@ function port_y(i) = port_y_top - i * port_pitch;
 
 // USB 3.0: two standard keystone jacks. The order link could not be opened, so the exact
 // product is unknown: ESTIMATE that it is the standard keystone body (14.9 x 19.2 opening above).
-
-// ---------- Power switch ("nyan" momentary, hex-nut mounted) ----------
-// The nyacom case design offers 12 mm and 16 mm ("M16") switch panels. A 16 mm round panel-mount
-// momentary pushbutton with a hex locking nut is the common part, so the default is a 16 mm hole.
-// ESTIMATE: set sw_hole_d = 12 for a 12 mm switch. The exact part has not been picked.
-sw_hole_d   = 16;            // ESTIMATE: mounting hole diameter
-sw_nut_relief = false;       // true = also cut a hex nut pocket on the rear (needed only if the thread is short)
-sw_nut_af   = 19;            // ESTIMATE: hex nut across flats, used only when sw_nut_relief = true
 
 // ---------- Right edge: power-cable notch ----------
 // For the AC cord coming out of the Apevia ITX-PFC500W's inlet (IEC C14, so a C13 cord end).
@@ -309,4 +318,8 @@ if (!keystone_relief && plate_t > ks_ledge + 0.3)
     echo("NOTE: no keystone relief and the plate is thicker than the 1.6 mm ledge. Keystone jacks will not latch. Use a two-layer stack, relief, or thinner sheet.");
 if ((strip_w - fan_open_d) / 2 < min_web) echo("NOTE: web beside the fan opening is thinner than min_web");
 if (port_x - usb2_pitch/2 - screw_clr/2 < min_web) echo("NOTE: USB 2.0 screw hole is closer to the left edge than min_web");
+if ((strip_w - sw_hole_d - 2*cut_clr) / 2 < min_web) echo("NOTE: web beside the switch hole is thinner than min_web");
+if (port_pitch - (sw_hole_d/2 + cut_clr) - usb2_flange_w/2 < min_web) echo("NOTE: the switch hole is closer to the USB 2.0 flange above it than min_web");
+if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
+if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");
 if (strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");

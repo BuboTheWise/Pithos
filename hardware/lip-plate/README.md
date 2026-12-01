@@ -27,12 +27,14 @@ A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 case, under th
 
 | Port | Part | Qty | Source |
 |---|---|---|---|
-| USB 2.0 | StarTech **USBPNLAFAM1**, 1 ft panel-mount USB-A female to A male | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA) |
-| USB 3.0 | Snap-in USB 3.0 A-to-A keystone jack | 2 | Short link `a.co/d/00kdfdrl`. It could not be opened from the build box, so the exact product is **unknown**. The plate assumes a standard keystone body. **ESTIMATE** |
-| DisplayPort | **MysRuida** 1 ft DP 1.4 panel-mount extension cable, $14.99 (Up Angle style on the fetched page; Left, Straight, Down and Right also exist) | 1 | [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD) (short link `a.co/d/0bpzUMJe`) |
-| Ethernet | Default: a standard RJ45 keystone jack. Option: **Maixbomr Ma-194** 2-pack, 90 degree Cat6 RJ45 panel-mount cable, 30 cm | 1 (or 1 of the 2-pack) | [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) (short link `a.co/d/04Cmk4vX`) |
+| USB 2.0 | StarTech **USBPNLAFAM1**, 1 ft panel-mount USB-A female to A male, $6.95 each | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA) |
+| USB 3.0 | Snap-in USB 3.0 A-to-A keystone jack. Standard keystone body. **[UNVERIFIED]**: the listing could not be fetched, so there is no ASIN | 2 | No product link yet |
+| DisplayPort | **MysRuida** 1 ft DP 1.4 panel-mount extension cable, $14.99 (Up Angle style on the fetched page; Left, Straight, Down and Right also exist) | 1 | [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD) |
+| Ethernet | Default: a generic Cat6 keystone jack, **ASIN TBD**. Option: **Maixbomr Ma-194** 2-pack, 90 degree Cat6 RJ45 panel-mount cable, 30 cm, $9.39 | 1 (or 1 of the 2-pack) | Default has no listing. Option: [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) |
 
 Set `eth_style = "keystone"` (default) or `"panel"` in `lip-plate.scad`. The Maixbomr listing gives **no flange or hole sizes**, so the `"panel"` option is a pure ESTIMATE until the part arrives. The angle style (Right, Down, Up) only changes where the cable goes, not the cutout.
+
+The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 × 11-5/8 in**. Panel screws are **4-40 × 6.5 mm** (supplied with each StarTech cable); use **4-40 × 10 mm** if those are short, with **4-40 hex nuts** in the rear traps. Case magnets and the keyboard are in [HARDWARE.md](../../docs/HARDWARE.md), not in this port list.
 
 ## Cutout coordinates (mm, centres)
 
@@ -53,7 +55,7 @@ Other cutouts and the keyboard (unchanged from v0.1, all ESTIMATE positions):
 |---|---|---|
 | Rear riser slot | 219.1, 132.95 | 270 x 10 |
 | Storage access hole | 219.1, 65 | 240 x 70, 8 mm corners |
-| Keyboard footprint (not cut) | X 71.08 to 367.07, Y 12 to 143.95 | 295.99 x 131.95 (Logitech) |
+| Keyboard footprint (not cut) | X 71.08 to 367.07, Y 12 to 143.95 | 295.99 x 131.95, 20.97 mm high (Logitech MX Keys Mini) |
 
 Clearances between neighbouring ports (edge to edge, counting the larger of flange and rear pocket): 17.9 mm between Ethernet and the first USB 3.0, 17.9 mm between the USB 3.0 jacks, 12.5 mm to the DisplayPort flange, 5.5 mm to the first USB 2.0 flange, and 4 mm between the USB 2.0 flanges. The column is 28 mm from the front edge and 26 mm from the rear edge, and 71 mm from the keyboard footprint at the left.
 

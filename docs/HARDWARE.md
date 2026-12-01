@@ -41,9 +41,9 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 | # | Part | Qty | Link | Price (USD) | Notes |
 |---|---|---|---|---|---|
 | 8 | **ARZOPA A1M 17.3"** 1080p portable monitor | 1 | [Amazon B0H8FCP8YT](https://www.amazon.com/dp/B0H8FCP8YT) | 109.99 | Mounted in the lid. Matte panel. Two full-function USB-C ports and a mini-HDMI input. About 8 W; needs at least 5 V 2.4 A. **[UNVERIFIED]** until tested on a built unit. |
-| 9 | **Logitech MX Keys Mini** keyboard | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color) | 75.99 | Bluetooth or USB-C wired. Its rear riser drops through a slot in the lip plate so it lies flat. |
-| 10 | Mouse | 1 | Any small Bluetooth mouse (the reference kit uses a Logitech Pebble) | — | |
-| 11 | Self-adhesive N52 neodymium disc magnets, 12×2 mm (50-pack) | 1 | [Amazon B0G56BRJ83](https://www.amazon.com/dp/B0G56BRJ83) | 24.99 | Holds the monitor in the lid: about four discs at the corners, inboard of the kickstand strip and clear of the speaker grille. |
+| 9 | **Logitech MX Keys Mini** keyboard | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color) | 75.99 | 295.99 × 131.95 × 20.97 mm. Bluetooth or USB-C wired. Its rear riser drops through a slot in the lip plate so it lies flat. |
+| 10 | **Logitech Pebble** mouse | 1 | Already owned | — | Bluetooth. No new purchase. |
+| 11 | **AplysiaTech** 1 in N52 neodymium disc magnets (16-pack) | 1 | [Amazon B0DWS3Z1MQ](https://www.amazon.com/dp/B0DWS3Z1MQ) | 25.19 | Used on the case and the monitor lid. Test polarity before sticking any disc down. |
 | 12 | **3M VHB 5952** tape, 1/2 in × 15 ft | 1 | [Amazon B01BT0A6MG](https://www.amazon.com/dp/B01BT0A6MG) | 12.54 | Only where something bonds to the polypropylene case. |
 | 13 | **3M Primer 94** pens (10-pack) | 1 | [Amazon B005LDKZ2Y](https://www.amazon.com/dp/B005LDKZ2Y) | 21.63 | Polypropylene needs primer for VHB to hold. |
 | 14 | Monitor screen protection | 1 | **PLACEHOLDER**: a removable filter or framed acrylic sheet | TBD | **Nothing may stick to the LCD.** The lid closes on the screen. |
@@ -59,13 +59,16 @@ The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) ha
 | 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
 | 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.2, 17.25 x 11.625 x 0.125 in; ESTIMATE dimensions until measured) | Cutouts for the BC-250, keystones and keyboard riser. |
 | 17 | Power inlet keystone / panel inlet, IEC **C14**, fused | 1 | **PLACEHOLDER**: C14 keystone or snap-in inlet with a 5×20 mm **6.3 A slow-blow** fuse, plus a short C13 lead to the PSU | Right bezel. The only power entry. Earth must stay bonded. |
-| 18 | Ethernet keystone pigtail | 1 | **PLACEHOLDER**: Cat6 RJ45 keystone coupler + 0.3 m patch. Alternative: Maixbomr 90-degree Cat6 panel-mount cable, 30 cm, 2-pack ([Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7)) | Left bezel. The lip plate defaults to a keystone (`eth_style`). |
-| 19 | USB 3.0 keystone pigtails | 2 | **PLACEHOLDER**: USB-A 3.0 female keystone to male, ~0.3 m. Plus **2 x USB 2.0**: StarTech USBPNLAFAM1 1 ft panel-mount A-female to A-male ([Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA)) | Left bezel. Keyboard dongle, content disk, flash drives. The two USB 2.0 panel ports are on the lip plate. |
-| 20 | DisplayPort panel-mount cable | 1 | **MysRuida** 1 ft DP 1.4 panel-mount extension cable ([Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD)), plus a short cable from the board's DP | Left bezel, for an external monitor. |
+| 18 | Cat6 keystone jack | 1 | **ASIN TBD**: generic Cat6 keystone. Optional alternative: Maixbomr 90-degree Cat6 panel-mount cable, 30 cm, 2-pack, [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7), $9.39 | Left column. The lip plate defaults to a keystone (`eth_style`). The 2-pack is only the panel-mount option. |
+| 19 | USB 3.0 keystone jack | 2 | Standard keystone body. The listing could not be fetched, so the **ASIN is unverified** **[UNVERIFIED]** | Snap-in jacks on the lip plate. |
+| 20 | **MysRuida** DisplayPort panel-mount extension | 1 | 1 ft DP 1.4, [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD), $14.99, plus a short cable from the board's DP | Left column, for an external monitor. |
 | 21 | Active DisplayPort to mini-HDMI adapter or cable | 1 | Active DP-to-HDMI, mini-HDMI plug, about 0.5 m, slack through the hinge | The BC-250's only video output is DisplayPort, and the A1M's video input is mini-HDMI, so the adapter has to be active. Sleeve it through the hinge. **[UNVERIFIED]** with the A1M. |
 | 22 | **CRJ** SATA-power-to-USB adapter, plus a USB-A to USB-C cable | 1 | [Amazon B0DVS5HNG9](https://www.amazon.com/dp/B0DVS5HNG9) on the PSU's SATA lead; USB-A to USB-C into the monitor | Feeds the A1M's power port (at least 5 V 2.4 A). This lead powers the monitor only. Do not power the board from a SATA or Molex adapter. **[UNVERIFIED]** until the A1M is tested. |
 | 23 | **CRJ** 24-inch SATA power extension (optional) | 1 | [Amazon B0711M91D4](https://www.amazon.com/dp/B0711M91D4) | Use if the PSU's SATA lead does not reach the monitor adapter. |
 | 24 | Thermal pads for the back-side GDDR6 | 1 | **PLACEHOLDER**: 1-2 mm pads | The board has **no VRAM or VRM sensors**. |
+| 25 | **StarTech USBPNLAFAM1** USB 2.0 panel-mount extension, 1 ft | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA), $6.95 each | A-female to A-male. The supplied screws are 4-40 × 6.5 mm. |
+| 26 | 4-40 screws and 4-40 hex nuts | 1 set | 6.5 mm screws come with the StarTech cables (row 25). Fallback: 4-40 × 10 mm screws, plus 4-40 hex nuts. No separate ASIN | For the panel-port flanges and the rear nut traps. |
+| 27 | 1/8 in (3.175 mm) acrylic or similar sheet | 1 | 17-1/4 × 11-5/8 in blank for the test plate. No ASIN | Cut stock for the lip-plate fit test. Finished size and the design link are row 16. |
 
 ### Known cost
 

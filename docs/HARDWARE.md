@@ -50,14 +50,14 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 
 ### Bezels, ports and cables
 
-The nyacom case sits between two printed side bezels that center it in the Koah. The bezels carry **keystone openings**, so every external port is a native connector on a short keystone pigtail. Power goes on the right bezel; USB, video and Ethernet on the left. A printed plate around the case lip covers the base and has cutouts for the board, the keystones and the keyboard.
+The nyacom case sits between two printed side bezels that center it in the Koah. The lip plate has an open notch for the case, the left-hand ports and the power switch sit in the left strip, and the AC cord leaves through a notch in the right edge.
 
 The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) has two full-function USB-C ports and a mini-HDMI input, draws about 8 W, and needs at least 5 V 2.4 A. The BC-250's only video output is DisplayPort, so video needs an active DP-to-HDMI (mini-HDMI) adapter or cable. Power comes from the PSU's SATA lead, not from that video cable.
 
 | # | Part | Qty | Spec | Notes |
 |---|---|---|---|---|
 | 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
-| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.2, 17.25 x 11.625 x 0.125 in; ESTIMATE dimensions until measured) | Cutouts for the BC-250, keystones and keyboard riser. |
+| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.3, 17.25 x 11.625 x 0.125 in). Open U-notch for the nyacom case along the hinge edge, port column and power switch in the upper-left strip, power-cable notch and fan opening on the right. Dimensions marked ESTIMATE until measured. | Open notch for the BC-250 case, ports, power switch, cord notch, fan and keyboard riser slot. |
 | 17 | Power inlet keystone / panel inlet, IEC **C14**, fused | 1 | **PLACEHOLDER**: C14 keystone or snap-in inlet with a 5×20 mm **6.3 A slow-blow** fuse, plus a short C13 lead to the PSU | Right bezel. The only power entry. Earth must stay bonded. |
 | 18 | Cat6 keystone jack | 1 | **ASIN TBD**: generic Cat6 keystone. Optional alternative: Maixbomr 90-degree Cat6 panel-mount cable, 30 cm, 2-pack, [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7), $9.39 | Left column. The lip plate defaults to a keystone (`eth_style`). The 2-pack is only the panel-mount option. |
 | 19 | USB 3.0 keystone jack | 2 | Standard keystone body. The listing could not be fetched, so the **ASIN is unverified** **[UNVERIFIED]** | Snap-in jacks on the lip plate. |
@@ -69,6 +69,8 @@ The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) ha
 | 25 | **StarTech USBPNLAFAM1** USB 2.0 panel-mount extension, 1 ft | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA), $6.95 each | A-female to A-male. The supplied screws are 4-40 × 6.5 mm. |
 | 26 | 4-40 screws and 4-40 hex nuts | 1 set | 6.5 mm screws come with the StarTech cables (row 25). Fallback: 4-40 × 10 mm screws, plus 4-40 hex nuts. No separate ASIN | For the panel-port flanges and the rear nut traps. |
 | 27 | 1/8 in (3.175 mm) acrylic or similar sheet | 1 | 17-1/4 × 11-5/8 in blank for the test plate. No ASIN | Cut stock for the lip-plate fit test. Finished size and the design link are row 16. |
+| 28 | Momentary power switch (optional) | 1 | **PLACEHOLDER**: 16 mm round panel-mount normally-open momentary pushbutton with hex nut. Not picked yet | Lip plate hole is 16 mm by default (`sw_hole_d`). Wire between the PSU's PS_ON and GND, as in the nyacom design. |
+| 29 | 40 mm exhaust fan (optional) | 1 | **PLACEHOLDER**: 40 mm, M3 screws on a 32 mm square | Right strip of the lip plate (`fan_*`). |
 
 ### Known cost
 
@@ -82,18 +84,19 @@ Rows 2-5 and 8-13 come to about **US $451**. Add the BC-250, the two drives (~$1
   │   ARZOPA A1M 17.3" (magnets)     │
   └──────────────────────────────────┘
   ════════════ hinge ═════════════════
-  ┌──────────────────────────────────┐
-  │ [L bezel] nyacom case [R bezel]  │  BC-250 + Apevia PSU at the hinge
-  │  RJ45 USB DP       fan    C14    │  keystone ports on the bezels
-  │──────────────────────────────────│
-  │   lip plate + MX Keys Mini       │
-  │   cable storage under the plate  │
-  └──────────────────────────────────┘
+  ┌─┬────────────── hinge edge ───────┬─┐
+  │P│  OPEN: nyacom case stands here  │F│   P = ports + power switch (left strip)
+  │P│  (342.9 x 177.8 mm U-notch)     │ │   F = fan opening, cord notch (right strip)
+  │P├─────┐ riser slot ┌──────────────┤ │
+  │ │     └────────────┘              │ │
+  │ │   MX Keys Mini + storage hole   │ │
+  └─┴─────────────────────────────────┴─┘
+                 front
 ```
 
 - **Airflow.** The nyacom case's fan pulls air through the stock heatsink. With the lid open, the case's air exchanges freely with the room. Keep the fan intake and exhaust clear of the lid, the foam and the cable storage.
 - **Lid-closed means off.** Never run it closed: 220-370 W of heat has nowhere to go.
-- **Cable storage.** Spare cables, adapters and small tools ride under the plate. Add foam dividers so nothing rattles into the fan.
+- **Cable storage.** Spare cables, adapters and small tools ride under the plate. The spare-parts access hole is under the keyboard, in the front of the plate. Add foam dividers so nothing rattles into the fan.
 - **Monitor storage.** The lid closes onto the screen. Pad the lid and protect the screen without anything sticking to it (row 14).
 
 ## Power

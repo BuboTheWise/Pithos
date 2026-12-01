@@ -1,27 +1,36 @@
-# Pithos lip plate (fit-test v0.2)
+# Pithos lip plate (fit-test v0.3)
 
-A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 case, under the keyboard and beside the nyacom case. This first version is only for checking fit. It has the left-side port column and the front keyboard area, and nothing else.
+A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power switch are in the upper-left strip, a power-cable notch and a fan opening are on the right, and the keyboard rests at the front. This version is for checking fit.
 
-**Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Check them against the real parts, then edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
+**Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
+
+## What changed since v0.2
+
+- **Open area for the BC-250 case.** A U-shaped notch from the hinge-side edge, 13.5 x 7 in (342.9 x 177.8 mm), centred left to right. It is open to the edge, not an enclosed hole. For reference, the nyacom case measured from its STLs is 339 x 175 mm (length x width) ([repo notes](../../docs/archive/closed-case-apache-nyacom/HARDWARE-SINGLE.md)), so it clears the opening by about 2 mm per side if it lies flat. The opening does not depend on those numbers.
+- **Port column rotated 90 degrees** and moved into the upper-left strip (47.6 mm wide). Seven items, evenly spaced 24 mm apart: Ethernet, 2 x USB 3.0, DisplayPort, 2 x USB 2.0, and the power switch.
+- **Power switch hole** for the "nyan" momentary switch.
+- **Power-cable notch** in the right edge, in the middle of the high-Y half.
+- **Exhaust fan opening**, one 40 mm fan to start, in the right strip.
+- **Rear riser slot** is now 11 x 2 in (279.4 x 50.8 mm) and merges with the open notch.
+- Keyboard moved 6 mm closer to the front edge (front margin 12 to 6 mm). The storage access hole moved forward and got shorter.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | [`lip-plate.scad`](lip-plate.scad) | Parametric OpenSCAD source. All dimensions are named parameters at the top. |
-| [`export/lip-plate.stl`](export/lip-plate.stl) | The slab with the keystone rear relief pockets. For printing. |
+| [`export/lip-plate.stl`](export/lip-plate.stl) | The slab with the rear pockets (keystone relief and nut traps). For printing. |
 | [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | Through-cut outline, 1:1 in mm. For laser, CNC, or a paper template. |
-| [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets (keystone relief and nut traps), 1:1 in mm. Only needed for a two-layer cut (see the keystone note). |
-| [`export/preview.png`](export/preview.png) | Preview with dimension callouts. |
-| [`preview.py`](preview.py) | Regenerates the preview from the exported SVGs and the `.scad` parameters. |
-| [`build.sh`](build.sh) | Regenerates everything in `export/`. |
+| [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets, 1:1 in mm. Only needed for a two-layer cut (see the keystone note). |
+| [`export/preview.png`](export/preview.png) | Labelled top view. |
+| [`preview.py`](preview.py), [`build.sh`](build.sh) | `build.sh` rebuilds everything in `export/`. `preview.py` draws the preview from the exported SVG and the `.scad` parameters. |
 
 ## Frame and size
 
-- Viewed from above, with the user sitting at the front edge. Origin is the **front-left corner**. +X goes to the user's right, +Y goes away from the user. "Left" means the X = 0 edge.
-- **438.15 x 295.275 x 3.175 mm** (17.25 x 11.625 x 0.125 in). The size comes from the owner's measurement of the bezel's inner lip. Corner radius 3 mm is an ESTIMATE.
+- Viewed from above, user at the front edge. Origin is the **front-left corner**. +X goes to the user's right, +Y goes away from the user toward the hinge. "Left" means the X = 0 edge.
+- **438.15 x 295.275 x 3.175 mm** (17.25 x 11.625 x 0.125 in), from the owner's measurement of the bezel's inner lip. The 3 mm outer corner radius is an ESTIMATE.
 
 ## Parts
 
@@ -30,36 +39,80 @@ A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 case, under th
 | USB 2.0 | StarTech **USBPNLAFAM1**, 1 ft panel-mount USB-A female to A male, $6.95 each | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA) |
 | USB 3.0 | Snap-in USB 3.0 A-to-A keystone jack. Standard keystone body. **[UNVERIFIED]**: the listing could not be fetched, so there is no ASIN | 2 | No product link yet |
 | DisplayPort | **MysRuida** 1 ft DP 1.4 panel-mount extension cable, $14.99 (Up Angle style on the fetched page; Left, Straight, Down and Right also exist) | 1 | [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD) |
+| Switch | "nyan" momentary power switch, hex-nut mounted, round panel hole | 1 | **Not picked yet.** Default hole 16 mm. **ESTIMATE** |
 | Ethernet | Default: a generic Cat6 keystone jack, **ASIN TBD**. Option: **Maixbomr Ma-194** 2-pack, 90 degree Cat6 RJ45 panel-mount cable, 30 cm, $9.39 | 1 (or 1 of the 2-pack) | Default has no listing. Option: [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) |
 
 Set `eth_style = "keystone"` (default) or `"panel"` in `lip-plate.scad`. The Maixbomr listing gives **no flange or hole sizes**, so the `"panel"` option is a pure ESTIMATE until the part arrives. The angle style (Right, Down, Up) only changes where the cable goes, not the cutout.
 
 The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 × 11-5/8 in**. Panel screws are **4-40 × 6.5 mm** (supplied with each StarTech cable); use **4-40 × 10 mm** if those are short, with **4-40 hex nuts** in the rear traps. Case magnets and the keyboard are in [HARDWARE.md](../../docs/HARDWARE.md), not in this port list.
 
-## Cutout coordinates (mm, centres)
+## Final layout (mm)
 
-Six ports, front to back, evenly spaced 42 mm apart on one column at X = 22. Y is measured from the front edge.
+| Feature | Position | Size | Basis |
+|---|---|---|---|
+| **Open area** (U-notch from the hinge edge) | X 47.625 to 390.525, Y 117.475 to the top edge | 342.9 x 177.8, inner corners R5 | Owner (13.5 x 7 in). Corner radius ESTIMATE |
+| Plate strips beside the opening | left X 0 to 47.625, right X 390.525 to 438.15 | 47.625 wide each | Derived |
+| Port 0: Ethernet keystone | centre 23.8, 275 | 19.2 (X) x 14.9 (Y) after rotation | Keystone standard |
+| Port 1: USB 3.0 keystone | 23.8, 251 | same | same |
+| Port 2: USB 3.0 keystone | 23.8, 227 | same | same |
+| Port 3: DisplayPort panel | 23.8, 203 | body 18.0 (X) x 7.0 (Y), holes at X = 23.8 +/- 13.5 | **ESTIMATE** |
+| Port 4: USB 2.0 panel (StarTech) | 23.8, 179 | body 15.5 (X) x 8.0 (Y), holes at X = 23.8 +/- 15 | holes: datasheet. Body: **ESTIMATE** |
+| Port 5: USB 2.0 panel (StarTech) | 23.8, 155 | same | same |
+| Port 6: power switch ("nyan") | 23.8, 131 | round hole O16 | **ESTIMATE** |
+| Power-cable notch (right edge) | X 418.15 to 438.15, Y 208.96 to 233.96 | 25 (Y) x 20 (X), R3 inner corners | **ESTIMATE** |
+| Exhaust fan opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** |
+| Rear riser slot | X 79.375 to 358.775, Y 87.15 to 137.95 | 279.4 x 50.8 | Owner's size; **ESTIMATE** hump outline |
+| Storage access hole | X 99.075 to 339.075, Y 14 to 72 | 240 x 58, 8 mm corners | **ESTIMATE** |
+| Keyboard footprint (not cut) | X 71.08 to 367.07, Y 6 to 137.95 | 295.99 x 131.95 | Logitech data sheet. Position **ESTIMATE** |
 
-| # | Port | Centre X, Y | Through-cut | Screw holes |
-|---|---|---|---|---|
-| 0 | Ethernet keystone | 22, 40 | 14.9 x 19.2 (+0.1 clearance per side) | none |
-| 1 | USB 3.0 keystone #1 | 22, 82 | 14.9 x 19.2 | none |
-| 2 | USB 3.0 keystone #2 | 22, 124 | 14.9 x 19.2 | none |
-| 3 | DisplayPort panel | 22, 166 | 7.0 x 18.0 (X x Y), **ESTIMATE** | 2 x O3.2 at Y = 166 +/- 13.5 (27 mm pitch), **ESTIMATE** |
-| 4 | USB 2.0 panel #1 | 22, 208 | 8.0 x 15.5 (X x Y), **ESTIMATE** | 2 x O3.2 at Y = 208 +/- 15 (30 mm pitch, datasheet) |
-| 5 | USB 2.0 panel #2 | 22, 250 | 8.0 x 15.5, **ESTIMATE** | 2 x O3.2 at Y = 250 +/- 15 |
+The Ethernet keystone can be replaced by the Maixbomr panel cable with `eth_style = "panel"` (pure ESTIMATE, 25 mm hole pitch, 14.5 x 16.5 body hole).
 
-Other cutouts and the keyboard (unchanged from v0.1, all ESTIMATE positions):
+### Collision check
 
-| Cutout | Centre X, Y | Size |
+Nothing overlaps. The tight spots, so you can decide:
+
+| Spot | Margin | Comment |
 |---|---|---|
-| Rear riser slot | 219.1, 132.95 | 270 x 10 |
-| Storage access hole | 219.1, 65 | 240 x 70, 8 mm corners |
-| Keyboard footprint (not cut) | X 71.08 to 367.07, Y 12 to 143.95 | 295.99 x 131.95, 20.97 mm high (Logitech MX Keys Mini) |
+| Riser slot and the open area | **They overlap on purpose.** The slot reaches 20.5 mm into the opening. | Merged into one cut-out: the opening has a 279.4 mm wide, 30.3 mm deep tongue below its front edge (Y 87.15 to 117.475). |
+| Riser slot and the storage access hole | 15.15 mm of plate between them | v0.2's hole (Y 20 to 90) would have hit the slot, so it moved forward and shrank to 58 mm deep. |
+| Storage access hole and the front edge | 14 mm | |
+| Keyboard overhang | **The keyboard's rear 20.5 mm (and its raised hump) hangs over the opening.** The front 85% rests on the plate. | Front margin went from 12 to 6 mm to keep this down. Check the keyboard is stable. |
+| USB 2.0 flanges and the strip edges | the hole nut traps sit **4.9 mm** from the plate's left edge and 4.9 mm from the opening | The flange is 38 mm long in a 47.6 mm strip. Tight, but the strip is a full 3.175 mm thick. |
+| Neighbouring ports | 4.5 mm between keystone pockets, 8 mm keystone to DisplayPort, about 10 mm for the rest | Pitch 24 mm. |
+| Switch hole and the left edge / opening | 15.7 mm each side | |
+| Top port (Ethernet pocket) and the top edge | 10.5 mm | |
+| Fan holes and the strip edges | 6.1 mm each side (4.8 mm beside the O38 opening) | A 40 mm fan is the largest that fits in the 47.6 mm strip. Bigger fans need a different spot (see open questions). |
+| Power notch and the fan | 29 mm of plate between the notch and the fan frame | |
+| Power notch and the opening | 27.6 mm of plate left | The right strip is 47.6 mm wide, so this is a 27.6 mm strip beside the notch. |
+| Right strip as a whole | 177.8 mm long, 47.6 mm wide, 27.6 mm at the notch | It is a long free-standing finger beyond the front body of the plate. Printed in PETG it will flex. Consider a brace if it feels weak. |
 
-Clearances between neighbouring ports (edge to edge, counting the larger of flange and rear pocket): 17.9 mm between Ethernet and the first USB 3.0, 17.9 mm between the USB 3.0 jacks, 12.5 mm to the DisplayPort flange, 5.5 mm to the first USB 2.0 flange, and 4 mm between the USB 2.0 flanges. The column is 28 mm from the front edge and 26 mm from the rear edge, and 71 mm from the keyboard footprint at the left.
+## Parameters (top of `lip-plate.scad`)
 
-The panel ports have their screw line along Y. If the Maixbomr `"panel"` option is chosen, its 2 holes sit at Y = 40 +/- 12.5 and its cutout is 14.5 x 16.5.
+| Group | Names | Default |
+|---|---|---|
+| Plate | `plate_w`, `plate_d`, `plate_t`, `corner_r`, `fit_gap`, `cut_clr` | 438.15, 295.275, 3.175, 3, 0, 0.1 |
+| Open area | `open_w`, `open_d`, `open_r` (`open_x`, `open_y`, `strip_w` are derived) | 342.9, 177.8, 5 |
+| Port column | `port_rot`, `port_x`, `port_y_top`, `port_pitch` | 90, strip centre, 275, 24 |
+| Keystone | `ks_w`, `ks_h`, `ks_ledge`, `keystone_relief`, `ks_pocket_w`, `ks_pocket_h` | 14.9, 19.2, 1.6, true, 19.45, 24.1 |
+| USB 2.0 panel | `usb2_pitch`, `usb2_flange_w`, `usb2_flange_l`, `usb2_cut_w`, `usb2_cut_l`, `usb2_nut_af`, `screw_clr` | 30, 11.2, 38, 8, 15.5, 6.5, 3.2 |
+| DisplayPort panel | `dp_pitch`, `dp_flange_l`, `dp_flange_w`, `dp_cut_w`, `dp_cut_l`, `dp_nut_af` | 27, 35, 12, 7, 18, 5.5 |
+| Ethernet | `eth_style` ("keystone" or "panel"), `eth_pitch`, `eth_cut_w`, `eth_cut_l`, `eth_nut_af` | keystone |
+| Power switch | `sw_hole_d`, `sw_nut_relief`, `sw_nut_af` | 16, false, 19 |
+| Power notch | `pn_w`, `pn_d`, `pn_y`, `pn_r` | 25, 20, 221.5, 3 |
+| Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan_gap` | 1, 40, 32, 38, 3.4, strip centre, 160, 6 |
+| Keyboard | `kb_w`, `kb_d`, `kb_h`, `kb_front_margin`, `kb_rails` | 295.99, 131.95, 20.97, 6, false |
+| Riser slot | `riser_slot`, `riser_len`, `riser_wid`, `riser_rear_inset` | true, 279.4, 50.8, 0 |
+| Access hole | `access_hole`, `access_w`, `access_d`, `access_y`, `access_r` | true, 240, 58, 14, 8 |
+
+Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Extra fans stack toward the front of the plate. The script prints a warning if the fan is wider than the right strip.
+
+## Power switch
+
+The nyacom case design ([Printables 1737913](https://www.printables.com/model/1737913)) ships end-cap variants with a 12 mm and a 16 mm ("M16") switch hole. Its default switch is a 12 mm latching pushbutton wired between PS_ON and GND. The owner's switch is a momentary one with a hex nut. A standard 16 mm round-panel momentary pushbutton (typical panel limit 6 mm, so a 3.175 mm plate is fine) is the common part, so the default hole is 16 mm. If you pick a 12 mm switch, set `sw_hole_d = 12`. The exact part isn't chosen, so this is an ESTIMATE.
+
+## Power-cable notch
+
+The PSU is the Apevia ITX-PFC500W FlexATX supply inside the nyacom case; its inlet is an IEC C14, so the cord end is a C13 connector. The notch (25 wide x 20 deep, ESTIMATE) lets that cord cross the plate edge. Check it against the real cord end and strain relief.
 
 ## Dimension sources
 
@@ -72,15 +125,18 @@ The panel ports have their screw line along Y. If the Maixbomr `"panel"` option 
 
 ## ESTIMATE list
 
-Everything not taken directly from a data sheet:
+Everything not taken directly from a data sheet or from the owner:
 
-1. Where the port column sits (X = 22, first port at Y = 40, 42 mm pitch).
+1. Where the port column sits (centred in the left strip, first port at Y = 275, 24 mm pitch).
 2. The USB 2.0 body cutout (8 x 15.5) and nut size (6.5 across flats).
 3. The whole DisplayPort geometry (cutout 7 x 18, 27 mm pitch, M3 nuts).
-4. The whole Ethernet `"panel"` option (25 mm pitch, 14.5 x 16.5 cutout). The default Ethernet keystone uses the standard opening.
+4. The whole Ethernet `"panel"` option. The default Ethernet keystone uses the standard opening.
 5. That the USB 3.0 keystone is a standard-body jack.
-6. Rear nut-trap hex pockets (nut size + 0.3 mm), depth 1.575 mm.
-7. Keyboard position, riser slot, storage access hole, plate corner radius.
+6. The power switch hole (16 mm) and its nut size.
+7. The power-cable notch (25 x 20, position).
+8. The fan: 40 mm, O38 opening, M3-class screw holes, position.
+9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
+10. Opening corner radius, rear nut-trap hex pockets, keyboard position (front margin 6 mm), storage access hole, plate corner radius.
 
 ## Keystone note: 3.175 mm is too thick as a plain hole
 
@@ -93,13 +149,12 @@ A keystone jack's latch and hook grip a panel about **1.6 mm** thick (1.5 to 1.6
 
 ## Keyboard
 
-- The 296 x 132 mm keyboard footprint is centred left to right, 12 mm from the front edge (ESTIMATE). It covers the storage access hole, which sits under it.
-- **Rear riser slot:** [HARDWARE.md](../../docs/HARDWARE.md) says the keyboard's rear riser drops through a slot so the board lies flat. The slot is on by default (`riser_slot`), sized as a guess.
-- **Retention:** the plain slab has no retainer. Set `kb_rails = true` to add 6 mm rails along the left, right and rear of the keyboard (3D only), with the front open. Hook-and-loop pads on the plate also work.
+- The 296 x 132 mm keyboard footprint is centred left to right, 6 mm from the front edge (ESTIMATE). Its rear 20.5 mm hangs over the opening, and the raised rear hump drops into the riser slot.
+- **Retention:** the plain slab has no retainer. Set `kb_rails = true` to add 6 mm rails along the left and right of the keyboard (3D only, over solid plate). Hook-and-loop pads on the plate also work.
 
 ## Build
 
-Needs OpenSCAD 2021.01 or later.
+Needs OpenSCAD 2021.01 or later, plus Python 3 with matplotlib for the preview.
 
 ```fish
 cd hardware/lip-plate
@@ -114,15 +169,20 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 
 1. Print or cut the plate. Measure it: 438.15 x 295.275 x 3.175 mm.
 2. Drop it on the case lip. It should sit flat without forcing. If it is tight, raise `fit_gap`. Printed parts usually run 0.2 to 0.4 mm large.
-3. Snap in each keystone jack from the top face. It should click and not rattle. If it will not latch, check the ledge is 1.6 mm. Adjust `ks_ledge`.
-4. Seat both USB 3.0 keystones (they should click) and try the Ethernet jack.
-5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort). The body should pass the cutout, and the screws should line up with the holes. If not, edit `usb2_*`, `dp_*`, `screw_clr`. Check that each nut sits in its trap.
-6. Lay the keyboard on the footprint. Check the riser drops through its slot and the keyboard lies flat, with the storage access hole fully covered.
+3. Stand the nyacom case in the open area. It should clear the opening, and the hinge-side edge should sit where you expect. Check its power and I/O ends against the left and right strips.
+4. Snap in each keystone jack from the top face. It should click and not rattle. If it will not latch, check the ledge is 1.6 mm. Adjust `ks_ledge`.
+5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power switch. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
+6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
 7. Reach the storage access hole through the keyboard footprint and check you can still pull out the stored cables.
-8. Write the real numbers back into the parameters and remove the ESTIMATE marks.
+8. Route the AC cord through the power notch and mount the fan. Check the fan holes against the real fan.
+9. Write the real numbers back into the parameters and remove the ESTIMATE marks.
 
 ## Open questions
 
 1. **Which edge is "left"?** This design assumes the left edge as seen by the user sitting at the front. If the plate is viewed from the hinge side, mirror it.
-2. **Do the keystones face up through this plate**, or do the ports go in the vertical bezels beside it, with this plate only carrying the cutouts as a test? The ports here point straight up.
-3. **Keyboard retention, and the storage access hole's real size and position.** The riser slot size and the USB adapter body size are placeholders until the parts arrive.
+2. **Do the ports face up through this flat plate**, or do the real ports go in the vertical bezels beside it? In this plate they point straight up, from a 47.6 mm strip.
+3. **Which way does the nyacom case face, and where is its exhaust?** The fan sits in the right strip near the PSU end. If it should be elsewhere, or bigger than 40 mm, it needs a different spot. A 60 mm fan does not fit the strip.
+4. **Is the right strip strong enough?** It is a long 47.6 mm finger. Keep it, brace it, or narrow the opening.
+5. **Keyboard retention method**, and whether it is acceptable for the keyboard's rear 20.5 mm to overhang the opening.
+6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.
+7. **Which momentary switch?** The hole is 16 mm until you pick one.

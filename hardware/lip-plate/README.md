@@ -1,10 +1,17 @@
-# Pithos lip plate (fit-test v0.4c)
+# Pithos lip plate (fit-test v0.6)
 
-A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power switch are in the upper-left strip, a power-cable notch and a fan opening are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
+A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, a power-cable notch, a cable pass-through slot and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
+
+## What changed in v0.6
+
+- **Two exhaust fans**, both in the **right strip**: 40 x 40 x 10 mm Noctua NF-A4x10 FLX, 12 V, 32 mm hole pitch. `fan_count` is now 2. Fan #1 at X 414.3, Y 160 (unchanged), fan #2 at **X 414.3, Y 98**, below it, wholly under the notch floor so the strip is not weakened. Both are O38 with four O3.4 holes.
+- **Fans run on 12 V**, plugged into the daisy-chain connector of the case's Arctic fan, two on a Noctua NA-SYC2 Y-cable. The 5 V fan and spare-Molex plan from v0.5 is **gone**. See [Fans and wiring](#fans-and-wiring).
+- **Daisy-chain pass-through slot** (`dc_*`): 15 x 8 mm, X 414.3, Y 194 (ESTIMATE), so an Arctic daisy-chain connector can pass out of the case.
+- **Powerpole output dropped from the default build** (`pp_enable = false`). The variables stay so it can be turned back on. The **ATX breakout board is deferred**. Both are under [Optional / future ideas](#optional--future-ideas) and are not in the default BOM.
 
 ## What changed in v0.4c
 
@@ -23,7 +30,7 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 - **Port column rotated 90 degrees** and moved into the upper-left strip (47.6 mm wide). Seven items, evenly spaced 24 mm apart: Ethernet, 2 x USB 3.0, DisplayPort, 2 x USB 2.0, and the power switch.
 - **Power button hole** (16 mm, see Power switch).
 - **Power-cable notch** in the right edge, in the middle of the high-Y half.
-- **Exhaust fan opening**, one 40 mm fan to start, in the right strip.
+- **Exhaust fan openings**, in the right strip (two from v0.6).
 - **Rear riser slot** is now 11 x 2 in (279.4 x 50.8 mm) and merges with the open notch.
 - Keyboard moved 6 mm closer to the front edge (front margin 12 to 6 mm). The storage access hole moved forward and got shorter.
 
@@ -53,6 +60,8 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 | DisplayPort | **MysRuida** 1 ft DP 1.4 panel-mount extension cable, $14.99 (Up Angle style on the fetched page; Left, Straight, Down and Right also exist) | 1 | [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD) |
 | Switch | **Ulincos U16F5** latching push button, stainless, red LED ring, $8.99 (seller Ulincos Direct). 16 mm (5/8 in) mounting hole, 1 mm thread pitch, head 18 mm, button 9 mm, 35 mm deep with the contacts, 5 A / 250 VAC, 1NO1NC latching, IP67, rubber O-ring, LED 12 V 15 mA on separate lugs | 1 | [Amazon B07FWSWTJR](https://www.amazon.com/dp/B07FWSWTJR). The 16 mm hole and the 18 mm head are from the listing. The M16 nut size (19 mm across flats) is an **ESTIMATE** |
 | Ethernet | Default: a generic Cat6 keystone jack, **ASIN TBD**. Option: **Maixbomr Ma-194** 2-pack, 90 degree Cat6 RJ45 panel-mount cable, 30 cm, $9.39 | 1 (or 1 of the 2-pack) | Default has no listing. Option: [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) |
+| Exhaust fans | **Noctua NF-A4x10 FLX**, 40 x 40 x 10 mm, **12 V**, 3-pin, 4500 rpm (3700 rpm and 12.9 dB(A) with the supplied Low-Noise Adaptor), hole pitch 32 x 32 mm, 0.05 A max (0.022 A typical), $15.95 each | 2 | [Amazon B009NQLT0M](https://www.amazon.com/dp/B009NQLT0M) |
+| Fan Y-cable | **Noctua NA-SYC2**, two 3-pin Y-cables, 115 mm, set of 2 | 1 set | [Amazon B00KG8KCK4](https://www.amazon.com/dp/B00KG8KCK4), $6.99 on the Amazon listing ($9.95 plus shipping at Newegg, sold by Noctua) |
 
 Set `eth_style = "keystone"` (default) or `"panel"` in `lip-plate.scad`. The Maixbomr listing gives **no flange or hole sizes**, so the `"panel"` option is a pure ESTIMATE until the part arrives. The angle style (Right, Down, Up) only changes where the cable goes, not the cutout.
 
@@ -72,7 +81,9 @@ The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 Ã
 | Port 5: USB 2.0 panel (StarTech) | 23.8, 155 | same | same |
 | Port 6: power button (U16F5) | 23.8, 131 | round hole O16.2 (`sw_hole_d` 16 + 0.1 clearance per side). Head O18 is drawn on the preview and is not cut | Hole and head from the listing |
 | Power-cable notch (right edge) | X 418.15 to 438.15, Y 208.96 to 233.96 | 25 (Y) x 20 (X), R3 inner corners | **ESTIMATE** |
-| Exhaust fan opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** |
+| Exhaust fan #1 opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** (the Noctua hole pitch, 32 mm, is from its data sheet) |
+| Exhaust fan #2 opening | centre 414.3, **98** | O38 opening (Y 79 to 117), 4 holes O3.4 (X 398.3 / 430.3, Y 82 / 114) | same |
+| Fan daisy-chain pass-through slot | centre 414.3, **194**, X 406.8 to 421.8, Y 190 to 198 | 15 x 8, R2 corners (`dc_w`, `dc_h`) | **ESTIMATE** (a 3 or 4-pin fan connector is about 12 x 6 mm) |
 | **Merged keyboard opening** (storage access hole + riser slot) | Lower part X 99.075 to 339.075, Y 14 to 87.15. Upper part (riser slot) X 79.375 to 358.775, Y 87.15 to 137.95. It runs into the U-notch above Y 117.475. | Lower part 240 x 73.15, front corners R8. Upper part 279.4 x 50.8, front corners R3 (R2 minimum). One step of 19.7 mm per side at Y 87.15 | Widths: **ESTIMATE** (hole), owner's size (slot) with **ESTIMATE** hump outline |
 | Keyboard footprint (not cut) | X 71.08 to 367.07, Y 6 to 137.95 | 295.99 x 131.95 | Logitech data sheet. Position **ESTIMATE** |
 
@@ -96,8 +107,14 @@ Nothing overlaps. The tight spots, so you can decide:
 | Button hole and the left edge / opening | **15.7 mm each side** (strip 47.625, hole O16.2). 14.8 mm each side to the 18 mm head | Well above `min_web` |
 | Button hole and the USB 2.0 above it | **10.3 mm** to the flange outline (USB at Y 155, button at Y 131), 11.8 mm to the body cutout, 9.4 mm to the head circle | Well above `min_web` (3) |
 | Top port (Ethernet pocket) and the top edge | 10.5 mm | |
-| Fan holes and the strip edges | 6.1 mm each side (4.8 mm beside the O38 opening) | A 40 mm fan is the largest that fits in the 47.6 mm strip. Bigger fans need a different spot (see open questions). |
-| Power notch and the fan | 29 mm of plate between the notch and the fan frame | |
+| Fan holes and the strip edges | 6.1 mm each side (4.8 mm beside each O38 opening) | A 40 mm fan is the largest that fits in the 47.6 mm strip. Same for fan #1 and #2. Bigger fans need a different spot (see open questions). |
+| Fan #1 and fan #2 | **24 mm** of plate between the O38 openings (Y 117 to 141), 22 mm between the frames | Solid, full strip width |
+| Fan #2 and the open notch / plate body | opening top at Y 117, **0.5 mm below the notch floor (Y 117.475)**, but **11.8 mm** to the notch corner (X 390.525) and **36.5 mm** to the riser slot (X 358.775) | The opening ends just under the notch floor, so the right strip stays a full 47.6 mm wide at its root |
+| Fan #2 and the front edge | 79 mm | |
+| Fan #2 and the keyboard rail (print only, X 370.57) | 24.7 mm | |
+| Daisy-chain slot | 11 mm to fan #1 (Y 179), 11 mm to the power-notch bottom (Y 208.96), **16.3 mm** to the right edge, 16.3 mm to the open notch, 11.6 mm to the power-notch corner | All above `min_web` (3) |
+| Right strip strength | Weakest section is through the fan #1 centre: 2 x 4.8 mm of plate (same as v0.5). Through the slot, 32.6 mm of 47.6 mm remains | Fan #2 sits in the plate body, below the finger root, so it adds no weakness |
+| Power notch and the fan #1 | 29 mm of plate between the notch and the fan frame | |
 | Power notch and the opening | 27.6 mm of plate left | The right strip is 47.6 mm wide, so this is a 27.6 mm strip beside the notch. |
 | Right strip as a whole | 177.8 mm long, 47.6 mm wide, 27.6 mm at the notch | It is a long free-standing finger beyond the front body of the plate. Printed in PETG it will flex. Consider a brace if it feels weak. |
 
@@ -114,13 +131,15 @@ Nothing overlaps. The tight spots, so you can decide:
 | DisplayPort panel | `dp_pitch`, `dp_flange_l`, `dp_flange_w`, `dp_cut_w`, `dp_cut_l`, `dp_nut_af` | 27, 35, 12, 7, 18, 5.5 |
 | Ethernet | `eth_style` ("keystone" or "panel"), `eth_pitch`, `eth_cut_w`, `eth_cut_l`, `eth_nut_af` | keystone |
 | Power button (top of the file) | `sw_hole_d`, `sw_head_d`, `sw_nut_relief`, `sw_nut_af` | 16, 18, false, 19 |
+| Powerpole (OFF by default) | `pp_enable` (false), `pp_count`, `pp_style` ("round" or "slot"), `pp_hole_d`, `pp_slot_w`, `pp_slot_h`, `pp_mount_d`, `pp_mount_pitch`, `pp_slot_rot`, `pp_x_in`, `pp_y`, `pp_pitch` | false, 1, "round", 28.6, 14, 26, 3.4, 36, 0, 23.8, 55, 34 |
+| Daisy-chain pass-through | `dc_enable`, `dc_x_in`, `dc_y`, `dc_w`, `dc_h`, `dc_r` | true, 23.8, 194, 15, 8, 2 |
 | Power notch | `pn_w`, `pn_d`, `pn_y`, `pn_r` | 25, 20, 221.5, 3 |
-| Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan_gap` | 1, 40, 32, 38, 3.4, strip centre, 160, 6 |
+| Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan_gap` | **2**, 40, 32, 38, 3.4, strip centre, 160, **22** |
 | Keyboard | `kb_w`, `kb_d`, `kb_h`, `kb_front_margin`, `kb_rails` | 295.99, 131.95, 20.97, 6, false |
 | Riser slot | `riser_slot`, `riser_len`, `riser_wid`, `riser_rear_inset` | true, 279.4, 50.8, 0 |
 | Access hole (merged) | `access_hole`, `merge_access_riser`, `access_w`, `access_y`, `access_r` (`access_d` only when not merged) | true, true, 240, 14, 8 |
 
-Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Extra fans stack toward the front of the plate. The script prints a warning if the fan is wider than the right strip.
+Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Extra fans stack toward the front of the plate, centre to centre `fan_size` + `fan_gap` (46 mm would be gap 6, 62 mm is gap 22). The script prints a warning if the fan is wider than the right strip, if a fan crosses the notch floor (the strip root), or if webs fall below `min_web`.
 
 ## Power switch
 
@@ -149,6 +168,37 @@ Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Extra 
 
 Override it without editing the file: `openscad -D sw_hole_d=22 -D sw_head_d=26 ...`, or `./build.sh -D sw_hole_d=22 -D sw_head_d=26` to rebuild everything in `export/` (the preview follows). The position (X 23.8, Y 131) does not change. The script prints a NOTE if the new hole leaves less than `min_web` (3 mm) of plate beside it or next to the USB 2.0 flange above it. At 22 mm there are 12.7 mm of plate each side and 7.3 mm to the USB flange, so 22 mm still passes with no move. The check starts to warn at about 36 mm. The cut hole is `sw_hole_d` + 2 x `cut_clr` (+ `kerf` for a kerf-compensated cut file).
 
+## Fans and wiring
+
+Both exhaust fans sit in the **right strip**. Two **Noctua NF-A4x10 FLX** fans (40 x 40 x 10 mm, **12 V**, 3-pin), joined with one **Noctua NA-SYC2** Y-cable (a pack of two, one is enough), plug into the **daisy-chain connector of the case's Arctic fan** (ARCTIC P12 Pro PST). That connector passes 12 V. Bring it out through the pass-through slot.
+
+> **WARNING: use the 12 V fans only.** The earlier plan named the 5 V Noctua NF-A4x10 (B00NEMGCIA). A **5 V fan would be damaged** on a 12 V daisy-chain and **must not be used**. Check the label on each fan before connecting. The FLX 12 V fan's rating is 12 V (8 V start, 13.2 V maximum).
+
+1. **Mount both fans** on the plate over the two O38 openings with the supplied screws (4 per fan, 32 mm pitch). Set the airflow direction so both exhaust (blow out of the case): the Noctua arrow marks on the frame show the flow direction. The anti-vibration mounts supplied with the fan are optional.
+2. **Y-cable:** plug both fans into one NA-SYC2 Y-cable (two 3-pin plugs to one 3-pin plug), then the single end into the Arctic daisy-chain connector. The Arctic fan's connector is a 4-pin socket (a 3-pin plug fits it: GND, +12 V and tach, no PWM). The two fans then run at full speed on 12 V.
+3. **Low-noise adapter:** each FLX comes with a Low-Noise Adaptor (L.N.A.). Fitted in series, it slows the fan from 4500 rpm to 3700 rpm and from 17.9 to **12.9 dB(A)** (airflow 8.2 to 6.6 m3/h each). Use it for near-silent running.
+4. **Power draw:** each fan is rated **0.05 A max** (0.022 A typical). Two fans are 0.10 A max. The Arctic P12 Pro PST draws 0.33 A. Arctic's guideline is **at most 3 of their fans on a 1 A header** (the PST fans pass the header's supply along the chain). Total on the chain here is about 0.43 A max, or 0.37 A typical, which is under 1 A. **ESTIMATE:** the rating of the board's fan header that the Arctic fan plugs into is not verified. A typical fan header is 1 A or 12 W, but check it. Noctua's own note on the Y-cables is that a combined draw must stay under the header's limit (common headers support 9.6 or 12 W).
+5. **Tach signal:** the NA-SYC2 sends the RPM signal of one fan back down the chain. The Arctic fan has its own tach, and the board may see two signals on one wire. If the board shows odd RPM or a fan error, remove or insulate the yellow RPM pin on the Y-cable's plug at the Arctic end (ESTIMATE, not tested).
+6. **Pass-through slot:** a 15 x 8 mm slot (`dc_*`) at X 414.3, Y 194 passes the daisy-chain connector (about 12 x 6 mm, ESTIMATE) through the plate, so the Y-cable can plug in above the plate or from inside. Set `dc_enable = false` if it isn't needed. The slot is a plain through-cut, with no relief.
+7. **Power switch:** the latching Ulincos button (see Power switch) is separate. It switches PS_ON on the PSU, and the fans run whenever the Arctic fan's header is powered.
+
+## Optional / future ideas
+
+These are **not in the default BOM** and the default plate does not need them.
+
+### Powerpole output (off by default)
+
+`pp_enable = false` in the "OPTIONAL, OFF BY DEFAULT: POWERPOLE" block at the top of `lip-plate.scad`. Setting it to true cuts a round **O28.8** hole (1-1/8 in panel mount, e.g. Powerwerx PanelPole2) at X 414.35, Y 55, below fan #2, or a slot (`pp_style = "slot"`). `pp_count = 2` adds a second pair 34 mm toward the front. Webs with `pp_enable = true` and one pair: 9.4 mm to the right edge, 9.6 mm to fan #2's opening, 29.4 mm to the keyboard rail, 40.6 mm to the front edge. A second pair (Y 21) has 5.2 mm of plate to the first and 6.6 mm to the front edge. The variables (`pp_*`) are in the Parameters table. This is the same design as v0.5. The script warns if the cut-out gets within `min_web` of an edge, a fan opening or the keyboard rail.
+
+### ATX breakout board (a good idea, deferred)
+
+An ATX 24-pin breakout board inside the case could give fused 12 V (and 5 V) outputs for random power needs. Notes if it comes back:
+- **Seeed Studio ATX breakout board (SKU 106990006):** 12, 5, 3.3 and -12 V on screw terminals, with a **1.25 A resettable polyfuse per rail**, so it is for small loads only (a fan, LEDs, a charger). Out of stock on the Seeed store when last checked. Size about 100 x 80 mm (ESTIMATE). It has its own on/off button and control circuit, which grounds the ATX green PS_ON wire.
+- **PS_ON caution:** the board's button and the Ulincos latching button both act on PS_ON. If it is added, keep the Ulincos upstream of the breakout (spliced on the PSU's green and black wires) and leave the breakout's own button released. Never short or cross-connect PS_ON by two routes. Check with a meter first. Some PSUs also need a minimum load on the 5 V rail.
+- Fuse every output. For more than about 1 A, do not run it through the polyfused board.
+- Fallback boards with 5 A fuses and the Powerpole parts (Powerwerx PanelPole2, PPH-12 fuse holder) are listed under Optional / future parts in [HARDWARE.md](../../docs/HARDWARE.md).
+
+
 ## Power-cable notch
 
 The PSU is the Apevia ITX-PFC500W FlexATX supply inside the nyacom case; its inlet is an IEC C14, so the cord end is a C13 connector. The notch (25 wide x 20 deep, ESTIMATE) lets that cord cross the plate edge. Check it against the real cord end and strain relief.
@@ -173,10 +223,12 @@ Everything not taken directly from a data sheet or from the owner:
 5. That the USB 3.0 keystone is a standard-body jack.
 6. The power button nut size (19 mm across flats, M16 x 1) and the thread length through the plate. The 16 mm hole and 18 mm head are from the listing.
 7. The power-cable notch (25 x 20, position).
-8. The fan: 40 mm, O38 opening, M3-class screw holes, position.
+8. The fan openings: 40 mm, O38 opening, M3-class screw holes, positions (Y 160 and Y 98). The 32 mm pitch is from the Noctua data sheet. The Arctic header rating for the total fan draw (1 A assumed), and whether the tach signals conflict.
+8a. The daisy-chain pass-through slot (15 x 8 mm, Y 194) and the connector size (about 12 x 6 mm).
 9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
-10. Fabrication numbers: the 2 mm minimum inside radius, the 3 mm `min_web`, kerf values, bed size and material notes in the Fabrication section.
-11. Opening corner radius, rear nut-trap hex pockets, keyboard position (front margin 6 mm), storage access hole, plate corner radius.
+10. Optional ideas only: the Powerpole position and slot-style sizes, the breakout board size (about 100 x 80 mm) and fuse ratings. They are off by default.
+11. Fabrication numbers: the 2 mm minimum inside radius, the 3 mm `min_web`, kerf values, bed size and material notes in the Fabrication section.
+12. Opening corner radius, rear nut-trap hex pockets, keyboard position (front margin 6 mm), storage access hole, plate corner radius.
 
 ## Keystone note: 3.175 mm is too thick as a plain hole
 
@@ -214,7 +266,7 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power button. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
 6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
 7. Reach the storage through the merged opening under the keyboard and check you can still pull out the stored cables.
-8. Route the AC cord through the power notch and mount the fan. Check the fan holes against the real fan.
+8. Route the AC cord through the power notch and mount both fans. Check the fan holes against the real Noctua fans and the connector against the slot.
 9. Write the real numbers back into the parameters and remove the ESTIMATE marks.
 
 ## Fabrication
@@ -236,11 +288,11 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 2. **Materials:** cast acrylic (1/8 in), 3 mm Baltic birch plywood, aluminum plate (CNC or waterjet; a CO2 laser will not cut it), or steel sheet (fiber laser, 1.5 mm and up). Thin sheet flexes across 438 x 295 mm, so 3 mm is a better choice than 1.5 mm for the plate itself.
 3. **Kerf:** `kerf` is the width of material the process removes. The toolpath is offset by half of it: the outside edge goes out, every hole shrinks, so the finished part comes out at the nominal size. Default 0 (nominal sizes). A CO2 laser on 3 mm acrylic is typically 0.15 to 0.25 mm. Cut a test square and measure it. Applies to the 2D files only (`cut`, `relief`, `backer`), not to the STL.
 4. **Bit size:** `min_inside_r` (default 2 mm) is the smallest inside corner radius on the rectangular openings. It suits a 1/8 in (radius 1.59 mm) or 4 mm end mill, and is fine for a laser. The keystone openings get **dog-bone** corners instead of rounded ones, because the jack body has square corners. The small screw holes (3.2 and 3.4 mm) and the 22 mm switch hole are round and should be drilled or plunged. Raise `min_inside_r` for a bigger bit.
-5. **Webs:** the thinnest plate left between openings is 4.8 mm beside the fan opening and 4.9 mm beside the USB 2.0 nut trap (print only). A cut plate has no nut traps, so the plate beside the USB 2.0 screw holes is about 7 mm. For laser acrylic keep webs at 1.5 times the thickness or more (about 4.8 mm at 1/8 in). `min_web` (default 3) only triggers console warnings.
+5. **Webs:** the thinnest plate left between openings is 4.8 mm beside each fan opening and 4.9 mm beside the USB 2.0 nut trap (print only). A cut plate has no nut traps, so the plate beside the USB 2.0 screw holes is about 7 mm. For laser acrylic keep webs at 1.5 times the thickness or more (about 4.8 mm at 1/8 in). `min_web` (default 3) only triggers console warnings.
 
 ### Which ports work at which thickness
 
-| Thickness | Keystone jacks (Ethernet, 2 x USB 3.0) | Panel ports (2 x StarTech USB 2.0, DisplayPort) | Power button and fan |
+| Thickness | Keystone jacks (Ethernet, 2 x USB 3.0) | Panel ports (2 x StarTech USB 2.0, DisplayPort) | Power button and fans |
 |---|---|---|---|
 | 1.5 to 1.6 mm (16 ga steel, aluminum sheet) | Work as cut | Work. The 6.5 mm StarTech screws leave plenty of thread | Work |
 | 3 mm (1/8 in acrylic, 3 mm ply, 3 mm aluminum) | **Do not latch** in a plain hole. Use the two-layer stack (1.6 mm top sheet from `cut`, backer from `backer`) or print | Work with 4-40 x 10 mm screws (the supplied screws are too short for a 3 mm plate plus the 3 mm flange) | Work |
@@ -250,8 +302,10 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 
 1. **Which edge is "left"?** This design assumes the left edge as seen by the user sitting at the front. If the plate is viewed from the hinge side, mirror it.
 2. **Do the ports face up through this flat plate**, or do the real ports go in the vertical bezels beside it? In this plate they point straight up, from a 47.6 mm strip.
-3. **Which way does the nyacom case face, and where is its exhaust?** The fan sits in the right strip near the PSU end. If it should be elsewhere, or bigger than 40 mm, it needs a different spot. A 60 mm fan does not fit the strip.
+3. **Which way does the nyacom case face, and where is its exhaust?** The two fans sit in the right strip near the PSU end. If they should be elsewhere, or bigger than 40 mm, they need a different spot. A 60 mm fan does not fit the strip.
 4. **Is the right strip strong enough?** It is a long 47.6 mm finger. Keep it, brace it, or narrow the opening.
 5. **Keyboard retention method**, and whether it is acceptable for the keyboard's rear 20.5 mm to overhang the opening.
 6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.
-7. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.
+7. **Arctic header rating.** What current can the Arctic fan's header supply? About 0.43 A max is on the chain (ESTIMATE 1 A header).
+8. **Daisy-chain connector:** is a 3 or 4-pin connector, and does it fit the 15 x 8 mm slot? Does the tach signal need to be cut?
+9. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.

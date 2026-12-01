@@ -1,4 +1,6 @@
-# Model Comparison: Hermes Agent Benchmarks
+# ARCHIVED: Model comparison (qualitative Hermes scores)
+
+> **Archived.** These were qualitative, partly estimated scores from early agent sessions, not measurements, and they contradicted the model list. The definitive list is now [MODELS.md](../MODELS.md). Known errors: the UD-IQ2_M file is about 11.5 GB (10.7 GiB), not "~7 GB"; the 27B scores were never benchmarked. Kept only for the scoring rubric and the five-task method. See the [archive index](README.md).
 
 ## Purpose
 
@@ -52,7 +54,7 @@ Every model gets scored on **six dimensions**. Scores are 1-10 with qualitative 
 - ✅ Synced 5 skill copies across profiles with SHA verification — all 5 byte-identical
 - ✅ Handoff summaries accurate, structured, no hallucinated data
 - ⚠️ Struggled with multi-step kanban operations when parent-child dependencies were involved (needed explicit task IDs rather than inferring defaults)
-- ⚠️ On the Polygraph issue drafting task: correctly identified file location but the `search_files` tool didn't find it because path resolution was approximate rather than exact (used a subdirectory instead of checking all Desktop subdirs systematically)
+- ⚠️ On the Polygraph issue drafting task: correctly identified file location but the `search_files` tool didn't find it because path resolution was approximate rather than exact (used a subdirectory instead of checking all candidate directories systematically)
 
 **Strengths:** Speed, reliability on routine tasks, accurate file reads, good handoff summaries.
 **Weaknesses:** Sustained multi-step reasoning beyond ~10 tool calls, novel dependency chains, complex git operations across multiple branches.

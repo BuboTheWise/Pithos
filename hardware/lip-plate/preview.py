@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Render preview.png from the exported SVGs plus the parameters in lip-plate.scad.
+
+Usage: python3 preview.py cut.svg relief.svg preview.png
+The plate outline and every cut come from the real OpenSCAD export; callouts come from the .scad parameters.
+"""
+import re, sys
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.path import Path
+from matplotlib.patches import PathPatch, Rectangle
+
+here = __file__.rsplit("/", 1)[0] if "/" in __file__ else "."
+SRC = open(f"{here}/lip-plate.scad").read()
+P = {}
+for line in SRC.splitlines():
+    m = re.match(r"^([a-z_0-9]+)\s*=\s*([^;]+);", line)
+    if m:
+        try:
+            P[m.group(1)] = eval(m.group(2), {"cos": lambda d: __import__("math").cos(__import__("math").radians(d))}, dict(P))
+        except Exception:
+            pass
+
+def svg_path(fn):
+    txt = open(fn).read()
+    verts, codes = [], []
+    for d in re.findall(r'd="([^"]+)"', txt):
+        for sub in d.split("z"):
+            pts = re.findall(r"(-?[\d.e+-]+),(-?[\d.e+-]+)", sub)
+            if len(pts) < 3:
+                continue
+            xy = [(float(x), -float(y)) for x, y in pts]
+            verts += xy + [xy[0]]
+            codes += [Path.MOVETO] + [Path.LINETO] * (len(xy) - 1) + [Path.CLOSEPOLY]
+    return Path(verts, codes)
+
+cut, relief = svg_path(sys.argv[1]), svg_path(sys.argv[2])
+W, D = P["plate_w"], P["plate_d"]
+fig, ax = plt.subplots(figsize=(17, 12.5), dpi=110)
+ax.add_patch(PathPatch(cut, fc="#e8eef5", ec="black", lw=1.3, fill=True))
+ax.add_patch(PathPatch(relief, fc="none", ec="#c0392b", lw=0.8, ls="--"))
+
+BLUE, GREEN, RED, GREY = "#1a3c6e", "#2c7a3f", "#c0392b", "#666"
+ox, oy, ow, od = P["open_x"], P["open_y"], P["open_w"], P["open_d"]
+
+# open area label
+ax.text(ox + ow * 0.62, oy + 75, "OPEN AREA for the BC-250 case\\n(U-notch from the hinge edge)".replace("\\n", "\n"),
+        ha="center", va="center", fontsize=15, color="#999", weight="bold")
+ax.text(ox + ow * 0.62, oy + 52, f"{ow:.1f} x {od:.1f} mm ({ow/25.4:.1f} x {od/25.4:.1f} in), inner corners R{P['open_r']:g} (ESTIMATE)",
+        ha="center", fontsize=10, color="#777")
+
+def dim_h(x0, x1, y, txt, off=2, c="black"):
+    ax.annotate("", (x0, y), (x1, y), arrowprops=dict(arrowstyle="<->", lw=0.8, color=c))
+    ax.text((x0 + x1) / 2, y + off, txt, ha="center", fontsize=9, color=c)
+def dim_v(x, y0, y1, txt, left=True, c="black"):
+    ax.annotate("", (x, y0), (x, y1), arrowprops=dict(arrowstyle="<->", lw=0.8, color=c))
+    ax.text(x - 2 if left else x + 2, (y0 + y1) / 2, txt, rotation=90, va="center", ha="right" if left else "left", fontsize=9, color=c)
+
+dim_h(0, W, -14, f"{W:.2f} mm (17.25 in)")
+dim_v(-14, 0, D, f"{D:.3f} mm (11.625 in)")
+dim_h(0, ox, D + 8, f"{ox:.1f}", c=GREY)
+dim_h(ox, ox + ow, D + 8, f"{ow:.1f} open", c=GREY)
+dim_h(ox + ow, W, D + 8, f"{ox:.1f}", c=GREY)
+dim_v(W + 12, oy, D, f"{od:.1f} open depth", left=False, c=GREY)
+
+# keyboard footprint
+kx, ky, kw, kd = P["kb_x"], P["kb_y"], P["kb_w"], P["kb_d"]
+ax.add_patch(Rectangle((kx, ky), kw, kd, fc="none", ec=GREEN, lw=1.4, ls=":"))
+over = ky + kd - oy
+ax.text(kx + kw / 2, 74.5, f"MX Keys Mini footprint {kw:g} x {kd:g}\n(front margin {ky:g}; rear {over:.1f} mm overhangs the opening)",
+        ha="center", fontsize=9.5, color=GREEN)
+ax.text(P["access_w"] / 2 + kx + (kw - P["access_w"]) / 2, P["access_y"] + P["access_d"] / 2,
+        f"storage access hole {P['access_w']:g} x {P['access_d']:g} (ESTIMATE)\n(under the keyboard)", ha="center", va="center", fontsize=9.5)
+
+# riser slot
+rx0 = kx + kw / 2 - P["riser_len"] / 2
+ry0 = ky + kd - P["riser_rear_inset"] - P["riser_wid"]
+ax.text(kx + kw / 2, ry0 + 8, f"riser slot {P['riser_len']:.1f} x {P['riser_wid']:.1f} (ESTIMATE), merged with the open area above y={oy:.1f}",
+        ha="center", fontsize=9.5, color=RED)
+ax.add_patch(Rectangle((rx0, ry0), P["riser_len"], P["riser_wid"], fc="none", ec=RED, lw=0.8, ls=":"))
+
+# left port column
+px = P["port_x"]
+eth_ks = 'eth_style   = "keystone"' in SRC
+names = ["Ethernet " + ("keystone" if eth_ks else "panel (Maixbomr)"), "USB 3.0 keystone #1", "USB 3.0 keystone #2",
+         "DisplayPort panel (MysRuida)", "USB 2.0 panel #1 (StarTech)", "USB 2.0 panel #2 (StarTech)",
+         f"'nyan' power switch, hole {P['sw_hole_d']:g}"]
+flanges = {3: (P["dp_flange_l"], P["dp_flange_w"]), 4: (P["usb2_flange_l"], P["usb2_flange_w"]), 5: (P["usb2_flange_l"], P["usb2_flange_w"])}
+rot90 = P["port_rot"] % 180 == 90
+for i, name in enumerate(names):
+    y = P["port_y_top"] - i * P["port_pitch"]
+    if i in flanges:
+        fl, fw = flanges[i]
+        w, h = (fl, fw) if rot90 else (fw, fl)
+        ax.add_patch(Rectangle((px - w / 2, y - h / 2), w, h, fc="none", ec="#888", lw=0.7, ls="-."))
+    ax.text(ox + 6, y, f"{i}  {name}   (x={px:.1f}, y={y:g})", fontsize=9.5, va="center", color=BLUE)
+ax.text(ox + 6, P["port_y_top"] + 20, "Left port column, back to front (grey dash-dot = flange outline, not cut; red dashed = rear pockets)",
+        fontsize=9, color=BLUE, weight="bold")
+
+# right side
+fy = P["fan_y0"]
+for j in range(int(P["fan_count"])):
+    y = fy - j * (P["fan_size"] + P["fan_gap"])
+    ax.add_patch(Rectangle((P["fan_x"] - P["fan_size"] / 2, y - P["fan_size"] / 2), P["fan_size"], P["fan_size"], fc="none", ec="#888", lw=0.7, ls="-."))
+    ax.text(ox + ow - 6, y, f"exhaust fan {P['fan_size']:g} mm: opening O{P['fan_open_d']:g}, 4 holes at {P['fan_pitch']:g} mm pitch\n(centre x={P['fan_x']:.1f}, y={y:g}) ESTIMATE",
+            fontsize=9.5, va="center", ha="right", color=BLUE)
+ax.text(ox + ow - 6, P["pn_y"], f"power cable notch {P['pn_w']:g} wide x {P['pn_d']:g} deep\n(centre y={P['pn_y']:.1f}) ESTIMATE",
+        fontsize=9.5, va="center", ha="right", color=BLUE)
+
+ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away from user (toward the hinge). Origin = front-left corner. Thickness 3.175 mm (1/8 in).",
+        ha="center", fontsize=10)
+ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
+ax.set_aspect("equal"); ax.axis("off")
+ax.set_title("Pithos lip plate, fit-test v0.3 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+fig.savefig(sys.argv[3], bbox_inches="tight")

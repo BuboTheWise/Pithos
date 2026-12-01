@@ -9,7 +9,7 @@ def cfm_needed(w, dT): return w / (RHO_CP * dT) * M3S_TO_CFM
 def dT_for(w, cfm):    return w * 1.757 / cfm                     # kelvin rise at the exhaust, CFM = 1.757 W / dT
 
 print("Heat load per unit (all wall power ends up as heat inside the case)")
-LOADS = (("Bubo reading 112 W / 0.85 PSU efficiency", 112/0.85), ("sustained upper (HARDWARE doc)", 280), ("unlocked peak", 370))
+LOADS = (("reference box reading 112 W / 0.85 PSU efficiency", 112/0.85), ("sustained upper (HARDWARE doc)", 280), ("unlocked peak", 370))
 for n, w in LOADS: print(f"  {n:45s} {w:4.0f} W  needs {cfm_needed(w,10):4.0f} CFM at +10 K, {cfm_needed(w,15):4.0f} CFM at +15 K")
 
 # Open areas through the vent face (MEASURED, mm2). Round hole centred on the best spot, share of the cover's open area exposed.

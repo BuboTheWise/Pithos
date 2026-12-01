@@ -1,8 +1,9 @@
-// Pithos lip plate, fit-test v0.2 (flat slab)
+// Pithos lip plate, fit-test v0.3 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
-// It carries the left-side port cutouts and the front keyboard area.
+// It has an OPEN U-shaped notch along the hinge edge (where the BC-250 case sits), a left-side
+// port column, a power-cable notch and a fan opening on the right, and the keyboard area at the front.
 //
 // UNITS: millimetres.
 // FRAME: viewed from ABOVE with the user sitting at the FRONT edge.
@@ -19,7 +20,7 @@
 //
 // view = "3d"     : the printable slab (STL)
 //        "cut"    : 2D through-cut outline for DXF/SVG (laser, CNC, printing a template)
-//        "relief" : 2D outline of the rear keystone relief pockets (second layer)
+//        "relief" : 2D outline of the rear pockets (keystone relief, nut traps; second layer)
 view = "3d";
 
 $fn = 48;
@@ -30,6 +31,15 @@ plate_d = 11.625 * 25.4;     // 295.275 Y size. Inner lip of the bezel.
 plate_t = 0.125 * 25.4;      // 3.175   thickness.
 corner_r = 3;                // ESTIMATE: small corner radius so the slab drops into the lip. Set 0 for sharp.
 fit_gap  = 0;                // ESTIMATE: shrink the outline per side if the lip is tight (printed parts run ~0.2-0.4 large).
+
+// ---------- Open area for the BC-250 case (from the owner) ----------
+// A U-shaped notch from the hinge-side (high-Y) edge, centred left-right. The whole area is open.
+open_w = 13.5 * 25.4;        // 342.9  width across X
+open_d = 7 * 25.4;           // 177.8  depth measured down from the high-Y edge
+open_r = 5;                  // ESTIMATE: radius of the two inner corners (avoids a sharp stress point)
+open_x = (plate_w - open_w) / 2;   // left edge of the opening (47.625)
+open_y = plate_d - open_d;         // front edge of the opening (117.475)
+strip_w = open_x;                  // width of the plate strip left and right of the opening (47.625)
 
 // ---------- Cutting tolerance ----------
 cut_clr = 0.10;              // ESTIMATE: extra clearance added to every cutout, per side.
@@ -77,40 +87,74 @@ eth_cut_w   = 14.5;          // ESTIMATE (panel only): across X
 eth_cut_l   = 16.5;          // ESTIMATE (panel only): along Y, the same direction as the screw line
 eth_nut_af  = 6.5;           // ESTIMATE (panel only)
 
-// ---------- Left-side port column ----------
-// Six ports, front to back, centres evenly spaced along Y (from the FRONT edge).
-// ESTIMATE: the column position is a sensible default, not measured against the case/bezel.
-port_x      = 22;            // centre X of every left port, from the left edge. ESTIMATE
-port_y0     = 40;            // centre of the first port (Ethernet). ESTIMATE
-port_pitch  = 42;            // centre-to-centre spacing. Fits the 38 mm USB 2.0 flange with 4 mm to spare.
-// order: 0 Ethernet, 1 USB 3.0 keystone, 2 USB 3.0 keystone, 3 DisplayPort, 4 USB 2.0 panel, 5 USB 2.0 panel
-function port_y(i) = port_y0 + i * port_pitch;
+// ---------- Left port column (upper-left corner) ----------
+// Seven items stacked along the left strip beside the opening, spaced evenly, back to front:
+//   0 Ethernet, 1 USB 3.0 keystone, 2 USB 3.0 keystone, 3 DisplayPort, 4 USB 2.0, 5 USB 2.0, 6 power switch
+// Every port is rotated by port_rot (90 = long side along X, so the stack is short in Y).
+port_rot    = 90;            // 0 = long axis along Y (v0.2 layout), 90 = long axis along X
+port_x      = strip_w / 2;   // centre X of the column (centred in the left strip)
+port_y_top  = 275;           // ESTIMATE: centre Y of item 0 (Ethernet)
+port_pitch  = 24;            // ESTIMATE: centre-to-centre spacing. Keystone pockets are 19.45 across, so a 4.5 gap.
+function port_y(i) = port_y_top - i * port_pitch;
 
 // USB 3.0: two standard keystone jacks. The order link could not be opened, so the exact
 // product is unknown: ESTIMATE that it is the standard keystone body (14.9 x 19.2 opening above).
+
+// ---------- Power switch ("nyan" momentary, hex-nut mounted) ----------
+// The nyacom case design offers 12 mm and 16 mm ("M16") switch panels. A 16 mm round panel-mount
+// momentary pushbutton with a hex locking nut is the common part, so the default is a 16 mm hole.
+// ESTIMATE: set sw_hole_d = 12 for a 12 mm switch. The exact part has not been picked.
+sw_hole_d   = 16;            // ESTIMATE: mounting hole diameter
+sw_nut_relief = false;       // true = also cut a hex nut pocket on the rear (needed only if the thread is short)
+sw_nut_af   = 19;            // ESTIMATE: hex nut across flats, used only when sw_nut_relief = true
+
+// ---------- Right edge: power-cable notch ----------
+// For the AC cord coming out of the Apevia ITX-PFC500W's inlet (IEC C14, so a C13 cord end).
+// ESTIMATE: the cord end is about 20 mm; the notch is a rounded slot open to the right edge.
+pn_w = 25;                   // ESTIMATE: notch width, along Y
+pn_d = 20;                   // ESTIMATE: notch depth, along X, measured in from the right edge
+pn_y = plate_d * 0.75;       // ESTIMATE: centre Y, the middle of the high-Y half (221.5)
+pn_r = 3;                    // ESTIMATE: inner corner radius
+
+// ---------- Exhaust fan opening(s), right strip ----------
+// ESTIMATE: one 40 mm fan, round opening plus 4 screw holes on a square. Sensible for the PSU end.
+// Common square screw pitches: 40 mm fan = 32, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105.
+fan_count   = 1;
+fan_size    = 40;            // fan frame size
+fan_pitch   = 32;            // screw hole spacing (square). Change together with fan_size.
+fan_open_d  = 38;            // ESTIMATE: round airflow opening (about fan_size - 2)
+fan_screw_d = 3.4;           // M3 clearance, typical 40 mm fan holes are 3.2 to 4.3
+fan_x       = plate_w - strip_w / 2;   // centre X: the middle of the right strip
+fan_y0      = 160;           // ESTIMATE: centre Y of the first fan
+fan_gap     = 6;             // gap between fans when fan_count > 1; extra fans stack toward the FRONT (low Y)
+if (fan_size + 6 > strip_w) echo("WARNING: fan is wider than the right strip, it would run into the open area");
 
 // ---------- Logitech MX Keys Mini ----------
 // Logitech data sheet: 295.99 W x 131.95 D x 20.97 H, 506.4 g.
 kb_w = 295.99;
 kb_d = 131.95;
 kb_h = 20.97;
-kb_front_margin = 12;        // ESTIMATE: gap from the front edge to the keyboard's front edge
+kb_front_margin = 6;         // ESTIMATE: gap from the front edge to the keyboard's front edge. Was 12 in v0.2; reduced so less of the keyboard hangs over the opening.
 kb_x = (plate_w - kb_w) / 2; // centred left-right
 kb_y = kb_front_margin;
 
-// Rear riser slot: the keyboard's raised rear edge drops through so it lies flat.
-// ESTIMATE: the riser geometry is not published. Slot width/depth are guesses.
-riser_slot = true;
-riser_w = 270;               // ESTIMATE, along X, centred on the keyboard
-riser_d = 10;                // ESTIMATE, along Y
-riser_from_kb_rear = 6;      // ESTIMATE: slot's rear edge sits this far in front of the keyboard's rear edge
+// Rear riser slot: the MX Keys Mini has a raised hump (0.82 in tall) along its back edge, most of the
+// keyboard width. This slot lets the hump drop in so the keyboard lies flat.
+// ESTIMATE: 11 x 2 in from the owner; the exact hump outline is not published.
+// The slot's rear edge lines up with the keyboard's rear edge (high-Y side), centred left-right.
+// It overlaps the open notch, so the two merge into one opening (see README).
+riser_slot  = true;
+riser_len   = 11 * 25.4;     // 279.4 ESTIMATE, along X
+riser_wid   = 2 * 25.4;      // 50.8  ESTIMATE, along Y
+riser_rear_inset = 0;        // ESTIMATE: how far the slot's rear edge sits in front of the keyboard's rear edge
 
 // Storage access hole. ESTIMATE: location and size are placeholders.
+// v0.3: moved forward and shortened (was y 20, 70 deep) so 15 mm of plate stays between it and the riser slot.
 // It sits under the keyboard footprint so the keyboard covers it.
 access_hole = true;
 access_w = 240;              // ESTIMATE, along X, centred on the keyboard
-access_d = 70;               // ESTIMATE, along Y
-access_y = 30;               // ESTIMATE: from the front edge to the hole's front edge
+access_d = 58;               // ESTIMATE, along Y
+access_y = 14;               // ESTIMATE: from the front edge to the hole's front edge
 access_r = 8;                // corner radius
 
 // Keyboard retention rails (3D only). Off for the plain-slab test.
@@ -130,49 +174,76 @@ module outline2d() {
     translate([fit_gap, fit_gap])
         rrect(plate_w - 2*fit_gap, plate_d - 2*fit_gap, corner_r);
 }
-module keystone_open(cx, cy) { crect(cx, cy, ks_w + 2*cut_clr, ks_h + 2*cut_clr); }
-module keystone_pocket(cx, cy) { crect(cx, cy, ks_pocket_w, ks_pocket_h, 1); }
 
-module panel_cut(cx, cy, w, l, pitch) {      // body hole + two screw holes, long axis along Y
-    crect(cx, cy, w + 2*cut_clr, l + 2*cut_clr, 1);
-    for (d = [-pitch/2, pitch/2]) translate([cx, cy + d]) circle(d = screw_clr);
+// ----- port shapes, drawn centred on the origin with the long axis along Y -----
+module keystone_open() { square([ks_w + 2*cut_clr, ks_h + 2*cut_clr], center = true); }
+module keystone_pocket() { offset(1) square([ks_pocket_w - 2, ks_pocket_h - 2], center = true); }
+module panel_cut(w, l, pitch) {              // body hole + two screw holes
+    offset(1) square([w + 2*cut_clr - 2, l + 2*cut_clr - 2], center = true);
+    for (d = [-pitch/2, pitch/2]) translate([0, d]) circle(d = screw_clr);
 }
-module nut_pockets(cx, cy, pitch, af) {      // hex nut traps on the rear (relief layer)
+module nut_pockets(pitch, af) {              // hex nut traps on the rear (relief layer)
     for (d = [-pitch/2, pitch/2])
-        translate([cx, cy + d]) rotate(30) circle(d = (af + 0.3) / cos(30), $fn = 6);
+        translate([0, d]) rotate(30) circle(d = (af + 0.3) / cos(30), $fn = 6);
 }
+// place children at slot i of the left column, rotated by port_rot
+module at_port(i) { translate([port_x, port_y(i)]) rotate(port_rot) children(); }
 
 eth_keystone = (eth_style == "keystone");
 
-module cuts2d() {                    // every through-cut
-    if (eth_keystone) keystone_open(port_x, port_y(0));
-    else panel_cut(port_x, port_y(0), eth_cut_w, eth_cut_l, eth_pitch);
-    keystone_open(port_x, port_y(1));
-    keystone_open(port_x, port_y(2));
-    panel_cut(port_x, port_y(3), dp_cut_w, dp_cut_l, dp_pitch);
-    panel_cut(port_x, port_y(4), usb2_cut_w, usb2_cut_l, usb2_pitch);
-    panel_cut(port_x, port_y(5), usb2_cut_w, usb2_cut_l, usb2_pitch);
-    if (riser_slot)
-        crect(kb_x + kb_w/2, kb_y + kb_d - riser_from_kb_rear - riser_d/2, riser_w, riser_d, 2);
-    if (access_hole)
-        crect(kb_x + kb_w/2, access_y + access_d/2, access_w, access_d, access_r);
+module open_area() {                         // U-shaped notch open to the high-Y edge
+    translate([open_x, open_y]) hull() {
+        translate([open_r, open_r]) circle(open_r);
+        translate([open_w - open_r, open_r]) circle(open_r);
+        translate([0, open_d]) square([open_w, 1]);   // runs past the top edge
+    }
 }
-module cut_profile() { difference() { outline2d(); cuts2d(); } }
-module relief_profile() {            // rear pockets: keystone ledges and nut traps
-    if (eth_keystone) keystone_pocket(port_x, port_y(0));
-    else nut_pockets(port_x, port_y(0), eth_pitch, eth_nut_af);
-    keystone_pocket(port_x, port_y(1));
-    keystone_pocket(port_x, port_y(2));
-    nut_pockets(port_x, port_y(3), dp_pitch, dp_nut_af);
-    nut_pockets(port_x, port_y(4), usb2_pitch, usb2_nut_af);
-    nut_pockets(port_x, port_y(5), usb2_pitch, usb2_nut_af);
+module power_notch() {                       // rounded slot open to the right edge
+    translate([plate_w - pn_d, pn_y - pn_w/2]) hull() {
+        translate([pn_r, pn_r]) circle(pn_r);
+        translate([pn_r, pn_w - pn_r]) circle(pn_r);
+        translate([pn_d, 0]) square([1, pn_w]);
+    }
+}
+module fans(holes_only = false) {
+    for (j = [0 : fan_count - 1]) translate([fan_x, fan_y0 - j * (fan_size + fan_gap)]) {
+        circle(d = fan_open_d);
+        for (sx = [-1, 1], sy = [-1, 1]) translate([sx * fan_pitch/2, sy * fan_pitch/2]) circle(d = fan_screw_d);
+    }
 }
 
+module cuts2d() {                            // every through-cut
+    open_area();
+    power_notch();
+    fans();
+    at_port(0) { if (eth_keystone) keystone_open(); else panel_cut(eth_cut_w, eth_cut_l, eth_pitch); }
+    at_port(1) keystone_open();
+    at_port(2) keystone_open();
+    at_port(3) panel_cut(dp_cut_w, dp_cut_l, dp_pitch);
+    at_port(4) panel_cut(usb2_cut_w, usb2_cut_l, usb2_pitch);
+    at_port(5) panel_cut(usb2_cut_w, usb2_cut_l, usb2_pitch);
+    at_port(6) circle(d = sw_hole_d + 2*cut_clr);
+    if (riser_slot)
+        translate([kb_x + kb_w/2 - riser_len/2, kb_y + kb_d - riser_rear_inset - riser_wid]) rrect(riser_len, riser_wid, 3);
+    if (access_hole)
+        translate([kb_x + kb_w/2 - access_w/2, access_y]) rrect(access_w, access_d, access_r);
+}
+module cut_profile() { difference() { outline2d(); cuts2d(); } }
+module relief_profile() {                    // rear pockets: keystone ledges and nut traps
+    at_port(0) { if (eth_keystone) keystone_pocket(); else nut_pockets(eth_pitch, eth_nut_af); }
+    at_port(1) keystone_pocket();
+    at_port(2) keystone_pocket();
+    at_port(3) nut_pockets(dp_pitch, dp_nut_af);
+    at_port(4) nut_pockets(usb2_pitch, usb2_nut_af);
+    at_port(5) nut_pockets(usb2_pitch, usb2_nut_af);
+    if (sw_nut_relief) at_port(6) rotate(30) circle(d = (sw_nut_af + 0.3) / cos(30), $fn = 6);
+}
+
+// Keyboard guide rails (3D only): left and right of the keyboard, over the solid part of the plate.
 module rails3d() {
-    translate([0, 0, plate_t]) linear_extrude(rail_h) difference() {
-        translate([kb_x - rail_clr - rail_t, kb_y]) square([kb_w + 2*(rail_clr + rail_t), kb_d + rail_clr + rail_t]);
-        translate([kb_x - rail_clr, kb_y - 1]) square([kb_w + 2*rail_clr, kb_d + 1 + rail_clr]);
-    }
+    y1 = min(kb_y + kb_d, open_y - 2);
+    for (x = [kb_x - rail_clr - rail_t, kb_x + kb_w + rail_clr])
+        translate([x, kb_y, plate_t]) cube([rail_t, y1 - kb_y, rail_h]);
 }
 
 module slab3d() {

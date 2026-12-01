@@ -50,14 +50,14 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 
 ### Bezels, ports and cables
 
-The nyacom case sits between two printed side bezels that center it in the Koah. The lip plate has an open notch for the case, the left-hand ports and the latching power button sit in the left strip, and the AC cord leaves through a notch in the right edge. A 12 V Powerpole output (and an optional 5 V pair) is on the right strip.
+The nyacom case sits between two printed side bezels that center it in the Koah. The lip plate has an open notch for the case, the left-hand ports and the latching power button sit in the left strip, and the AC cord leaves through a notch in the right edge. Two exhaust fans sit in the right strip.
 
 The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) has two full-function USB-C ports and a mini-HDMI input, draws about 8 W, and needs at least 5 V 2.4 A. The BC-250's only video output is DisplayPort, so video needs an active DP-to-HDMI (mini-HDMI) adapter or cable. Power comes from the PSU's SATA lead, not from that video cable.
 
 | # | Part | Qty | Spec | Notes |
 |---|---|---|---|---|
 | 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
-| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.5, 17.25 x 11.625 x 0.125 in). Open U-notch for the nyacom case along the hinge edge, port column and power button in the upper-left strip, power-cable notch, fan opening and a 12 V Powerpole panel-mount hole (1-1/8 in) in the right strip. Dimensions marked ESTIMATE until measured. | Open notch for the BC-250 case, ports, power switch, cord notch, fan, Powerpole output, and one continuous keyboard/storage opening (no bridge). Prints or cuts from 1.5 to 3 mm sheet (see the Fabrication section). |
+| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.6, 17.25 x 11.625 x 0.125 in). Open U-notch for the nyacom case along the hinge edge, port column and power button in the upper-left strip, power-cable notch, two 40 mm fan openings and a small cable pass-through slot in the right strip. Dimensions marked ESTIMATE until measured. | Open notch for the BC-250 case, ports, power switch, cord notch, two fans, cable slot, and one continuous keyboard/storage opening (no bridge). Prints or cuts from 1.5 to 3 mm sheet (see the Fabrication section). |
 | 17 | Power inlet keystone / panel inlet, IEC **C14**, fused | 1 | **PLACEHOLDER**: C14 keystone or snap-in inlet with a 5×20 mm **6.3 A slow-blow** fuse, plus a short C13 lead to the PSU | Right bezel. The only power entry. Earth must stay bonded. |
 | 18 | Cat6 keystone jack | 1 | **ASIN TBD**: generic Cat6 keystone. Optional alternative: Maixbomr 90-degree Cat6 panel-mount cable, 30 cm, 2-pack, [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7), $9.39 | Left column. The lip plate defaults to a keystone (`eth_style`). The 2-pack is only the panel-mount option. |
 | 19 | USB 3.0 keystone jack | 2 | Standard keystone body. The listing could not be fetched, so the **ASIN is unverified** **[UNVERIFIED]** | Snap-in jacks on the lip plate. |
@@ -70,16 +70,16 @@ The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) ha
 | 26 | 4-40 screws and 4-40 hex nuts | 1 set | 6.5 mm screws come with the StarTech cables (row 25). Fallback: 4-40 × 10 mm screws, plus 4-40 hex nuts. No separate ASIN | For the panel-port flanges and the rear nut traps. |
 | 27 | 1/8 in (3.175 mm) acrylic or similar sheet | 1 | 17-1/4 × 11-5/8 in blank for the test plate. No ASIN | Cut stock for the lip-plate fit test. Finished size and the design link are row 16. |
 | 28 | **Ulincos U16F5** latching push button, stainless, red LED ring | 1 | 16 mm (5/8 in) mounting hole, M16 x 1, head 18 mm, 1NO1NC latching, 5 A / 250 VAC, IP67, rubber O-ring, LED 12 V 15 mA on separate lugs. [Amazon B07FWSWTJR](https://www.amazon.com/dp/B07FWSWTJR), $8.99 (Ulincos Direct) | Lip plate hole is 16 mm (`sw_hole_d`, top of `lip-plate.scad`, change it to resize). Replaces the nyacom case's stock switch, which only shorts PS_ON (green) to ground on the Apevia ATX connector. Wire the green PS_ON lead through the NO contacts to a black ground wire, PSU unplugged. The LED lugs are optional (12 V). |
-| 29 | **Noctua NF-A4x10 5V** exhaust fan | 1 | 40x40x10 mm, 3-pin, **5 V only**. [Amazon B00NEMGCIA](https://www.amazon.com/dp/B00NEMGCIA), $15.95 | Right strip of the lip plate (`fan_*`). Power from a spare Molex **red 5 V and black ground**. **Never 12 V** (Molex yellow). It duplicates the PSU exhaust at constant low flow. |
-| 30 | ATX 24-pin breakout board | 1 | **Primary: Seeed Studio ATX breakout board** (SKU 106990006): 12 V, 5 V, 3.3 V, -12 V and ground on screw terminals, **1.25 A resettable polyfuse per rail**, rail and power-good LEDs, on-board on/off button, 9 W load resistor included unsoldered. Size about 100 x 80 mm (ESTIMATE, from the published design). $13.80 to $16.99 | Inside the case, plugged into the PSU 24-pin. Its own button stays unused: the Ulincos (row 28) switches PS_ON upstream. Sourcing notes below. |
-| 31 | **Powerwerx PanelPole2** Powerpole panel mount | 1 (2 for a 5 V pair) | [powerwerx.com](https://powerwerx.com/panelpole-panel-mount-powerpole-black-dual), $19.99. One red/black Powerpole pair, 1-1/8 in (28.6 mm) panel hole, rear depth 7/8 in, weather cover, 30 A contacts | Lip plate hole `pp_hole_d` = 28.6 at X 414.35, Y 95. 12 V pair. Use a different colour for 5 V. |
-| 32 | **Powerwerx PPH-12** inline ATC fuse holder with Powerpoles | 1 | [powerwerx.com](https://powerwerx.com/powerpole-inline-atc-fuses-12-gauge), $13.99, 12 AWG, 2 x 15 A fuses supplied | For a high-current 12 V feed taken from a PSU Molex instead of through the breakout. Replace the 15 A fuses with a rating that protects the wire (7.5 A or less on an 18 AWG Molex lead, ESTIMATE). |
+| 29 | **Noctua NF-A4x10 FLX** 40 x 40 x 10 mm exhaust fan, **12 V**, 3-pin | 2 | [Amazon B009NQLT0M](https://www.amazon.com/dp/B009NQLT0M), $15.95 each. 4500 rpm, 3700 rpm and 12.9 dB(A) with the supplied Low-Noise Adaptor, 32 x 32 mm hole pitch, 0.05 A max (0.022 A typical), 8 V start, 13.2 V max | Both in the right strip of the lip plate (`fan_*`, Y 160 and Y 98). Powered from the daisy-chain connector of the case's Arctic fan (row 3), which passes 12 V. **WARNING: do not use the 5 V version (B00NEMGCIA). It would be damaged on 12 V.** Total draw about 0.10 A for both, 0.43 A with the Arctic fan, against the header limit (Arctic: at most 3 of its fans on a 1 A header; the board's header rating is not verified, ESTIMATE). |
+| 30 | **Noctua NA-SYC2** 3-pin fan Y-cables, 2-pack | 1 | [Amazon B00KG8KCK4](https://www.amazon.com/dp/B00KG8KCK4), $6.99 on the Amazon listing ($9.95 plus shipping at Newegg, sold by Noctua). 115 mm, 3-pin | One cable joins the two fans to the Arctic daisy-chain connector (a 3-pin plug fits the 4-pin socket, no PWM). The RPM signal of one fan is sent down the chain. |
 
-Checked **2026-12-01**. Amazon stock and price for the Seeed board are **[UNVERIFIED]**.
+### Optional / future parts (not in the default BOM)
+
+Checked **2026-12-01**. Amazon stock and price for the Seeed board are **[UNVERIFIED]**. Powerpole cutout is off by default (`pp_enable = false`). The ATX breakout is deferred.
 
 - **Seeed Studio ATX breakout** (SKU 106990006): [seeedstudio.com](https://www.seeedstudio.com/ATX-breakout-board-bench-power-supply.html), $13.80 (China/Germany) or $16.99 (US). Out of stock at all three warehouses when checked. [Sinlin Electronics](https://www.sinlinelec.com/part-item/01365514-106990006.html) listed $13.80, 217 in stock. Amazon [B00W0SBUJ0](https://www.amazon.com/dp/B00W0SBUJ0) is the same board.
-- **Fallbacks** (fused, with a switch, screw terminals): [Initeq](https://initeq.io/products/atx-power-supply-breakout-board-only-bench-psu-adapter-with-fused-banana-jacks), $12.99, in stock; [PMD Way](https://pmdway.com/products/fused-24-20-pin-atx-dc-power-supply-breakout-board), $21.06, in stock. These use ordinary fuses, not 1.25 A polyfuses. Cheap XH-M229-type 5 A boards exist; they are not the primary pick.
-- **Powerwerx PanelPole2** and **PPH-12**: in stock at the Powerwerx links in rows 31–32 when checked.
+- **Fallbacks** (fused, with a switch, screw terminals): [Initeq](https://initeq.io/products/atx-power-supply-breakout-board-only-bench-psu-adapter-with-fused-banana-jacks), $12.99, in stock; [PMD Way](https://pmdway.com/products/fused-24-20-pin-atx-dc-power-supply-breakout-board), $21.06, in stock. These use ordinary fuses, not 1.25 A polyfuses.
+- **Powerwerx PanelPole2**: [powerwerx.com](https://powerwerx.com/panelpole-panel-mount-powerpole-black-dual), $19.99. **Powerwerx PPH-12** inline fuse holder: [powerwerx.com](https://powerwerx.com/powerpole-inline-atc-fuses-12-gauge), $13.99. Both in stock when checked.
 
 ### Known cost
 
@@ -94,20 +94,19 @@ Rows 2-5 and 8-13 come to about **US $451**. Add the BC-250, the two drives (~$1
   └──────────────────────────────────┘
   ════════════ hinge ═════════════════
   ┌─┬────────────── hinge edge ───────┬─┐
-  │P│  OPEN: nyacom case stands here  │F│   P = ports + power button (left strip)
-  │P│  (342.9 x 177.8 mm U-notch)     │ │   F = fan, cord notch (right strip)
-  │P├─────┐  merged opening  ┌────────┤O│   O = 12 V Powerpole pair (O28.6)
-  │ │     └──┐ (riser + storage)├──┘  │O│       (second O = optional 5 V pair)
+  │P│  OPEN: nyacom case stands here  │c│   P = ports + power button (left strip)
+  │P│  (342.9 x 177.8 mm U-notch)     │F│   F = exhaust fan #1 (right strip)
+  │P├─────┐  merged opening  ┌────────┤ │   c = cord notch / cable slot
+  │ │     └──┐ (riser + storage)├──┘  │F│   F = exhaust fan #2
   │ │        └─────────────────┘      │ │
   │ │      MX Keys Mini sits over it  │ │
   └─┴─────────────────────────────────┴─┘
                  front
 ```
 
-- **Airflow.** The nyacom case's fan pulls air through the stock heatsink. With the lid open, the case's air exchanges freely with the room. Keep the fan intake and exhaust clear of the lid, the foam and the cable storage.
+- **Airflow.** The nyacom case's fan pulls air through the stock heatsink. With the lid open, the case's air exchanges freely with the room. Keep the fan intake and exhaust clear of the lid, the foam and the cable storage. Two 12 V 40 mm exhaust fans in the right strip run from the case Arctic fan's daisy-chain connector, through a Y-cable, for constant low flow.
 - **Lid-closed means off.** Never run it closed: 220-370 W of heat has nowhere to go.
 - **Cable storage.** Spare cables, adapters and small tools ride under the plate. The spare-parts access is the lower part of the one opening under the keyboard. Add foam dividers so nothing rattles into the fan.
-- **Spare power.** A fused 12 V (and optional 5 V) Powerpole output comes out through the right strip from an ATX breakout board inside the case. Each rail of the Seeed board is limited by 1.25 A polyfuses, so it is for small loads only.
 - **Monitor storage.** The lid closes onto the screen. Pad the lid and protect the screen without anything sticking to it (row 14).
 
 ## Power

@@ -12,8 +12,9 @@ Thank you for helping. Pithos is in **pre-alpha / planning**. Right now the most
 ## Ground rules
 
 - **Upstream first.** If a fix belongs in Project N.O.M.A.D., llama.cpp, Ollama, or a BC-250 community project, send it there and link it here.
-- **Keep Debian 13 as the reference path.** Changes for other distros must not alter Debian behavior.
+- **Keep CachyOS as the reference path.** Changes for other distros (Debian is best effort) must not alter CachyOS behavior.
 - **Verify links and commands.** Every URL in the docs should load. Every `ollama pull` should resolve. Don't add guessed links.
+- **No personal details.** No real names, usernames, home paths (use `/home/<user>`), machine hostnames (use `<inference-host>`) or email addresses in docs, code or commit messages.
 - **Mark the unproven.** Use `[UNVERIFIED]` for anything not tested on real hardware, and `[EST]` for estimates.
 - **Safety first.** Any change touching power, mains wiring or the PCIe 8-pin connector needs a clear warning and a second reviewer.
 - **Licenses.** Code and docs are Apache-2.0. Don't commit model weights, firmware blobs or copyrighted content. Link to the source instead.
@@ -23,6 +24,17 @@ Thank you for helping. Pithos is in **pre-alpha / planning**. Right now the most
 - Keep PRs small and focused. Explain *why*, and how you tested (hardware, distro, versions).
 - Shell scripts: `bash`, `set -euo pipefail`, `shellcheck`-clean, idempotent, with a `--dry-run` where they change the system.
 - By contributing, you agree your work is licensed under Apache-2.0 (see [LICENSE](LICENSE)).
+
+## Agent workflow
+
+Do not wait to be asked after an update:
+
+1. Commit at once. Author and committer are `BuboTheWise` with the public maintainer address already used on this repo. Never a platform-generated commit address.
+2. Push the working branch at once (normal push). Force-push only when the owner has approved a rewrite.
+3. Open a PR, or update the existing PR body.
+4. Merge onto `main` in the same turn, unless the owner held that PR for the GitHub web UI. Merge with a local merge commit as the same identity, then push `main`. Do not merge through the GitHub merge API.
+
+OPSEC still applies: no personal names, usernames, home paths, hostnames, or extra emails in files, messages, or PR text.
 
 ## Conduct
 

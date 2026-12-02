@@ -212,3 +212,36 @@ jobs:
           else
             echo "[SKIP] Upstream fixture not available for diff comparison"
           fi
+
+  g1-dry-run:
+    name: G1 Hermes HER-1 (dry-run + check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: G1 dry-run (HER-1)
+        run: |
+          set +e
+          python3 bin/pithos g1 --dry-run </dev/null
+          RC=$?
+          set -e
+          if [ "$RC" -eq 0 ]; then
+            echo "G1 dry-run: converged (hermes present) — OK"
+          elif [ "$RC" -eq 10 ]; then
+            echo "G1 dry-run: would change (hermes absent on this runner) — exit 10, acceptable"
+          else
+            echo "G1 dry-run: unexpected exit $RC"
+            exit 1
+          fi
+
+      - name: G1 check (HER-1 assertion on this runner)
+        run: |
+          set +e
+          OUT=$(python3 bin/pithos g1 --check </dev/null 2>&1)
+          RC=$?
+          set -e
+          echo "$OUT"
+          # 0 = hermes present + HER-1 OK; 4 = hermes absent on this runner (expected on CI)
+          [ "$RC" -eq 0 ] || [ "$RC" -eq 4 ]
+          echo "$OUT" | grep -qE 'OK hermes|FAIL hermes|SKIP hermes'
+          echo "G1 check: well-formed HER-1 output (exit $RC)"

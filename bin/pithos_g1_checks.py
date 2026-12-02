@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Pithos G1 — Hermes install/update as user (HER-1).
+
+CLI-SPEC §2.5 phase 7 (Hermes):
+    * when missing:  curl -fsSL <install-url> | bash -s -- --non-interactive
+    * when present:  hermes update
+    * work runs as the target user (PITHOS_USER, default $SUDO_USER) — never as root
+    * --no-hermes skips the phase entirely (CLI-SPEC §1)
+
+HER-1 (INSTALLER-REQUIREMENTS.md, verbatim):
+    "hermes --version works for the user, and nothing is created under /root."
+
+Modes (via `pithos g1`):
+    --dry-run   OK/CHANGE/SKIP, no changes         exit 0 converged | 10 would-change
+    --apply     install-or-update as the user, then re-assert HER-1   exit 0 | 4
+    --check     assert HER-1                         exit 0 | 4
+
+Environment (all optional; test hooks first, real defaults otherwise):
+    PITHOS_HERMES        "no" -> phase skipped (mirrors --no-hermes)
+    PITHOS_USER          target user (default: $SUDO_USER when euid 0, else current user)
+    PITHOS_HOME          target user's home (default: looked up via passwd)
+    PITHOS_ROOT          filesystem root prefix (default "/"); the HER-1 assertion
+                         checks that nothing was created under "<PITHOS_ROOT>/root"
+    PITHOS_HERMES_URL    install script URL (default: canonical Hermes install URL)
+    PITHOS_HERMES_BIN    explicit hermes executable (presence + check target)
+    PITHOS_HERMES_RUNNER argv prefix to run commands as the target user
+                         ("" = direct exec; default: "runuser -u <user> --" when euid 0)
+"""
+
+import os
+import pwd
+import shlex
+import subprocess
+
+HERMES_INSTALL_URL = "https://hermes-agent.nousresearch.com/install.sh"
+HERMES_STATE_DIRNAME = ".hermes"
+
+STATE_OK = 0
+STATE_FAIL = 4
+DRY_RUN_WOULD_CHANGE = 10
+
+
+def scope_from_args(args):
+    """Map CLI flags onto the env contract so every entry point sees one scope."""
+    if getattr(args, "no_hermes", False):
+        os.environ["PITHOS_HERMES"] = "no"
+    user = getattr(args, "user", None)
+    if user:
+        os.environ["PITHOS_USER"] = user
+
+
+def _skip():
+    return os.environ.get("PITHOS_HERMES", "yes").strip().lower() in ("no", "0", "false")
+
+
+def _target_user():
+    user = os.environ.get("PITHOS_USER")
+    if user:
+        return user
+    if os.geteuid() == 0 and os.environ.get("SUDO_USER"):
+        return os.environ["SUDO_USER"]
+    return pwd.getpwuid(os.getuid()).pw_name
+
+
+def _target_home(user):
+    home = os.environ.get("PITHOS_HOME")
+    if home:
+        return home
+    return pwd.getpwnam(user).pw_dir
+
+
+def _runner_prefix(user):
+    override = os.environ.get("PITHOS_HERMES_RUNNER")
+    if override is not None:
+        return shlex.split(override)
+    if os.geteuid() == 0:
+        return ["runuser", "-u", user, "--"]
+    return []
+
+
+def _run_as_user(user, shell_cmd, home):
+    """Run a shell command with the target user's HOME and a PATH that
+    prefers the target user's ~/.local/bin (where install.sh places hermes)."""
+    argv = _runner_prefix(user) + ["bash", "-c", shell_cmd]
+    env = dict(os.environ, HOME=home)
+    local_bin = os.path.join(home, ".local", "bin")
+    env["PATH"] = local_bin + os.pathsep + env.get("PATH", os.defpath)
+    proc = subprocess.run(argv, capture_output=True, text=True, env=env)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def _find_hermes(user, home):
+    explicit = os.environ.get("PITHOS_HERMES_BIN")
+    if explicit:
+        return os.path.realpath(explicit) if os.path.exists(explicit) else None
+    rc, out = _run_as_user(user, "command -v hermes", home)
+    if rc == 0:
+        lines = [line.strip() for line in out.splitlines() if line.strip()]
+        if lines:
+            return os.path.realpath(lines[0])
+    return None
+
+
+def _root_prefix():
+    root = os.environ.get("PITHOS_ROOT", "/").strip().rstrip("/")
+    if not root:
+        root = "/"
+    return os.path.join(root, "root")
+
+
+def run_g1_check(args=None):
+    """Assert HER-1: hermes --version works for the user, and nothing is
+    created under /root (CLI-SPEC §1: nothing the user owns may land there)."""
+    scope_from_args(args)
+    if _skip():
+        print("SKIP hermes: --no-hermes (phase skipped)")
+        return STATE_OK
+
+    user = _target_user()
+    home = _target_home(user)
+    failures = 0
+
+    hermes_path = _find_hermes(user, home)
+    if hermes_path is None:
+        print(f"FAIL hermes --version: hermes not found for user '{user}'")
+        failures += 1
+    else:
+        rc, out = _run_as_user(user, "hermes --version", home)
+        lines = [line for line in out.splitlines() if line.strip()]
+        version = lines[0] if lines else ""
+        if rc == 0 and lines:
+            print(f"OK hermes --version: {version}")
+        else:
+            detail = f" ({version})" if version else ""
+            print(f"FAIL hermes --version: exit {rc}{detail}")
+            failures += 1
+
+        prefix = _root_prefix()
+        if hermes_path == prefix or hermes_path.startswith(prefix + os.sep):
+            print(f"FAIL hermes path: {hermes_path} is under {prefix}")
+            failures += 1
+        else:
+            print(f"OK hermes path: {hermes_path} (not under {prefix})")
+
+    prefix = _root_prefix()
+    state_dir = os.path.join(prefix, HERMES_STATE_DIRNAME)
+    if os.path.exists(state_dir):
+        print(f"FAIL hermes state: {state_dir} exists (nothing must be created under {prefix})")
+        failures += 1
+    else:
+        print(f"OK hermes state: no {state_dir}")
+
+    return STATE_FAIL if failures else STATE_OK
+
+
+def run_g1_apply(args=None):
+    """Phase 7: install (when missing) or update Hermes as the target user,
+    then re-assert HER-1 so apply cannot claim success without proof."""
+    scope_from_args(args)
+    if _skip():
+        print("SKIP hermes: --no-hermes (phase skipped)")
+        return STATE_OK
+
+    user = _target_user()
+    home = _target_home(user)
+    url = os.environ.get("PITHOS_HERMES_URL", HERMES_INSTALL_URL)
+
+    hermes_path = _find_hermes(user, home)
+    if hermes_path is None:
+        print(f"[G1] hermes missing for user '{user}' — installing (install.sh --non-interactive)")
+        cmd = f"curl -fsSL {shlex.quote(url)} | bash -s -- --non-interactive"
+    else:
+        print(f"[G1] hermes present ({hermes_path}) — updating (hermes update)")
+        cmd = "hermes update"
+
+    rc, out = _run_as_user(user, cmd, home)
+    for line in [line for line in out.splitlines() if line.strip()]:
+        print(f"    {line}")
+    if rc != 0:
+        print(f"FAIL hermes install/update: command exited {rc}")
+        return STATE_FAIL
+
+    print("[G1] verifying HER-1 after apply ...")
+    return run_g1_check(args)
+
+
+def run_g1_dry_run(args=None):
+    """OK/CHANGE/SKIP for the Hermes phase; makes no changes."""
+    scope_from_args(args)
+    if _skip():
+        print("SKIP hermes: --no-hermes (phase skipped)")
+        return STATE_OK
+
+    user = _target_user()
+    home = _target_home(user)
+    url = os.environ.get("PITHOS_HERMES_URL", HERMES_INSTALL_URL)
+    if _find_hermes(user, home) is None:
+        print(f"CHANGE hermes: would install as user '{user}' "
+              f"({url} | bash -s -- --non-interactive)")
+        return DRY_RUN_WOULD_CHANGE
+    print(f"OK hermes: present for user '{user}' (re-apply would run 'hermes update')")
+    return STATE_OK
+
+
+def g1_install_phase(args):
+    """Hook for `pithos install` — runs the phase per mode (dry-run line or
+    apply + HER-1 verification), keeping bin/pithos thin."""
+    if getattr(args, "dry_run", False):
+        return run_g1_dry_run(args)
+    return run_g1_apply(args)

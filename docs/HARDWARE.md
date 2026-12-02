@@ -41,7 +41,7 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 | # | Part | Qty | Link | Price (USD) | Notes |
 |---|---|---|---|---|---|
 | 8 | **ARZOPA A1M 17.3"** 1080p portable monitor | 1 | [Amazon B0H8FCP8YT](https://www.amazon.com/dp/B0H8FCP8YT) | 109.99 | Mounted in the lid. Matte panel. Two full-function USB-C ports and a mini-HDMI input. About 8 W; needs at least 5 V 2.4 A. **[UNVERIFIED]** until tested on a built unit. |
-| 9 | **Logitech MX Keys Mini** keyboard | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color) | 75.99 | 295.99 × 131.95 × 20.97 mm. Bluetooth or USB-C wired. Its rear riser drops through a slot in the lip plate so it lies flat. |
+| 9 | **Logitech MX Keys Mini** keyboard | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color) | 75.99 | 295.99 × 131.95 × 20.97 mm. Bluetooth or USB-C wired. Its rear riser drops through a slot in the lip plate so it lies flat. Owner supplied; stored standing on its long edge in the plate slot (row 16). |
 | 10 | **Logitech Pebble** mouse | 1 | Already owned | — | Bluetooth. No new purchase. |
 | 11 | **AplysiaTech** 1 in N52 neodymium disc magnets (16-pack) | 1 | [Amazon B0DWS3Z1MQ](https://www.amazon.com/dp/B0DWS3Z1MQ) | 25.19 | Used on the case and the monitor lid. Test polarity before sticking any disc down. |
 | 12 | **3M VHB 5952** tape, 1/2 in × 15 ft | 1 | [Amazon B01BT0A6MG](https://www.amazon.com/dp/B01BT0A6MG) | 12.54 | Only where something bonds to the polypropylene case. |
@@ -57,7 +57,7 @@ The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) ha
 | # | Part | Qty | Spec | Notes |
 |---|---|---|---|---|
 | 15 | Printed left and right side bezels | 1 set | PETG or ASA (PLA softens in a hot car) | Design files TBD. |
-| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.8, 17.25 x 11.625 x 0.125 in). Open U-notch for the nyacom case along the hinge edge, port column and power button in the upper-left strip, power-cable notch, two 40 mm fan openings in the right strip (fan #2 in the upper right corner, clear of the case corner radius). The daisy-chain connector and Y-cable are routed beneath the bezel, so there is no pass-through hole. Dimensions marked ESTIMATE until measured. | Open notch for the BC-250 case, ports, power switch, cord notch, two fans, and one continuous keyboard/storage opening (no bridge). Prints or cuts from 1.5 to 3 mm sheet (see the Fabrication section). |
+| 16 | Printed or cut lip plate | 1 | Parametric OpenSCAD design: [hardware/lip-plate](../hardware/lip-plate/README.md) (fit-test v0.10, 17.25 x 11.625 x 0.125 in). Open U-notch for the nyacom case along the hinge edge, port column and power button in the upper-left strip, power-cable notch, two 40 mm fan openings in the right strip (fan #2 in the upper right corner, clear of the case corner radius). The daisy-chain connector and Y-cable are routed beneath the bezel, so there is no pass-through hole. A 0.5 x 11.75 in slot near the front edge, merged with the storage access hole behind it into one stepped opening, holds the Logitech MX Keys Mini standing on its long edge. Dimensions marked ESTIMATE until measured. | Open notch for the BC-250 case, ports, power switch, cord notch, two fans, and one stepped keyboard-slot / storage opening. Prints or cuts from 1.5 to 3 mm sheet (see the Fabrication section). |
 | 17 | Power inlet keystone / panel inlet, IEC **C14**, fused | 1 | **PLACEHOLDER**: C14 keystone or snap-in inlet with a 5×20 mm **6.3 A slow-blow** fuse, plus a short C13 lead to the PSU | Right bezel. The only power entry. Earth must stay bonded. |
 | 18 | Cat6 keystone jack | 1 | **ASIN TBD**: generic Cat6 keystone. Optional alternative: Maixbomr 90-degree Cat6 panel-mount cable, 30 cm, 2-pack, [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7), $9.39 | Left column. The lip plate defaults to a keystone (`eth_style`). The 2-pack is only the panel-mount option. |
 | 19 | USB 3.0 keystone jack | 2 | Standard keystone body. The listing could not be fetched, so the **ASIN is unverified** **[UNVERIFIED]** | Snap-in jacks on the lip plate. |
@@ -101,13 +101,14 @@ Rows 2-5 and 8-13 come to about **US $451**. Add the BC-250, the two drives (~$1
   │ │     └──┐ (riser + storage)├──┘ F│   F = exhaust fan #1 (right strip)
   │ │        └─────────────────┘      │ │
   │ │      MX Keys Mini sits over it  │ │
+  │ │ ═ kb slot + hole, one opening ═ │ │
   └─┴─────────────────────────────────┴─┘
                  front
 ```
 
 - **Airflow.** The nyacom case's fan pulls air through the stock heatsink. With the lid open, the case's air exchanges freely with the room. Keep the fan intake and exhaust clear of the lid, the foam and the cable storage. Two 12 V 40 mm exhaust fans in the right strip (one near the hinge edge, one lower) run from the case Arctic fan's daisy-chain connector, through a Y-cable, for constant low flow. The plate keeps fan #2 clear of the inside corner radius of the case wall in the upper right (radius 12 mm and wall inset 3 mm are ESTIMATE until measured).
 - **Lid-closed means off.** Never run it closed: 220-370 W of heat has nowhere to go.
-- **Cable storage.** Spare cables, adapters and small tools ride under the plate. The spare-parts access is the lower part of the one opening under the keyboard. Add foam dividers so nothing rattles into the fan.
+- **Cable storage.** Spare cables, adapters and small tools ride under the plate. The spare-parts access is the lower part of the one stepped opening (keyboard slot + storage hole) under the keyboard. Add foam dividers so nothing rattles into the fan.
 - **Monitor storage.** The lid closes onto the screen. Pad the lid and protect the screen without anything sticking to it (row 14).
 
 ## Power

@@ -1,0 +1,5 @@
+# e-tho bc250-acpi-fix v1.1.1 release tables (MIT), vendored by Pithos C2
+# No published upstream checksums; these are Pithos-recorded for state/log + drift detection.
+9cfc1a254ea8814988d5a700e2dba8ebbe4f290a3895435512ea8afa3ba6a46f  SSDT-CPU.aml
+cb3c96c622d2d653777020283c434f92c26bf2c83502a27d9a398f98424a771f  SSDT-PST.aml
+c219ce775476725d49739024e149556228436a1c3faf0768a7c3eff9d85f66c2  SSDT-STUBS.aml

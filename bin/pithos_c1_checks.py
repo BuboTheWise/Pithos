@@ -401,7 +401,7 @@ def run_c1_check(args=None):
     print("\n[GOV-9] Checking for OPSEC violations...")
     
     try:
-        home_dirs = ["/home/stefan", f"/home/{os.environ.get('USER', 'unknown')}", "/root"]
+        home_dirs = [f"/home/{os.environ.get('USER', 'unknown')}", "/root", "/home"]
         
         found_violations = []
         for h in home_dirs:

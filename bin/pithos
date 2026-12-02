@@ -35,9 +35,10 @@ from pithos_lib import StepEngine, StepResult, EXIT_SUCCESS, EXIT_REBOOT_REQUIRE
 def get_git_commit_hash():
     """Get current git commit hash for environment identification."""
     try:
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         result = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd="/home/stefan/Projects/Polygraph",
+            cwd=repo_root,
             capture_output=True,
             text=True,
             timeout=10
@@ -307,6 +308,42 @@ def parse_args():
         action="store_true",
         default=False,
         help="Dry run: show what C1 would do without applying"
+    )
+
+    # C2 subcommand - CPU ACPI C/P-state fix + mkinitcpio hook (GOV-7, GOV-8)
+    c2_parser = subparsers.add_parser(
+        "c2",
+        help="CPU ACPI C/P-state fix: e-tho/bc250-acpi-fix tables, mkinitcpio acpi_override hook"
+    )
+    c2_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply the ACPI fix (install tables, wire hook, rebuild, reboot boundary)"
+    )
+    c2_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=True,
+        help="Check C2: cpu-power slice 21 (driver, P-states, C2, SSDT tables)"
+    )
+    c2_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Dry run: show what C2 would do without writing"
+    )
+    c2_parser.add_argument(
+        "--no-acpi-fix",
+        action="store_true",
+        default=False,
+        help="Skip the ACPI table override (GOV-7); leave mkinitcpio.conf untouched"
+    )
+    c2_parser.add_argument(
+        "--uninstall",
+        action="store_true",
+        default=False,
+        help="Remove the ACPI fix (hook token + Pithos tables) and rebuild"
     )
 
     # B7 subcommand - AUR access, build user, aur_install (AUR-1..7)
@@ -749,6 +786,36 @@ def main():
         elif apply:
             result = run_apply(args)
             sys.exit(result)
+
+    # C2 - CPU ACPI C/P-state fix + mkinitcpio hook (GOV-7, GOV-8)
+    elif args.command == "c2":
+        print("Pithos Phase C2: CPU ACPI C/P-state fix + mkinitcpio hook")
+
+        try:
+            from pithos_c2_checks import (
+                run_all_checks as c2_all_checks,
+                run_c2_apply_wrapper as c2_apply,
+                run_c2_dry_run_wrapper as c2_dry_run,
+                run_c2_uninstall_wrapper as c2_uninstall,
+            )
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_c2_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        check = getattr(args, "check", True)
+        apply = getattr(args, "apply", False)
+        dry_run = getattr(args, "dry_run", False)
+        uninstall = getattr(args, "uninstall", False)
+
+        if dry_run:
+            sys.exit(c2_dry_run(args))
+        elif uninstall:
+            sys.exit(c2_uninstall(args))
+        elif apply:
+            sys.exit(c2_apply(args))
+        else:
+            # --check is True by default
+            sys.exit(c2_all_checks(args))
 
     # B7 - AUR access, build user, aur_install (AUR-1..7)
     elif args.command == "b7":

@@ -5,7 +5,7 @@ Pithos B5 (btrfs-aware swapfile) checks.
 Requirement IDs: SYS-7
 
 This module must be imported via repo-relative path.
-Do NOT hardcode /home/stefan/.hermes/ or any personal paths.
+Do NOT hardcode personal home paths (e.g. /home/<user>/.hermes/) in this module.
 """
 
 import os

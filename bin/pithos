@@ -715,6 +715,84 @@ def main():
             result = run_all_checks(args)
             sys.exit(result)
 
+    # E3 - content disk mount (NOM-4/NOM-9/NOM-10/NOM-11)
+    elif args.command == "e3":
+        print("Pithos Phase E3: Content disk mount verification")
+
+        try:
+            from pithos_e3_checks import run_e3_check, run_e3_apply, run_e3_dry_run
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e3_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        # Handle flags (dry-run takes precedence over apply)
+        dry_run = getattr(args, 'dry_run', False)
+        apply = getattr(args, 'apply', True)  # default to apply for b3/b4/b5 style
+
+        if dry_run:
+            sys.exit(run_e3_dry_run(args))
+        elif apply:
+            sys.exit(run_e3_apply(args))
+        else:
+            sys.exit(run_e3_check(args))
+
+    # E4 - remote Ollama endpoints (NOM-5, SYS-7)
+    elif args.command == "e4":
+        print("Pithos Phase E4: Remote Ollama connection verification")
+
+        try:
+            from pithos_e4_checks import run_e4_check, run_e4_apply, connect_to_ollama_endpoints
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e4_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        args_dry_run = getattr(args, 'dry_run', False)
+        args_apply = getattr(args, 'apply', False)
+
+        if args_dry_run:
+            # Dry-run: print what would be checked
+            print("[E4] Would verify remote Ollama endpoints are reachable")
+            sys.exit(EXIT_SUCCESS)
+        elif args_apply:
+            # Apply: actually connect to endpoints
+            result = connect_to_ollama_endpoints(args)
+            sys.exit(result)
+        else:
+            # Check mode: verify current connectivity
+            from pithos_e4_checks import run_all_checks
+            result = run_all_checks(args)
+            sys.exit(result)
+
+    # E5 - Runtime memory limits + budget (NOM-6/NOM-8)
+    elif args.command == "e5":
+        print("Pithos Phase E5: Runtime memory limits verification")
+
+        try:
+            from pithos_e5_checks import run_e5_check, run_e5_apply, run_e5_dry_run
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e5_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        # Handle flags
+        check = getattr(args, 'check', True)
+        apply = getattr(args, 'apply', False)
+        dry_run = getattr(args, 'dry_run', False)
+        reference_box = getattr(args, 'reference_box', False)
+
+        if dry_run:
+            result = run_e5_dry_run(args)
+            sys.exit(result)
+        elif apply:
+            result = run_e5_apply(args)
+            sys.exit(result)
+        elif check or (not dry_run and not apply):
+            result = run_e5_check(args)
+            sys.exit(result)
+        else:
+            # Default to check mode
+            result = run_e5_check(args)
+            sys.exit(result)
+
     # G1 - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
     elif args.command == "g1":
         try:

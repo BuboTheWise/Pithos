@@ -37,7 +37,7 @@ def get_git_commit_hash():
     try:
         result = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd="/home/stefan/Projects/Polygraph",
+            cwd=os.path.expanduser("~/Projects/Polygraph"),
             capture_output=True,
             text=True,
             timeout=10

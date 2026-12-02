@@ -182,7 +182,19 @@ def parse_args():
         action="store_true",
         help="Allow installation on untested Debian systems"
     )
-    
+    # G1 (HER-1) scope flags (CLI-SPEC §1: --no-hermes skips phase 7, --user sets target)
+    install_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes phase (G1, HER-1)"
+    )
+    install_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user for the Hermes phase (default: $SUDO_USER)"
+    )
+
     # B3 subcommand - kernel param editor
     b3_parser = subparsers.add_parser(
         "b3",
@@ -213,6 +225,18 @@ def parse_args():
         "--untested-debian",
         action="store_true",
         help="Allow Debian container (bypass PRE-1 platform gate)"
+    )
+    # G1 (HER-1) scope flags: --no-hermes SKIPs the Hermes slice (CLI-SPEC §1)
+    check_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes check slice (G1, HER-1)"
+    )
+    check_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user for the Hermes check slice (default: $SUDO_USER)"
     )
     
     # toggle subcommand
@@ -265,6 +289,38 @@ def parse_args():
         action="store_true",
         default=True,
         help="Apply B5 configuration: create /swap/swapfile and activate"
+    )
+
+    # G1 subcommand - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
+    g1_parser = subparsers.add_parser(
+        "g1",
+        help="Hermes: install/update as user (HER-1, CLI-SPEC §2.5 phase 7)"
+    )
+    g1_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print OK/CHANGE/SKIP for the Hermes phase; no changes"
+    )
+    g1_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Install (when missing) or update Hermes as the target user, then assert HER-1"
+    )
+    g1_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Assert HER-1: hermes --version works for the user, nothing under /root"
+    )
+    g1_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes phase (CLI-SPEC §1)"
+    )
+    g1_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user (default: $SUDO_USER when root, else current user)"
     )
 
     args = parser.parse_args()
@@ -397,6 +453,14 @@ def run_install(args):
             for step_name in ["platform", "hardware", "bootloader"]:
                 result = se.check(step_name, f"verify {step_name}", None)
                 print(f"CHANGE: {result.message}")
+
+            # Phase 7 (G1, HER-1): Hermes as user — dry-run line, no changes
+            try:
+                from pithos_g1_checks import run_g1_dry_run as g1_dry_run
+                g1_dry_run(args)
+            except ImportError:
+                pass
+
             sys.exit(EXIT_DRY_RUN_CHANGED)
         
         # Apply platform verification (COMPARE+APPLY phase)
@@ -478,7 +542,18 @@ OLLAMA_ORIGINS="/
                 print(f"[B3] ERROR applying parameters: {e}")
                 log_step("b3", "FAIL", str(e))
                 raise
-        
+
+        # Phase 7: Hermes (G1, HER-1) — install/update as the target user, never as root
+        try:
+            from pithos_g1_checks import g1_install_phase
+        except ImportError as e:
+            print(f"[G1] WARNING: pithos_g1_checks unavailable: {e}")
+        else:
+            rc = g1_install_phase(args)
+            if rc == EXIT_LOCKED:
+                log_step("hermes", "FAIL", "Hermes phase did not converge (HER-1)")
+                sys.exit(EXIT_LOCKED)
+
         # Reboot if requested (COMPARE+APPLY phase)
         if args.reboot:
             log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
@@ -536,8 +611,17 @@ def run_check(args=None):
         print(f"[ERROR] Failed to import or run B4 checks: {e}")
         b4_result = 4
     
-    # Return the worse of the two results
-    if b1_result == 0 and b4_result == 0:
+    # G1 (HER-1): hermes installed as the target user, nothing under /root
+    print("\nRunning Pithos G1 (Hermes HER-1) checks...")
+    try:
+        from pithos_g1_checks import run_g1_check
+        g1_result = run_g1_check(args)
+    except Exception as e:
+        print(f"[ERROR] Failed to import or run G1 checks: {e}")
+        g1_result = 4
+
+    # Return the worse of the three results
+    if b1_result == 0 and b4_result == 0 and g1_result == 0:
         return 0
     return 4
 
@@ -631,10 +715,29 @@ def main():
             result = run_all_checks(args)
             sys.exit(result)
 
+    # G1 - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
+    elif args.command == "g1":
+        try:
+            from pithos_g1_checks import run_g1_check, run_g1_apply, run_g1_dry_run, scope_from_args
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_g1_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        scope_from_args(args)
+        if getattr(args, 'check', False):
+            sys.exit(run_g1_check(args))
+        elif getattr(args, 'apply', False):
+            sys.exit(run_g1_apply(args))
+        elif getattr(args, 'dry_run', False):
+            sys.exit(run_g1_dry_run(args))
+        else:
+            print("g1: no mode given. Use --dry-run, --apply, or --check (HER-1)")
+            sys.exit(EXIT_SUCCESS)
+
     elif args.command == "uninstall":
         run_uninstall()
     else:
-        print("No command specified. Use: pithos install|check|b3|b4|b5|toggle|uninstall")
+        print("No command specified. Use: pithos install|check|b3|b4|b5|g1|toggle|uninstall")
     
     sys.exit(EXIT_SUCCESS)
 

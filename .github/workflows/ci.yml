@@ -134,8 +134,11 @@ jobs:
           echo "=== Checking for /home/username patterns ==="
           
           # Find hardcoded home paths that are not /home/<user> generic
-          if grep -rni '/home/[a-z][^/]*' . --include="*.py" 2>/dev/null | grep -v ".git" | grep -v "ci.yml" | head -5; then
+          # (capture matches first: piping to head would mask grep's exit code)
+          MATCHES=$(grep -rni '/home/[a-z][^/]*' . --include="*.py" 2>/dev/null | grep -v ".git" | grep -v "ci.yml" | head -5 || true)
+          if [ -n "$MATCHES" ]; then
             echo "[FAIL] Found hardcoded /home/username patterns in Python code"
+            echo "$MATCHES"
             exit 1
           else
             echo "[PASS] No hardcoded /home/username patterns in Python code"

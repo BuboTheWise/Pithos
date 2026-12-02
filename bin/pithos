@@ -226,6 +226,18 @@ def parse_args():
         action="store_true",
         help="Allow Debian container (bypass PRE-1 platform gate)"
     )
+    # G1 (HER-1) scope flags: --no-hermes SKIPs the Hermes slice (CLI-SPEC §1)
+    check_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes check slice (G1, HER-1)"
+    )
+    check_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user for the Hermes check slice (default: $SUDO_USER)"
+    )
     
     # toggle subcommand
     toggle_parser = subparsers.add_parser(
@@ -599,8 +611,17 @@ def run_check(args=None):
         print(f"[ERROR] Failed to import or run B4 checks: {e}")
         b4_result = 4
     
-    # Return the worse of the two results
-    if b1_result == 0 and b4_result == 0:
+    # G1 (HER-1): hermes installed as the target user, nothing under /root
+    print("\nRunning Pithos G1 (Hermes HER-1) checks...")
+    try:
+        from pithos_g1_checks import run_g1_check
+        g1_result = run_g1_check(args)
+    except Exception as e:
+        print(f"[ERROR] Failed to import or run G1 checks: {e}")
+        g1_result = 4
+
+    # Return the worse of the three results
+    if b1_result == 0 and b4_result == 0 and g1_result == 0:
         return 0
     return 4
 

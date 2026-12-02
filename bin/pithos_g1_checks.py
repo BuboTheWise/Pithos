@@ -66,7 +66,10 @@ def _target_home(user):
     home = os.environ.get("PITHOS_HOME")
     if home:
         return home
-    return pwd.getpwnam(user).pw_dir
+    try:
+        return pwd.getpwnam(user).pw_dir
+    except KeyError:
+        return None
 
 
 def _runner_prefix(user):
@@ -118,6 +121,9 @@ def run_g1_check(args=None):
 
     user = _target_user()
     home = _target_home(user)
+    if home is None:
+        print(f"FAIL hermes: unknown user '{user}' (no passwd entry)")
+        return STATE_FAIL
     failures = 0
 
     hermes_path = _find_hermes(user, home)
@@ -163,6 +169,9 @@ def run_g1_apply(args=None):
 
     user = _target_user()
     home = _target_home(user)
+    if home is None:
+        print(f"FAIL hermes: unknown user '{user}' (no passwd entry)")
+        return STATE_FAIL
     url = os.environ.get("PITHOS_HERMES_URL", HERMES_INSTALL_URL)
 
     hermes_path = _find_hermes(user, home)
@@ -193,6 +202,9 @@ def run_g1_dry_run(args=None):
 
     user = _target_user()
     home = _target_home(user)
+    if home is None:
+        print(f"FAIL hermes: unknown user '{user}' (no passwd entry)")
+        return STATE_FAIL
     url = os.environ.get("PITHOS_HERMES_URL", HERMES_INSTALL_URL)
     if _find_hermes(user, home) is None:
         print(f"CHANGE hermes: would install as user '{user}' "

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # G1 QA battery — issue #59 (HER-1). Runs in the 59-qa worktree.
 set -u
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 PY=/usr/bin/python3
 F=/tmp/g1-qa-fixture
 rm -rf "$F"; mkdir -p "$F/home/.local/bin" "$F/root"
@@ -27,8 +27,8 @@ t() { local name="$1" want_rc="$2" got_rc="$3" extra="${4:-}"
   fi; }
 
 echo "=== syntax ==="
-$PY -m py_compile bin/pithos bin/pithos_g1_checks.py && t "py_compile bin/pithos + g1 module" 0 0 || t "py_compile" 0 1
-bash -n tests/acceptance-check.sh && t "bash -n acceptance-check.sh" 0 0 || t "bash -n" 0 1
+if $PY -m py_compile bin/pithos bin/pithos_g1_checks.py; then t "py_compile bin/pithos + g1 module" 0 0; else t "py_compile" 0 1; fi
+if bash -n tests/acceptance-check.sh; then t "bash -n acceptance-check.sh" 0 0; else t "bash -n" 0 1; fi
 
 echo "=== 1) g1 --help ==="
 out=$($PY bin/pithos g1 --help 2>&1); rc=$?
@@ -40,12 +40,12 @@ if echo "$out" | grep -q -- "--no-hermes" && echo "$out" | grep -q -- "--user"; 
 
 echo "=== 3) dry-run absent -> CHANGE rc=10 ==="
 out=$(env PITHOS_HOME="$F/empty-home" $PY bin/pithos g1 --dry-run </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /'
+printf '%s\n' "    ${out//$'\n'/$'\n    '}"
 if echo "$out" | grep -q "CHANGE hermes: would install"; then t "dry-run absent" 10 $rc; else t "dry-run absent" 10 $rc "$out"; fi
 
 echo "=== 4) apply absent -> install + HER-1 rc=0 ==="
 cp "$F/home/.local/bin/hermes" /tmp/g1-qa-fixture-fake-hermes
-rm -rf "$F/home"; mkdir -p "$F/home"
+rm -rf "${F:?}/home"; mkdir -p "$F/home"
 # install.sh fake: writes hermes into the target home
 mkdir -p /tmp/g1-qa-fixture-install
 cat > /tmp/g1-qa-install.sh <<'EOF'
@@ -57,34 +57,34 @@ chmod +x "$HOME/.local/bin/hermes"
 EOF
 chmod +x /tmp/g1-qa-install.sh
 out=$(env HOME="$F/home" PITHOS_HERMES_URL="file:///tmp/g1-qa-install.sh" $PY bin/pithos g1 --apply </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /'
+printf '%s\n' "    ${out//$'\n'/$'\n    '}"
 if [ -x "$F/home/.local/bin/hermes" ] && echo "$out" | grep -q "OK hermes --version"; then t "apply install" 0 $rc; else t "apply install" 0 $rc "$out"; fi
 
 echo "=== 5) check present -> OK rc=0 ==="
 out=$($PY bin/pithos g1 --check </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /'
+printf '%s\n' "    ${out//$'\n'/$'\n    '}"
 t "check present" 0 $rc "$out"
 
 echo "=== 6) apply present -> hermes update rc=0 + marker ==="
 rm -f "$F/update-ran"
 out=$($PY bin/pithos g1 --apply </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /'
+printf '%s\n' "    ${out//$'\n'/$'\n    '}"
 if [ -f "$F/update-ran" ] && echo "$out" | grep -q "update"; then t "apply update" 0 $rc; else t "apply update" 0 $rc "no marker or no update line"; fi
 
 echo "=== 7) --no-hermes -> SKIP rc=0 ==="
 out=$($PY bin/pithos g1 --check --no-hermes </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /'
+printf '%s\n' "    ${out//$'\n'/$'\n    '}"
 if echo "$out" | grep -q "SKIP hermes"; then t "check --no-hermes" 0 $rc; else t "check --no-hermes" 0 $rc "$out"; fi
 
 echo "=== 8) FAIL path: hermes under root -> rc=4 ==="
 mkdir -p "$F/root/.local/bin" && cp "$F/home/.local/bin/hermes" "$F/root/.local/bin/"
 out=$(env PITHOS_HERMES_BIN="$F/root/.local/bin/hermes" $PY bin/pithos g1 --check </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /'
+printf '%s\n' "    ${out//$'\n'/$'\n    '}"
 if [ "$rc" = 4 ] && echo "$out" | grep -q "FAIL"; then t "check hermes-under-root" 4 $rc; else t "check hermes-under-root" 4 $rc "$out"; fi
 
 echo "=== 9) FAIL path: absent home -> rc=4 ==="
 out=$(env PITHOS_HOME="$F/empty-home" $PY bin/pithos g1 --check </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /'
+printf '%s\n' "    ${out//$'\n'/$'\n    '}"
 if [ "$rc" = 4 ] && echo "$out" | grep -qi "FAIL\|not found"; then t "check absent" 4 $rc; else t "check absent" 4 $rc "$out"; fi
 
 echo "=== 10) nothing created under root by the user install (HER-1) ==="
@@ -109,7 +109,7 @@ if echo "$out" | grep -qi "hermes" && { [ "$rc" = 0 ] || [ "$rc" = 10 ]; }; then
 
 echo "=== 14) invalid user -> clean error, no traceback, rc!=0 ==="
 out=$(env -u PITHOS_HOME $PY bin/pithos g1 --dry-run --user zz_nope_user </dev/null 2>&1); rc=$?
-echo "$out" | sed 's/^/    /' | head -5
+printf '%s\n' "    ${out//$'\n'/$'\n    '}" | head -5
 if [ "$rc" = 4 ] && echo "$out" | grep -q "unknown user" && ! echo "$out" | grep -q "Traceback"; then t "invalid user clean error" 4 $rc; else t "invalid user clean error" 4 $rc "$out"; fi
 
 echo "=== 15) OPSEC grep on new G1 files (acceptance-check.sh legitimately greps the OPSEC token — that is the A5 test itself) ==="

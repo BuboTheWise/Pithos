@@ -15,8 +15,8 @@ set -u
 # off-box without touching the real /boot.
 BOOT_DIR=${BOOT_DIR:-/boot}
 
-LINUX_IMAGE=$(ls -1 "$BOOT_DIR"/vmlinuz-* 2>/dev/null | sort -V | tail -n 1)
-INITRD_IMAGE=$(ls -1 "$BOOT_DIR"/initrd.img-* "$BOOT_DIR"/initrd*-* 2>/dev/null | sort -V | tail -n 1)
+LINUX_IMAGE=$(find "$BOOT_DIR" -maxdepth 1 -name 'vmlinuz-*' 2>/dev/null | sort -V | tail -n 1)
+INITRD_IMAGE=$(find "$BOOT_DIR" -maxdepth 1 \( -name 'initrd.img-*' -o -name 'initrd*-*' \) 2>/dev/null | sort -V | tail -n 1)
 
 if [ -z "$LINUX_IMAGE" ]; then
     echo "pithos-mode-switcher: no kernel found in $BOOT_DIR; skipping" >&2

@@ -4,7 +4,7 @@
 Requirement IDs: SYS-6
 
 This module must be imported via repo-relative path.
-Do NOT hardcode personal home paths (e.g. /home/<user>/.hermes/) in this module.
+Do NOT hardcode /home/<user>/.hermes/ or any personal paths.
 """
 
 import os

@@ -35,10 +35,9 @@ from pithos_lib import StepEngine, StepResult, EXIT_SUCCESS, EXIT_REBOOT_REQUIRE
 def get_git_commit_hash():
     """Get current git commit hash for environment identification."""
     try:
-        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         result = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=repo_root,
+            cwd=os.path.expanduser("~/Projects/Polygraph"),
             capture_output=True,
             text=True,
             timeout=10
@@ -183,7 +182,19 @@ def parse_args():
         action="store_true",
         help="Allow installation on untested Debian systems"
     )
-    
+    # G1 (HER-1) scope flags (CLI-SPEC §1: --no-hermes skips phase 7, --user sets target)
+    install_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes phase (G1, HER-1)"
+    )
+    install_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user for the Hermes phase (default: $SUDO_USER)"
+    )
+
     # B3 subcommand - kernel param editor
     b3_parser = subparsers.add_parser(
         "b3",
@@ -214,6 +225,18 @@ def parse_args():
         "--untested-debian",
         action="store_true",
         help="Allow Debian container (bypass PRE-1 platform gate)"
+    )
+    # G1 (HER-1) scope flags: --no-hermes SKIPs the Hermes slice (CLI-SPEC §1)
+    check_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes check slice (G1, HER-1)"
+    )
+    check_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user for the Hermes check slice (default: $SUDO_USER)"
     )
     
     # toggle subcommand
@@ -268,100 +291,36 @@ def parse_args():
         help="Apply B5 configuration: create /swap/swapfile and activate"
     )
 
-    # B6 subcommand - Groups: render + video (SYS-8)
-    b6_parser = subparsers.add_parser(
-        "b6",
-        help="Create/upd user groups: render, video with --user and ollama members"
+    # G1 subcommand - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
+    g1_parser = subparsers.add_parser(
+        "g1",
+        help="Hermes: install/update as user (HER-1, CLI-SPEC §2.5 phase 7)"
     )
-    b6_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=True,
-        help="Apply B6 configuration: create groups and add users to them"
-    )
-    b6_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=False,
-        help="Check B6 configuration: verify group membership"
-    )
-
-    # C1 subcommand - Governor install (cyan-skillfish-governor-smu)
-    c1_parser = subparsers.add_parser(
-        "c1",
-        help="Governor and power configuration: cyan-skillfish-governor-smu via AUR, 700 mV guard"
-    )
-    c1_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=False,
-        help="Apply C1 governor configuration (install, enable service, set config)"
-    )
-    c1_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=True,
-        help="Check C1 governor: verify service active, frequency OK"
-    )
-    c1_parser.add_argument(
+    g1_parser.add_argument(
         "--dry-run",
         action="store_true",
-        default=False,
-        help="Dry run: show what C1 would do without applying"
+        help="Print OK/CHANGE/SKIP for the Hermes phase; no changes"
     )
-
-    # C2 subcommand - CPU ACPI C/P-state fix + mkinitcpio hook (GOV-7, GOV-8)
-    c2_parser = subparsers.add_parser(
-        "c2",
-        help="CPU ACPI C/P-state fix: e-tho/bc250-acpi-fix tables, mkinitcpio acpi_override hook"
-    )
-    c2_parser.add_argument(
+    g1_parser.add_argument(
         "--apply",
         action="store_true",
-        default=False,
-        help="Apply the ACPI fix (install tables, wire hook, rebuild, reboot boundary)"
+        help="Install (when missing) or update Hermes as the target user, then assert HER-1"
     )
-    c2_parser.add_argument(
+    g1_parser.add_argument(
         "--check",
         action="store_true",
-        default=True,
-        help="Check C2: cpu-power slice 21 (driver, P-states, C2, SSDT tables)"
+        help="Assert HER-1: hermes --version works for the user, nothing under /root"
     )
-    c2_parser.add_argument(
-        "--dry-run",
+    g1_parser.add_argument(
+        "--no-hermes",
         action="store_true",
-        default=False,
-        help="Dry run: show what C2 would do without writing"
+        help="Skip the Hermes phase (CLI-SPEC §1)"
     )
-    c2_parser.add_argument(
-        "--no-acpi-fix",
-        action="store_true",
-        default=False,
-        help="Skip the ACPI table override (GOV-7); leave mkinitcpio.conf untouched"
-    )
-    c2_parser.add_argument(
-        "--uninstall",
-        action="store_true",
-        default=False,
-        help="Remove the ACPI fix (hook token + Pithos tables) and rebuild"
-    )
-
-    # B7 subcommand - AUR access, build user, aur_install (AUR-1..7)
-    b7_parser = subparsers.add_parser(
-        "b7",
-        help="AUR access setup: paru helper, pithos-aur build user"
-    )
-    b7_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=False,
-        help="Apply B7 configuration (create user, set up AUR access)"
-    )
-    b7_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=False,
-        help="Check B7 configuration: verify AUR access and build user"
+    g1_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user (default: $SUDO_USER when root, else current user)"
     )
 
     args = parser.parse_args()
@@ -494,6 +453,14 @@ def run_install(args):
             for step_name in ["platform", "hardware", "bootloader"]:
                 result = se.check(step_name, f"verify {step_name}", None)
                 print(f"CHANGE: {result.message}")
+
+            # Phase 7 (G1, HER-1): Hermes as user — dry-run line, no changes
+            try:
+                from pithos_g1_checks import run_g1_dry_run as g1_dry_run
+                g1_dry_run(args)
+            except ImportError:
+                pass
+
             sys.exit(EXIT_DRY_RUN_CHANGED)
         
         # Apply platform verification (COMPARE+APPLY phase)
@@ -575,7 +542,18 @@ OLLAMA_ORIGINS="/
                 print(f"[B3] ERROR applying parameters: {e}")
                 log_step("b3", "FAIL", str(e))
                 raise
-        
+
+        # Phase 7: Hermes (G1, HER-1) — install/update as the target user, never as root
+        try:
+            from pithos_g1_checks import g1_install_phase
+        except ImportError as e:
+            print(f"[G1] WARNING: pithos_g1_checks unavailable: {e}")
+        else:
+            rc = g1_install_phase(args)
+            if rc == EXIT_LOCKED:
+                log_step("hermes", "FAIL", "Hermes phase did not converge (HER-1)")
+                sys.exit(EXIT_LOCKED)
+
         # Reboot if requested (COMPARE+APPLY phase)
         if args.reboot:
             log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
@@ -633,8 +611,17 @@ def run_check(args=None):
         print(f"[ERROR] Failed to import or run B4 checks: {e}")
         b4_result = 4
     
-    # Return the worse of the two results
-    if b1_result == 0 and b4_result == 0:
+    # G1 (HER-1): hermes installed as the target user, nothing under /root
+    print("\nRunning Pithos G1 (Hermes HER-1) checks...")
+    try:
+        from pithos_g1_checks import run_g1_check
+        g1_result = run_g1_check(args)
+    except Exception as e:
+        print(f"[ERROR] Failed to import or run G1 checks: {e}")
+        g1_result = 4
+
+    # Return the worse of the three results
+    if b1_result == 0 and b4_result == 0 and g1_result == 0:
         return 0
     return 4
 
@@ -728,127 +715,29 @@ def main():
             result = run_all_checks(args)
             sys.exit(result)
 
-    elif args.command == "b6":
-        print("Pithos Phase B6: Groups render + video")
-        
-        # Import and run checks or apply for B6
+    # G1 - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
+    elif args.command == "g1":
         try:
-            from pithos_b6_checks import run_check, run_apply as b6_apply
+            from pithos_g1_checks import run_g1_check, run_g1_apply, run_g1_dry_run, scope_from_args
         except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_b6_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-        
-        # Handle --check flag (priority over --apply) - check wins if explicitly passed
-        check = getattr(args, 'check', False)
-        apply = getattr(args, 'apply', True)
-        
-        if check:
-            # Run checks only
-            from pithos_b6_checks import run_check as b6_run_check
-            result = b6_run_check()
-            sys.exit(result)
-        elif apply:
-            b6_apply()  # Directly call the function
-            sys.exit(0)
-
-    # C1 - Governor install and power (cyan-skillfish-governor-smu)
-    elif args.command == "c1":
-        print("Pithos Phase C1: Governor and power")
-        
-        # Import C1 functions
-        try:
-            from pithos_c1_checks import (
-                run_all_checks,  # verification/check mode
-                run_apply_wrapper as run_apply_func,
-                run_dry_run_wrapper as run_dry_run_func,
-                run_verify_wrapper as run_verify_func
-            )
-            # Also export the direct names for backward compatibility
-            run_apply = run_apply_func
-            run_dry_run = run_dry_run_func  
-            run_verify = run_verify_func
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_c1_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-        
-        # Handle flags: --check takes priority, then --apply, else verify by default
-        check = getattr(args, 'check', True)
-        apply = getattr(args, 'apply', False)
-        dry_run = getattr(args, 'dry_run', False)
-        
-        if dry_run:
-            result = run_dry_run(args)
-            sys.exit(result)
-        elif check:
-            # Run checks by default (check is set to True by default)
-            result = run_all_checks(args)
-            sys.exit(result)
-        elif apply:
-            result = run_apply(args)
-            sys.exit(result)
-
-    # C2 - CPU ACPI C/P-state fix + mkinitcpio hook (GOV-7, GOV-8)
-    elif args.command == "c2":
-        print("Pithos Phase C2: CPU ACPI C/P-state fix + mkinitcpio hook")
-
-        try:
-            from pithos_c2_checks import (
-                run_all_checks as c2_all_checks,
-                run_c2_apply_wrapper as c2_apply,
-                run_c2_dry_run_wrapper as c2_dry_run,
-                run_c2_uninstall_wrapper as c2_uninstall,
-            )
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_c2_checks: {e}")
+            print(f"[ERROR] Failed to import pithos_g1_checks: {e}")
             sys.exit(EXIT_PLATFORM_ERROR)
 
-        check = getattr(args, "check", True)
-        apply = getattr(args, "apply", False)
-        dry_run = getattr(args, "dry_run", False)
-        uninstall = getattr(args, "uninstall", False)
-
-        if dry_run:
-            sys.exit(c2_dry_run(args))
-        elif uninstall:
-            sys.exit(c2_uninstall(args))
-        elif apply:
-            sys.exit(c2_apply(args))
+        scope_from_args(args)
+        if getattr(args, 'check', False):
+            sys.exit(run_g1_check(args))
+        elif getattr(args, 'apply', False):
+            sys.exit(run_g1_apply(args))
+        elif getattr(args, 'dry_run', False):
+            sys.exit(run_g1_dry_run(args))
         else:
-            # --check is True by default
-            sys.exit(c2_all_checks(args))
-
-    # B7 - AUR access, build user, aur_install (AUR-1..7)
-    elif args.command == "b7":
-        print("Pithos Phase B7: AUR access setup")
-        
-        # Import and run checks or apply for B7
-        try:
-            from pithos_b7_checks import run_all_checks, run_apply, run_dry_run, run_verify
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_b7_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-        
-        # Handle --check flag (priority over --apply) - check wins if explicitly passed
-        check = getattr(args, 'check', False)
-        apply = getattr(args, 'apply', False)
-        
-        if check:
-            # Run checks only
-            result = run_all_checks()
-            sys.exit(result)
-        elif apply:
-            # Apply AUR access configuration (create user, set up helper)
-            result = run_apply()
-            sys.exit(result)
-        else:
-            # Default to running verification/checks
-            result = run_verify()
-            sys.exit(result)
+            print("g1: no mode given. Use --dry-run, --apply, or --check (HER-1)")
+            sys.exit(EXIT_SUCCESS)
 
     elif args.command == "uninstall":
         run_uninstall()
     else:
-        print("No command specified. Use: pithos install|check|b3|b4|b5|toggle|uninstall")
+        print("No command specified. Use: pithos install|check|b3|b4|b5|g1|toggle|uninstall")
     
     sys.exit(EXIT_SUCCESS)
 

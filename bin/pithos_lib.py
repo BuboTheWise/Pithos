@@ -3,6 +3,23 @@ import hashlib, json, os, re, shutil, subprocess, tempfile, time
 from datetime import datetime, timezone
 
 
+def log_step(step, status, message=""):
+    """Log a step with timestamp and exit code."""
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    prefix = f"[{ts}] {status}" if status.upper() in ["OK", "CHANGE"] else f"[{ts}] {status}"
+    
+    # Write to log file as well
+    try:
+        os.makedirs(f"{STATE_DIR}/logs", exist_ok=True)
+        log_file = f"{STATE_DIR}/logs/install-{datetime.now(timezone.utc).strftime('%Y%m%d')}.log"
+        with open(log_file, "a") as f:
+            f.write(f"{prefix} {step}: {message}\n")
+    except OSError:
+        pass
+    
+    return 0 if status.upper() in ["OK", "SKIP"] else (EXIT_DRY_RUN_CHANGED if status == "CHANGE" else EXIT_LOCKED)
+
+
 STATE_DIR = "/var/lib/pithos"
 STATE_JSON = f"{STATE_DIR}/state.json"
 

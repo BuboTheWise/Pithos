@@ -285,6 +285,48 @@ def parse_args():
         help="Check B6 configuration: verify group membership"
     )
 
+    # C1 subcommand - Governor install (cyan-skillfish-governor-smu)
+    c1_parser = subparsers.add_parser(
+        "c1",
+        help="Governor and power configuration: cyan-skillfish-governor-smu via AUR, 700 mV guard"
+    )
+    c1_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply C1 governor configuration (install, enable service, set config)"
+    )
+    c1_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=True,
+        help="Check C1 governor: verify service active, frequency OK"
+    )
+    c1_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Dry run: show what C1 would do without applying"
+    )
+
+    # B7 subcommand - AUR access, build user, aur_install (AUR-1..7)
+    b7_parser = subparsers.add_parser(
+        "b7",
+        help="AUR access setup: paru helper, pithos-aur build user"
+    )
+    b7_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply B7 configuration (create user, set up AUR access)"
+    )
+    b7_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check B7 configuration: verify AUR access and build user"
+    )
+
     args = parser.parse_args()
     
     # If no specific command, show error
@@ -671,6 +713,70 @@ def main():
         elif apply:
             b6_apply()  # Directly call the function
             sys.exit(0)
+
+    # C1 - Governor install and power (cyan-skillfish-governor-smu)
+    elif args.command == "c1":
+        print("Pithos Phase C1: Governor and power")
+        
+        # Import C1 functions
+        try:
+            from pithos_c1_checks import (
+                run_all_checks,  # verification/check mode
+                run_apply_wrapper as run_apply_func,
+                run_dry_run_wrapper as run_dry_run_func,
+                run_verify_wrapper as run_verify_func
+            )
+            # Also export the direct names for backward compatibility
+            run_apply = run_apply_func
+            run_dry_run = run_dry_run_func  
+            run_verify = run_verify_func
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_c1_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+        
+        # Handle flags: --check takes priority, then --apply, else verify by default
+        check = getattr(args, 'check', True)
+        apply = getattr(args, 'apply', False)
+        dry_run = getattr(args, 'dry_run', False)
+        
+        if dry_run:
+            result = run_dry_run(args)
+            sys.exit(result)
+        elif check:
+            # Run checks by default (check is set to True by default)
+            result = run_all_checks(args)
+            sys.exit(result)
+        elif apply:
+            result = run_apply(args)
+            sys.exit(result)
+
+    # B7 - AUR access, build user, aur_install (AUR-1..7)
+    elif args.command == "b7":
+        print("Pithos Phase B7: AUR access setup")
+        
+        # Import and run checks or apply for B7
+        try:
+            from pithos_b7_checks import run_all_checks, run_apply, run_dry_run, run_verify
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_b7_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+        
+        # Handle --check flag (priority over --apply) - check wins if explicitly passed
+        check = getattr(args, 'check', False)
+        apply = getattr(args, 'apply', False)
+        
+        if check:
+            # Run checks only
+            result = run_all_checks()
+            sys.exit(result)
+        elif apply:
+            # Apply AUR access configuration (create user, set up helper)
+            result = run_apply()
+            sys.exit(result)
+        else:
+            # Default to running verification/checks
+            result = run_verify()
+            sys.exit(result)
 
     elif args.command == "uninstall":
         run_uninstall()

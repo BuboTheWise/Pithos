@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.7 (flat slab)
+// Pithos lip plate, fit-test v0.10 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -69,18 +69,8 @@ pp_x_in     = 23.8;          // centre of the Powerpole column, measured IN from
 pp_y        = 55;            // centre Y of the first pair. Free plate: below fan #2 and beside the keyboard
 pp_pitch    = 34;            // centre-to-centre distance to the next pair (toward the FRONT, low Y)
 
-// =====================================================================================
-// DAISY-CHAIN CABLE PASS-THROUGH (small slot in the right strip, between fan #1 and the power-cable notch)
-// For passing, or showing, an ARCTIC fan daisy-chain connector (3-pin or 4-pin) out of the case, so the two
-// exhaust fans can be plugged into it. A 3 or 4-pin fan connector is about 12 x 6 mm (ESTIMATE); the slot is
-// a little bigger so it passes the housing.
-// =====================================================================================
-dc_enable   = true;          // false = no pass-through slot
-dc_x_in     = 23.8;          // ESTIMATE: slot centre, measured IN from the RIGHT edge (the strip centre line, same as the fans)
-dc_y        = 194;           // ESTIMATE: slot centre Y. Free plate: between fan #1 (top at Y 179) and the power notch (bottom at Y 208.96)
-dc_w        = 15;            // ESTIMATE: slot size along X (for one 12 x 6 mm connector)
-dc_h        = 8;             // ESTIMATE: slot size along Y
-dc_r        = 2;             // slot corner radius (min_inside_r applies if larger)
+// The Arctic fan daisy-chain connector and the Noctua Y-cable are routed beneath the bezel, so
+// the plate has no pass-through hole for them (removed in v0.8).
 
 $fn = 48;
 
@@ -98,8 +88,25 @@ open_d = 7 * 25.4;           // 177.8  depth measured down from the high-Y edge
 open_r = 5;                  // ESTIMATE: radius of the two inner corners (avoids a sharp stress point)
 open_x = (plate_w - open_w) / 2;   // left edge of the opening (47.625)
 open_y = plate_d - open_d;         // front edge of the opening (117.475)
-dc_x = plate_w - dc_x_in;          // centre X of the pass-through slot
 pp_x = plate_w - pp_x_in;          // centre X of the Powerpole cut-outs (414.35)
+
+// =====================================================================================
+// KEYBOARD STORAGE SLOT (v0.9): the Logitech MX Keys Mini stands on its long edge in this slot, so only about 0.5 in
+// of it sticks up above the plate. The long axis runs along plate X (the 438.15 mm direction): the plate is only
+// 295.275 mm deep, so a slot 298.45 mm long cannot run along Y. All values are ESTIMATE until the real keyboard is tried.
+// =====================================================================================
+kb_slot_enable = true;       // false = no keyboard storage slot
+kb_slot_w  = 12.7;           // ESTIMATE (owner's request: 0.5 in). Across Y. A 0.4 in (10.2 mm) keyboard leaves only 2.5 mm (0.1 in) of play; add +0.5 mm or so if it binds
+kb_slot_l  = 298.45;         // ESTIMATE (owner's request: 11 3/4 in). Along X. The keyboard is 295.99 mm long
+kb_slot_x  = plate_w / 2;    // ESTIMATE: slot CENTRE X (219.075 = centred left-right, X 69.85 to 368.3)
+kb_front_strip = 8;          // ESTIMATE: plate left between the front edge and the slot's front edge (Y 0 to 8). 8 mm is the ideal. With the merged
+                             // opening this strip is the ONLY link between the left and right wings of the plate.
+kb_slot_y  = kb_front_strip + kb_slot_w/2;   // slot CENTRE Y (14.35, so the slot spans Y 8.0 to 20.7). A number here overrides kb_front_strip
+// MERGE (v0.10): the thin web between the slot and the storage access hole behind it is removed, so the slot and the hole are ONE
+// stepped opening: the 0.5 in slot (X 69.85 to 368.30) at the front, running straight into the wider access area behind it
+// (X 99.075 to 339.075, then the riser slot and the open notch). The step IS the keying. false = keep the web (v0.9, access_y applies).
+kb_merge_web = true;
+kb_slot_r  = 2;              // corner radius of the slot (min_inside_r applies if larger)
 strip_w = open_x;                  // width of the plate strip left and right of the opening (47.625)
 
 // ---------- Cutting tolerance and fabrication ----------
@@ -232,7 +239,7 @@ merge_access_riser = true;
 access_hole = true;
 access_w = 240;              // ESTIMATE, along X, centred on the keyboard
 access_d = 58;               // ESTIMATE, along Y
-access_y = 14;               // ESTIMATE: from the front edge to the hole's front edge
+access_y = 28;               // ESTIMATE: from the front edge to the hole's front edge. Only used when kb_merge_web = false (v0.9: 14 -> 28 so the keyboard slot fits in front of it)
 access_r = 8;                // corner radius
 
 // Keyboard retention rails (3D only). Off for the plain-slab test.
@@ -298,7 +305,7 @@ module fans(holes_only = false) {
 
 // Access hole stretched back to the riser slot (front corners rounded, rear end square so it merges cleanly).
 module access_merged() {
-    y_front = access_y;
+    y_front = (kb_slot_enable && kb_merge_web) ? kb_slot_y - kb_slot_w/2 + 1 : access_y;   // merged: the front corners start inside the slot
     y_rear  = kb_y + kb_d - riser_rear_inset - riser_wid + 1;      // 1 mm into the riser slot
     translate([kb_x + kb_w/2 - access_w/2, y_front]) hull() {
         translate([ir(access_r), ir(access_r)]) circle(ir(access_r));
@@ -317,11 +324,24 @@ module pp_cut() {                            // one Powerpole pair cut-out, cent
 }
 function pp_y_at(i) = pp_y - i * pp_pitch;
 
+// Keyboard slot. With kb_merge_web the slot also gets a block up into the access hole (X range of the hole), so the slot and the
+// hole are one opening with no web between them. Closing (offset(r=-R) offset(delta=R)) rounds the plate corners at the step, opening
+// (offset(r=R) offset(delta=-R)) rounds the opening's own corners, both with R = min_inside_r or more.
+module kb_slot2d() {
+    R = ir(kb_slot_r);
+    sx0 = kb_slot_x - kb_slot_l/2; sy0 = kb_slot_y - kb_slot_w/2;
+    ax0 = kb_x + kb_w/2 - access_w/2;
+    offset(r = R) offset(delta = -R) offset(r = -R) offset(delta = R) union() {
+        translate([sx0, sy0]) square([kb_slot_l, kb_slot_w]);
+        if (kb_merge_web && access_hole && riser_slot && merge_access_riser)
+            translate([ax0, sy0]) square([access_w, kb_slot_w + 4*R]);
+    }
+}
+
 module cuts2d() {                            // every through-cut
     open_area();
     power_notch();
     fans();
-    if (dc_enable) translate([dc_x - dc_w/2, dc_y - dc_h/2]) rrect(dc_w, dc_h, ir(dc_r));
     at_port(0) { if (eth_keystone) keystone_open(); else panel_cut(eth_cut_w, eth_cut_l, eth_pitch); }
     at_port(1) keystone_open();
     at_port(2) keystone_open();
@@ -330,6 +350,7 @@ module cuts2d() {                            // every through-cut
     at_port(5) panel_cut(usb2_cut_w, usb2_cut_l, usb2_pitch);
     at_port(6) circle(d = sw_hole_d + 2*cut_clr);
     if (pp_enable) for (i = [0 : pp_count - 1]) translate([pp_x, pp_y_at(i)]) pp_cut();
+    if (kb_slot_enable) kb_slot2d();
     if (riser_slot)
         translate([kb_x + kb_w/2 - riser_len/2, kb_y + kb_d - riser_rear_inset - riser_wid]) rrect(riser_len, riser_wid, ir(3));
     if (access_hole) {
@@ -419,12 +440,25 @@ for (k = [0 : min(fan_count, 2) - 1]) {
 }
 if (fan_count > 1 && norm(fan_pos(1) - fan_pos(0)) - fan_open_d < min_web) echo("NOTE: web between the two fan openings is thinner than min_web");
 if (pp_enable) for (k = [0 : min(fan_count, 2) - 1]) if (norm([pp_x, pp_y] - fan_pos(k)) - fan_open_d/2 - pp_ext_y/2 < min_web) echo("NOTE: a Powerpole cut-out may be too close to a fan opening");
-// Pass-through checks
-if (dc_enable && plate_w - dc_x - dc_w/2 < min_web) echo("NOTE: the pass-through slot is closer to the right edge than min_web");
-if (dc_enable && dc_x - dc_w/2 - (plate_w - strip_w) < min_web) echo("NOTE: the pass-through slot is closer to the open notch than min_web");
-if (dc_enable) for (k = [0 : min(fan_count, 2) - 1])
-    if (box_dist(fan_pos(k), dc_x - dc_w/2, dc_x + dc_w/2, dc_y - dc_h/2, dc_y + dc_h/2) - fan_open_d/2 < min_web) echo("NOTE: the pass-through slot is closer to a fan opening than min_web", k + 1);
-if (dc_enable && (pn_y - pn_w/2) - (dc_y + dc_h/2) < min_web && dc_x + dc_w/2 > plate_w - pn_d - min_web) echo("NOTE: the pass-through slot is closer to the power-cable notch than min_web");
+// Keyboard storage slot checks (webs of plate left around the slot)
+kbs_x0 = kb_slot_x - kb_slot_l/2; kbs_x1 = kb_slot_x + kb_slot_l/2;
+kbs_y0 = kb_slot_y - kb_slot_w/2; kbs_y1 = kb_slot_y + kb_slot_w/2;
+kb_merged = kb_slot_enable && kb_merge_web && access_hole && riser_slot && merge_access_riser;
+if (kb_slot_enable) {
+    ax0 = kb_x + kb_w/2 - access_w/2; ax1 = ax0 + access_w;
+    if (kbs_y0 - fit_gap < min_web) echo("NOTE: the keyboard slot is closer to the front edge than min_web (the front strip is the link between the two wings)");
+    if (kbs_x0 - fit_gap < min_web || plate_w - kbs_x1 - fit_gap < min_web) echo("NOTE: the keyboard slot is closer to the left or right edge than min_web");
+    if (kbs_y0 - fit_gap < 8) echo("NOTE: the plate web between the keyboard slot and the front edge is under 8 mm (the ideal)");
+    if (kb_merged) {
+        if (ax0 - kbs_x0 < min_web || kbs_x1 - ax1 < min_web) echo("NOTE: the merged access hole is within min_web of the slot ends, the step is too small");
+        if (ax0 < kbs_x0 || ax1 > kbs_x1) echo("NOTE: the access hole is wider than the keyboard slot, the opening is no longer stepped (slot narrower than the hole)");
+    } else if (access_hole) {
+        if (kbs_x1 > ax0 - min_web && kbs_x0 < ax1 + min_web && access_y - kbs_y1 < min_web && kbs_y0 < access_y + access_d) echo("NOTE: the keyboard slot is closer to the storage access hole than min_web");
+    }
+    if (!kb_merged && kbs_y1 + min_web > open_y && kbs_x1 > open_x - min_web && kbs_x0 < open_x + open_w + min_web) echo("NOTE: the keyboard slot is closer to the open area than min_web");
+    for (k = [0 : min(fan_count, 2) - 1]) if (box_dist(fan_pos(k), kbs_x0, kbs_x1, kbs_y0, kbs_y1) - fan_open_d/2 < min_web) echo("NOTE: the keyboard slot is closer to a fan opening than min_web", k + 1);
+    if (box_dist([port_x, port_y(6)], kbs_x0, kbs_x1, kbs_y0, kbs_y1) - (sw_hole_d + 2*cut_clr)/2 < min_web) echo("NOTE: the keyboard slot is closer to the power button hole than min_web");
+}
 if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
 if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");
 if (strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");

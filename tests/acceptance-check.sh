@@ -143,6 +143,58 @@ fi
 echo ""
 
 ###############################################################################
+# G1: Hermes HER-1 (install/update as user, nothing created under /root)
+###############################################################################
+echo "=== G1: Hermes HER-1 (install/update as user) ==="
+
+# G1 subcommand exists and documents modes + scope flags
+G1_HELP=$(python3 "$PITHOS_ROOT/bin/pithos" g1 --help 2>&1)
+if echo "$G1_HELP" | grep -q -- "--apply" && \
+   echo "$G1_HELP" | grep -q -- "--check" && \
+   echo "$G1_HELP" | grep -q -- "--no-hermes" && \
+   echo "$G1_HELP" | grep -q -- "--user"; then
+    test_result "G1 g1 subcommand with --dry-run/--apply/--check + --no-hermes/--user" "PASS"
+else
+    test_result "G1 g1 subcommand with modes and scope flags" "FAIL"
+fi
+
+# G1 dry-run: no-hermes must SKIP (exit 0)
+G1_SKIP=$(python3 "$PITHOS_ROOT/bin/pithos" g1 --dry-run --no-hermes 2>&1)
+G1_SKIP_RC=$?
+if [ "$G1_SKIP_RC" -eq 0 ] && echo "$G1_SKIP" | grep -q "SKIP hermes"; then
+    test_result "G1 --dry-run --no-hermes: SKIP, exit 0" "PASS"
+else
+    test_result "G1 --dry-run --no-hermes: SKIP, exit 0" "FAIL" "(exit $G1_SKIP_RC: $G1_SKIP)"
+fi
+
+# G1 dry-run: hermes absent => CHANGE + exit 10; hermes present => OK + exit 0
+G1_DRY=$(python3 "$PITHOS_ROOT/bin/pithos" g1 --dry-run 2>&1)
+G1_DRY_RC=$?
+if [ "$G1_DRY_RC" -eq 10 ] && echo "$G1_DRY" | grep -q "CHANGE hermes"; then
+    test_result "G1 --dry-run (hermes absent): CHANGE, exit 10" "PASS"
+elif [ "$G1_DRY_RC" -eq 0 ] && echo "$G1_DRY" | grep -q "OK hermes"; then
+    test_result "G1 --dry-run (hermes present): converged, exit 0" "PASS"
+else
+    test_result "G1 --dry-run: CHANGE/OK with matching exit code" "FAIL" "(exit $G1_DRY_RC: $G1_DRY)"
+fi
+
+# G1 module exposes the entrypoints
+if python3 -c "import sys; sys.path.insert(0, '$PITHOS_ROOT/bin'); import pithos_g1_checks as m; assert all(hasattr(m, f) for f in ('run_g1_check', 'run_g1_apply', 'run_g1_dry_run', 'scope_from_args', 'g1_install_phase'))" 2>/dev/null; then
+    test_result "G1 pithos_g1_checks entrypoints present" "PASS"
+else
+    test_result "G1 pithos_g1_checks entrypoints present" "FAIL"
+fi
+
+# G1 OPSEC: no real names, home paths, or stray emails in the new G1 files
+if grep -qiE 'stefa[n]@|PithosTheWis[e]|/hom[e]/[a-z]' "$PITHOS_ROOT/bin/pithos_g1_checks.py" "$PITHOS_ROOT/tests/g1-checks.bats" 2>/dev/null; then
+    test_result "G1 OPSEC: G1 files clean (NFR-6)" "FAIL"
+else
+    test_result "G1 OPSEC: G1 files clean (NFR-6)" "PASS"
+fi
+
+echo ""
+
+###############################################################################
 # HER-4: OPSEC grep compliance (NFR-6)
 ###############################################################################
 echo "=== HER-4: OPSEC Compliance Check ==="

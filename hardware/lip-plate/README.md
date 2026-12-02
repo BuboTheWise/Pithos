@@ -1,10 +1,27 @@
-# Pithos lip plate (fit-test v0.8)
+# Pithos lip plate (fit-test v0.10)
 
 A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, a power-cable notch and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
+
+## What changed in v0.10
+
+- **The web between the keyboard slot and the storage access hole is gone** (`kb_merge_web = true`, the default). The 0.5 in slot and the access hole behind it are now **ONE stepped opening**: the slot at the front (X 69.85 to 368.30, Y 8.00 to 20.70, 298.45 mm long as before) runs straight into the wider access hole (X 99.075 to 339.075) that continues to the riser slot, the open notch and the hinge edge. The slot sticks out **29.2 mm past each side of the hole**, and the step at X 99.075 and X 339.075 (Y 20.7) is the keying. The owner scribbled the web out on the v0.9 render. `kb_merge_web = false` gives the v0.9 plate back (web and `access_y` 28).
+- **The overall slot length stays 298.45 mm (11.75 in).** The "11 7/8" number was not used (see open question 12).
+- **The 8.00 mm front strip stays** (`kb_front_strip`, Y 0 to 8). **It is now the only link between the left and right wings of the plate** (the U-notch is open to the hinge edge, so nothing else joins the two halves). `kb_slot_y` is now derived: `kb_front_strip + kb_slot_w / 2` = 14.35.
+- Corners: the slot ends are R2 (`min_inside_r`), and the plate corners at the two steps are rounded R2 as well (they are plate corners that stick out into the opening).
+- The storage access hole front edge is no longer used when merged (`access_y` only applies when `kb_merge_web = false`). The hole's rear edge, the riser slot and the keying step at Y 87.15 are unchanged.
+- `verify.py` now checks the merged opening (15 point tests, no separate slot contour, front strip thickness along the whole slot) and that the plate is **one connected piece** (flood fill on a 0.5 mm grid, left and right wings in the same piece). It fails if `kb_front_strip` is set so low that the slot breaks the plate in two. The cut file has **24** closed contours (v0.9 had 25: the slot is no longer a separate contour).
+- **Stiffness warning:** the front strip is **8 x 3.175 mm** and it alone holds the two wings together over a 298 mm span. Print in **PETG**, keep the plate resting on the case lip, and add a brace (an aluminium or steel strip glued or screwed under the front edge), or raise `kb_front_strip` (the slot moves back and the strip gets wider, for example 12 mm), or use thicker stock for the front. A rigid plate (acrylic, aluminium) is fine, a PLA print is not.
+
+## What changed in v0.9
+
+- **Keyboard storage slot** (`kb_slot_*`): a through-slot **12.7 x 298.45 mm (0.5 x 11.75 in)** for the Logitech MX Keys Mini to stand in on its long edge, so only about 0.5 in sticks up. Long axis along plate **X** (the plate is only 295.275 mm deep, so it cannot run along Y). Centre **X 219.075, Y 14.35**, so it spans **X 69.85 to 368.30, Y 8.00 to 20.70**, corners R2 (`min_inside_r`). Toggle: `kb_slot_enable`.
+- **The storage access hole starts further back** (v0.9 only; since v0.10 it merges with the slot): `access_y` 14 to **28**, so the slot had a plate web on both sides. The slot cannot fit in front of the old hole (the 14 mm front strip is too narrow for a 12.7 mm slot with webs). The rear edge of the hole, the riser slot and the keying step at Y 87.15 are unchanged, so the hole was 240 x 59.15 mm (was 73.15).
+- Webs: **8.00 mm** to the front edge, **7.30 mm** to the access hole, 69.85 mm to the left and right edges, 66.5 mm to the riser slot, far from the ports, switch, fans and power notch. `verify.py` checks the slot (one contour, size, position) and the minimum gap to every other cutout.
+- Everything else is unchanged: both fans, the power notch, the corner keep-out, and no pass-through slot. The cut file has **25** closed contours (v0.8 had 24).
 
 ## What changed in v0.8
 
@@ -41,7 +58,7 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 - **Power-cable notch** in the right edge, in the middle of the high-Y half.
 - **Exhaust fan openings**, in the right strip (two from v0.6, fan #2 in the upper right corner from v0.7).
 - **Rear riser slot** is now 11 x 2 in (279.4 x 50.8 mm) and merges with the open notch.
-- Keyboard moved 6 mm closer to the front edge (front margin 12 to 6 mm). The storage access hole moved forward and got shorter.
+- Keyboard moved 6 mm closer to the front edge (front margin 12 to 6 mm). The storage access hole moved forward and got shorter. (v0.9 moved its front edge to Y 28.)
 
 ## Files
 
@@ -54,9 +71,9 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 | [`export/lip-plate-backer.dxf`](export/lip-plate-backer.dxf), [`.svg`](export/lip-plate-backer.svg) | Backer sheet for a two-layer stack: the cut profile with the pockets cut through. |
 | [`export/preview.png`](export/preview.png) | Labelled top view. |
 | [`preview.py`](preview.py), [`build.sh`](build.sh) | `build.sh` rebuilds everything in `export/`. `preview.py` draws the preview from the exported SVG and the `.scad` parameters. |
-| [`verify.py`](verify.py) | Run by `build.sh`: checks that the cut SVG has both fan openings and all eight fan screw holes at the expected positions. |
-| [`render-3d.scad`](render-3d.scad) | Render helper only (not an export): adds red FAN 1 / FAN 2 rings and labels for the 3D picture. |
-| [`export/render-3d-v08.png`](export/render-3d-v08.png) | Labelled 3D view with FAN 1 / FAN 2 rings. |
+| [`verify.py`](verify.py) | Run by `build.sh`: checks that the cut SVG has both fan openings and all eight fan screw holes, that the keyboard slot exists with the right size and position, , that the slot and the access hole are one merged opening, that the 8 mm front strip is intact along the whole slot, and that the plate is one connected piece at the expected positions. |
+| [`render-3d.scad`](render-3d.scad) | Render helper only (not an export): adds red FAN 1 / FAN 2 rings and labels and a green keyboard-slot outline and label for the 3D picture. |
+| [`export/render-3d-v10.png`](export/render-3d-v10.png) | Labelled 3D view with FAN 1 / FAN 2 rings and the keyboard-slot outline. |
 
 ## Frame and size
 
@@ -96,7 +113,8 @@ The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 Ã
 | Exhaust fan #1 opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** (the Noctua hole pitch, 32 mm, is from its data sheet) |
 | Exhaust fan #2 opening (**upper right corner**) | centre 414.34, **260.275** | O38 opening (Y 241.275 to 279.275), 4 holes O3.4 (X 398.34 / 430.34, Y 244.275 / 276.275). Frame Y 240.275 to 280.275 | same. `fan2_x`, `fan2_y` |
 | Case corner arc (not cut) | arc centre 423.15, 280.275, radius 12, from (435.15, 280.275) round to (423.15, 292.275) | wall inset 3 from the plate edge | **ESTIMATE** (`case_corner_r`, `case_wall_inset`) |
-| **Merged keyboard opening** (storage access hole + riser slot) | Lower part X 99.075 to 339.075, Y 14 to 87.15. Upper part (riser slot) X 79.375 to 358.775, Y 87.15 to 137.95. It runs into the U-notch above Y 117.475. | Lower part 240 x 73.15, front corners R8. Upper part 279.4 x 50.8, front corners R3 (R2 minimum). One step of 19.7 mm per side at Y 87.15 | Widths: **ESTIMATE** (hole), owner's size (slot) with **ESTIMATE** hump outline |
+| **Merged keyboard opening** (keyboard slot + storage access hole + riser slot) | Slot part X 69.85 to 368.30, Y 8.00 to 20.70. Hole part X 99.075 to 339.075, Y 20.70 to 87.15. Upper part (riser slot) X 79.375 to 358.775, Y 87.15 to 137.95. It runs into the U-notch above Y 117.475. | Slot 298.45 x 12.7 (R2 ends, R2 on the plate corners at the step). Hole part 240 wide. Upper part 279.4 x 50.8, front corners R3 (R2 minimum). Steps: 29.2 mm per side at Y 20.7 (the keying) and 19.7 mm per side at Y 87.15 | Widths: **ESTIMATE** (hole), owner's size (slot) with **ESTIMATE** hump outline |
+| **Keyboard storage slot** (v0.9, merged with the access hole in v0.10) | centre **219.075, 14.35**, X 69.85 to 368.30, Y 8.00 to 20.70 | 298.45 x 12.7 (11.75 x 0.5 in), R2 corners (`kb_slot_*`, `kb_front_strip`, `kb_merge_web`) | Size from the owner. Position **ESTIMATE**. Width leaves only 2.5 mm (0.1 in) over a 0.4 in keyboard |
 | Keyboard footprint (not cut) | X 71.08 to 367.07, Y 6 to 137.95 | 295.99 x 131.95 | Logitech data sheet. Position **ESTIMATE** |
 
 The Ethernet keystone can be replaced by the Maixbomr panel cable with `eth_style = "panel"` (pure ESTIMATE, 25 mm hole pitch, 14.5 x 16.5 body hole).
@@ -108,10 +126,16 @@ Nothing overlaps. The tight spots, so you can decide:
 | Spot | Margin | Comment |
 |---|---|---|
 | The merged opening and the open U-notch | **They overlap on purpose.** The riser part reaches 20.5 mm into the notch. | One cut-out. Below Y 117.475 it is a 279.4 mm wide, 30.3 mm deep tongue; below that, a 240 mm wide, 73.15 mm deep part. |
-| Front strip (the only plate between the opening and the front edge) | **14 mm wide**, full width | It is the one link between the left and right halves at the front, over a 240 mm span. Supported along the front lip. **Fragile spot:** flex under keyboard weight if the plate is not resting on the lip. `access_y` raises it. |
-| Plate left of the opening | 99.1 mm (Y 14 to 87.15), 79.4 mm (Y 87.15 to 117.5), then the 47.6 mm strip | Solid, no thin web. |
+| Front strip (plate between the front edge and the slot) | **8.0 mm wide** (Y 0 to 8), full width | **The ONLY link between the left and right wings of the plate** (the U-notch is open to the hinge edge) over a 298 mm span. 8.0 x 3.175 mm of PETG. Supported along the front lip. **Fragile spot:** it flexes if the plate is not resting on the lip. PETG, a brace, or a wider strip (`kb_front_strip`). `verify.py` checks it and the connectivity. |
+| Keyboard slot and the front edge | **8.00 mm** | At the 8 mm ideal |
+| Keyboard slot and the storage access hole | **No web: one opening.** The hole (X 99.075 to 339.075) opens straight out of the slot top (Y 20.70), and the slot sticks out 29.2 mm past each side of it. The plate ledge beside the hole at the steps is 29.2 mm wide at Y 20.7 | The step is the keying |
+| Keyboard slot and the left and right edges | **69.85 mm** each side | |
+| Keyboard slot and the riser slot / open notch | 66.5 mm (riser slot front edge Y 87.15) | |
+| Keyboard slot and the ports, power button (X 23.8, Y 131), fans, power notch | 100 mm or more | The slot is in front of all of them (fan #1 frame bottom Y 140, button hole bottom Y 122.9, ports and keystone pockets Y 140 and up). No overlap with the keystone relief or nut traps (all rear pockets are Y 120 and up) |
+| Keyboard slot and the keyboard length | slot 298.45 mm, keyboard 295.99 mm: **1.2 mm** of play at each end | Along X |
+| Plate left of the opening | 69.85 mm (Y 8 to 20.7, slot end), 99.1 mm (Y 20.7 to 87.15), 79.4 mm (Y 87.15 to 117.5), then the 47.6 mm strip | Solid, no thin web apart from the front strip. |
 | Plate right of the opening | 99.1 mm, 79.4 mm, then 47.6 mm (27.6 mm at the power notch) | Same. |
-| Keyboard support | 8 mm of the keyboard's front edge on the front strip, and a 28 mm ledge on each side (X 71.08 to 99.075, Y 14 to 87.15), plus 8.3 mm side ledges up to Y 117.5 | The keyboard bridges the 240 mm opening between the side ledges. It is rigid, so this should be fine. Check the rocking. |
+| Keyboard support (laid flat) | The keyboard's front edge (footprint Y 6 onward) rests on only **2 mm** of the front strip (Y 6 to 8). The rest of its front edge hangs over the slot. It sits on a 28 mm ledge on each side (X 71.08 to 99.075, Y 20.7 to 87.15), plus 8.3 mm side ledges up to Y 117.5 | Laid flat, the keyboard bridges the slot and the opening between the side ledges. It is rigid, so this should still be fine. Check the rocking. |
 | Keyboard overhang | **The keyboard's rear 20.5 mm (and its raised hump) hangs over the opening.** | Front margin is 6 mm (was 12 in v0.2). |
 | Keying features | Keyboard footprint unchanged. The step at Y 87.15 and the side ledges are intact. `kb_rails` rails (print only, X 67.58 to 70.08 on the left and 368.07 to 370.57 on the right, Y 6 to 115.5) stand on solid plate | |
 | USB 2.0 flanges and the strip edges | the hole nut traps sit **4.9 mm** from the plate's left edge and 4.9 mm from the opening | The flange is 38 mm long in a 47.6 mm strip. Tight, but the strip is a full 3.175 mm thick. |
@@ -148,7 +172,9 @@ Nothing overlaps. The tight spots, so you can decide:
 | Case corner keep-out | `case_corner_r`, `case_wall_inset` | 12, 3 (both ESTIMATE) |
 | Keyboard | `kb_w`, `kb_d`, `kb_h`, `kb_front_margin`, `kb_rails` | 295.99, 131.95, 20.97, 6, false |
 | Riser slot | `riser_slot`, `riser_len`, `riser_wid`, `riser_rear_inset` | true, 279.4, 50.8, 0 |
-| Access hole (merged) | `access_hole`, `merge_access_riser`, `access_w`, `access_y`, `access_r` (`access_d` only when not merged) | true, true, 240, 14, 8 |
+| Access hole (merged) | `access_hole`, `merge_access_riser`, `access_w`, `access_y`, `access_r` (`access_d` only when not merged) | true, true, 240, **28**, 8 |
+| Keyboard storage slot | `kb_slot_enable`, `kb_slot_w`, `kb_slot_l`, `kb_slot_x`, `kb_slot_y`, `kb_slot_r` | true, 12.7, 298.45, `plate_w / 2` (219.075, the slot centre), `kb_front_strip + kb_slot_w / 2` = 14.35 (the slot centre, derived; a number overrides), 2 |
+| Slot front strip and merge (v0.10) | `kb_front_strip`, `kb_merge_web` | 8, true. `kb_merge_web = false` keeps the web and uses `access_y` (28) |
 
 Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1 is at (`fan_x`, `fan_y0`) and fan #2 at (`fan2_x`, `fan2_y`); override `fan2_y` with a number to move it. The script prints a warning if a fan opening is within `min_web` of the plate edges, the other fan, the power-cable notch or the case corner arc, if a fan crosses the notch floor, or if a frame corner would hit the arc.
 
@@ -235,6 +261,7 @@ Everything not taken directly from a data sheet or from the owner:
 6. The power button nut size (19 mm across flats, M16 x 1) and the thread length through the plate. The 16 mm hole and 18 mm head are from the listing.
 7. The power-cable notch (25 x 20, position).
 8. The fan openings: 40 mm, O38 opening, M3-class screw holes, positions (Y 160 and Y 260.275). The 32 mm pitch is from the Noctua data sheet. The case corner radius (12) and wall inset (3) in the upper right. The Arctic header rating for the total fan draw (1 A assumed), and whether the tach signals conflict.
+8b. The keyboard slot position (centre X 219.075, Y 14.35) and its 12.7 mm width. The 11.75 x 0.5 in size is the owner's. The width leaves only 2.5 mm (0.1 in) over a 0.4 in keyboard, so it may need **+0.5 mm or so** (`kb_slot_w`). The slot also depends on the keyboard's real thickness where it passes through the plate (see Keyboard storage). In v0.10 the web to the access hole is removed (the step at X 99.075 and X 339.075 is the keying), and the 8 mm front strip is an ESTIMATE of how thin it can be.
 9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
 10. Optional ideas only: the Powerpole position and slot-style sizes, the breakout board size (about 100 x 80 mm) and fuse ratings. They are off by default.
 11. Fabrication numbers: the 2 mm minimum inside radius, the 3 mm `min_web`, kerf values, bed size and material notes in the Fabrication section.
@@ -253,6 +280,17 @@ A keystone jack's latch and hook grip a panel about **1.6 mm** thick (1.5 to 1.6
 
 - The 296 x 132 mm keyboard footprint is centred left to right, 6 mm from the front edge (ESTIMATE). Its rear 20.5 mm hangs over the opening, and the raised rear hump drops into the riser slot.
 - **Retention:** the plain slab has no retainer. Set `kb_rails = true` to add 6 mm rails along the left and right of the keyboard (3D only, over solid plate). Hook-and-loop pads on the plate also work.
+
+### Keyboard storage slot (v0.9)
+
+The Logitech MX Keys Mini (about 11.6 x 5.0 x 0.4 in, owner's numbers) overlaps the case by about 5/8 in when parked beside it, so it can be stored **standing on its long edge** in the slot (`kb_slot_*`), with about 0.5 in above the plate. The slot is 12.7 mm wide and 298.45 mm long, and its end clearance is 1.2 mm.
+
+- **Clearance in the slot (ESTIMATE):** 12.7 mm over a 0.4 in (10.2 mm) keyboard leaves 2.5 mm (0.1 in) of play. The tolerance is tight for a printed part (printed parts run 0.2 to 0.4 mm small in holes), so add about **+0.5 mm** to `kb_slot_w` if it binds. The data sheet says the keyboard is up to 20.97 mm thick at the rear hump, so which edge goes down matters. Stand it with the **hump (rear) edge down** and the thin front (spacebar) edge up, and check the thickness where the slot meets it, about 0.5 in from the top edge. If that part is thicker than 12.7 mm, the slot must be wider.
+- **Depth below the plate:** the keyboard is 131.95 mm (5.2 in) deep, so with 0.5 in above the plate it stands about **4.5 to 4.7 in below the plate**. Check there is free space for it inside the case (under the plate, beside the BC-250 case, the PSU and the cables) and that it does not touch anything.
+- **Stiffness:** with the web gone, the **8.0 x 3.175 mm front strip is the only link between the two wings** over a 298 mm span. Print the plate in **PETG** (not PLA), keep it resting on the case lip, and add a brace under the front edge, raise `kb_front_strip`, or use thicker stock for the front. A laid-flat keyboard now bridges the slot, with less support under its front edge.
+- **Not cut in the keystone relief:** the slot is a plain through-cut, with no pocket.
+- **Merged since v0.10:** the slot and the access hole are one stepped opening (`kb_merge_web = true`). Set it to false for the v0.9 plate.
+- Set `kb_slot_enable = false` for the v0.8 plate.
 
 ## Build
 
@@ -276,6 +314,7 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power button. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
 6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
 7. Reach the storage through the merged opening under the keyboard and check you can still pull out the stored cables.
+7a. Stand the keyboard on its long edge in the keyboard slot, hump edge down. It should slide in and out without forcing, and about 0.5 in should stick up. Check the free depth below the plate (the keyboard goes about 4.5 in down). If it binds, raise `kb_slot_w` by 0.5 mm. Check the step at X 99.1 and X 339.1 (Y 20.7) against the keyboard's riser / battery, and flex the front strip by hand: it should not twist.
 8. Route the AC cord through the power notch and mount both fans. Check the fan holes against the real Noctua fans, and that the Y-cable reaches both fans beneath the bezel.
 9. Write the real numbers back into the parameters and remove the ESTIMATE marks.
 
@@ -320,3 +359,5 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 8. **Daisy-chain connector:** is it a 3 or 4-pin connector? Does the tach signal need to be cut?
 9. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.
 10. **Case corner radius and wall inset (upper right).** What is the inside radius of the case wall corner, and how far is the inner wall from the plate edge? The defaults (12 and 3, `case_corner_r`, `case_wall_inset`) are guesses. With an inset of 3 the 38 mm opening is only 1.8 mm from the wall. If the wall is closer to the plate edge, fan #2 (and fan #1) may need to move left, but the 47.6 mm strip leaves no room to move a 40 mm fan sideways.
+11. **Keyboard slot fit:** what is the real keyboard thickness where it passes through the plate (about 0.5 in below its top edge), which edge goes down, and is there 4.5 to 4.7 in of free depth below the plate inside the case? Is 12.7 mm enough, or should the slot be 13.2 mm?
+12. **What does "keyed to 1 inch for 11 7/8" mean?** The owner first said the slot must be "keyed" to 1 inch for 11 7/8 in for the keyboard riser / battery, then said the overall length stays 11.75 in (298.45 mm), then scribbled out the web between the slot and the access hole (see the v0.9 render) and said "if you remove that with the right measurements it should work". v0.10 does that: the merged opening IS the key, 1 in or more deep behind the slot. Open: (a) is 11 7/8 in (301.6 mm) a length, a typo or a rough number? (b) must the wide part behind the slot be limited to about 1 in deep (Y 20.7 to 46.1), rather than the whole 240 mm wide access hole? (c) is the keyboard's riser / battery bump at one end only (a keyed slot, wider at one end)? A separate variant with a 1 in wide, 100 mm long keyed end exists in the working files, not in this release.

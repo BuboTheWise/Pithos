@@ -280,7 +280,7 @@ N.O.M.A.D.'s updater sidecar is dropped (nomad/README), so this section **is** N
 | 6 | Dry run exits 1; the code exits 0 | 0 or 10 |
 | 7 | `/swapfile` required; INSTALL makes a swap partition | Any disk-backed swap ≥ 16 GiB |
 | 8 | Keep-alive 24h (spec) vs "forever, 2 models" (ARCHITECTURE) | `-1`, `MAX_LOADED_MODELS=2` everywhere |
-| 9 | `pithos-gui` vs `pithos-mode` vs `pithos-ollama-big.service` on the same port | `pithos toggle` in iteration 1; big service dropped; `pithos mode` is M2 |
+| 9 | `pithos-gui` vs `pithos mode` vs `pithos-ollama-big.service` on the same port | `pithos toggle` in iteration 1; big service dropped; `pithos mode` is M2 |
 | 10 | `nomad.service` as `User=ollama` | Removed; Docker restart policy |
 | 11 | fstab `UUID=___` placeholder vs "mount the content disk first" | `--content-disk` or WARN |
 | 12 | Example output showed the wrong GPU and wrong totals | Rules in CLI-SPEC §3 |

@@ -232,6 +232,8 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 > **The management UI is user-configured at runtime.** `pithos install` deploys N.O.M.A.D. — including the admin web UI at `:8080` — but never drives its first-run setup. Admin account, content selection, and app installation happen in the browser. The only scripted touchpoints are the remote-Ollama URL (item 3) and the runtime-container memory limits; there is no step or check that fails for an unconfigured UI.
 
+> **Moving an existing N.O.M.A.D. data set is a manual, runtime operation.** `pithos install` creates the storage directory, points the compose file at it, and never deletes it (NOM-2) — but it does not copy or move an existing install's content library or MySQL database. To move N.O.M.A.D. data (onto a new data drive or between boxes): stop the containers, take a `mysqldump` of the database (the NUP-2 reference command), copy the storage directory and the dump to the target, then re-point the new install at them. The installer never formats, partitions, or wipes a drive (NOM-4).
+
 The manual steps are:
 
 1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage`:

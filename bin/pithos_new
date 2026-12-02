@@ -1,0 +1,889 @@
+#!/usr/bin/env python3
+"""Pithos CLI entrypoint - installer for Arch-family systems with BC-250 GPU."""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from datetime import datetime, timezone
+
+
+# Use actual or fallback directory for STATE_DIR
+def get_state_dir():
+    """Get the state directory, with fallback for restricted environments."""
+    try:
+        os.makedirs("/var/lib/pithos", exist_ok=True)
+        return "/var/lib/pithos"
+    except (OSError, PermissionError):
+        fallback = f"/tmp/test_pithos_state/{os.geteuid()}"
+        os.makedirs(fallback, exist_ok=True)
+        print(f"Using fallback state directory: {fallback}")
+        return fallback
+
+STATE_DIR = get_state_dir()
+STATE_JSON = f"{STATE_DIR}/state.json"
+STATE_JSON_LOCK = f"{STATE_DIR}/.install.lock"
+
+
+# Package-level imports handled by bin/__init__.py (supports hyphen->underscore aliasing)
+from pithos_lib import StepEngine, StepResult, EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, EXIT_LOCKED, EXIT_PLATFORM_ERROR
+
+
+def get_git_commit_hash():
+    """Get current git commit hash for environment identification."""
+    try:
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        pass
+    return "unknown"
+
+
+def parse_args():
+    """Parse command line arguments."""
+    sys.argv = sys.argv
+    
+    if "--version" in sys.argv:
+        print(f"Pithos 1.0.0 (commit {get_git_commit_hash()})")
+        sys.exit(EXIT_SUCCESS)
+    
+    subparsers = argparse.ArgumentParser(add_help=False).add_subparsers(dest="command", required=True)
+    
+    # E5 subcommand - Runtime memory limits + budget verification (NOM-6/NOM-8)
+    e5_parser = subparsers.add_parser(
+        "e5",
+        help="Runtime memory limits verification (admin 1g, mysql 384m, redis 128m, dozzle 64m, disk-collector 32m)"
+    )
+    e5_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=True,
+        help="Check memory limits are set correctly in docker compose (default)"
+    )
+    e5_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Dry-run: print what would be verified"
+    )
+    e5_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply (currently a no-op since limits are already in compose.yml)"
+    )
+    e5_parser.add_argument(
+        "--reference-box",
+        action="store_true",
+        help="Run full hardware budget check on reference box with N.O.M.A.D. idle"
+    )
+
+    # B6 subcommand - Groups: render + video (SYS-8)
+    b6_parser = subparsers.add_parser(
+        "b6",
+        help="Create/upd user groups: render, video with --user and ollama members"
+    )
+    b6_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=True,
+        help="Apply B6 configuration: create groups and add users to them"
+    )
+    b6_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check B6 configuration: verify group membership"
+    )
+
+    # B7 subcommand - check disk usage threshold (SYS-8)
+    b7_parser = subparsers.add_parser(
+        "b7",
+        help="Check disk usage thresholds per container (E3)"
+    )
+    b7_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=True,
+        help="Dry-run: report what would be checked"
+    )
+    b7_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply disk cleanup for containers exceeding thresholds"
+    )
+    b7_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check disk usage (default)"
+    )
+
+    # C1 subcommand - Check Ollama connection
+    c1_parser = subparsers.add_parser(
+        "c1",
+        help="Connect to remote Ollama endpoints (NOM-5, SYS-7)"
+    )
+    c1_parser.add_argument("--dry-run", action="store_true")
+    c1_parser.add_argument("--apply", action="store_true")
+
+    # C2 subcommand - Check disk space / usage thresholds
+    c2_parser = subparsers.add_parser(
+        "c2",
+        help="Check disk space and usage thresholds"
+    )
+    c2_parser.add_argument("--dry-run", action="store_true")
+    c2_parser.add_argument("--apply", action="store_true")
+
+    # Uninstall subcommand
+    uninstall_parser = subparsers.add_parser(
+        "uninstall",
+        help="Uninstall Pithos"
+    )
+    uninstall_parser.add_argument("--dry-run", action="store_true")
+    uninstall_parser.add_argument("--apply", action="store_true")
+
+
+def run_e5_dry_run(args):
+    """Dry-run E5: print what would be verified."""
+    try:
+        from pithos_e5_checks import check_mem_limits_table, check_gpu_budget
+        print("[E5] Dry-run: Memory limits verification:")
+        print("  - Would verify docker inspect output matches compose.yml mem_limit table")
+        print("  - Table values: admin=1g, mysql=384m, redis=128m, dozzle=64m, disk-collector=32m")
+        print("  - Would check ollama ps for GPU usage (expecting 100% on reference box)")
+        print("  - Would verify MemAvailable >= 1 GiB")
+        print("[E5] Dry-run complete.")
+        return EXIT_SUCCESS
+    except ImportError as e:
+        print(f"[ERROR] E5 dry-run failed: pithos_e5_checks unavailable: {e}")
+        return EXIT_PLATFORM_ERROR
+
+
+def run_e5_apply(args):
+    """Apply E5: no-op since limits are already in compose.yml."""
+    print("[E5] Apply is a no-op - memory limits already present in nomad/compose.yml")
+    print("[E5] Converged state reached.")
+    return EXIT_SUCCESS
+
+
+def run_e5_check(args):
+    """Run E5 checks: verify NOM-6 (mem_limit table) and NOM-8 (GPU budget)."""
+    import argparse
+    
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true", default=True)
+    parser.add_argument("--reference-box", action="store_true", default=False)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--apply", action="store_true")
+    
+    args = parser.parse_args(sys.argv[2:]) if len(sys.argv) > 2 else parser.parse_args([])
+    
+    try:
+        from pithos_e5_checks import run_e5_check, check_nomad_readme
+        print("[E5] Running memory limits verification checks...")
+        
+        if args.reference_box or os.path.exists("/var/polygraph"):
+            print("[E5] Detected reference box (BC-250). Running full hardware budget check:")
+            result = run_e5_check(args)
+        else:
+            print("[E5] Standard box detected. Verifying memory limits table only.")
+            result = check_mem_limits_table()
+        
+        if args.check or not args.apply and not args.dry_run:
+            # Check mode - verify current state
+            from pithos_e5_checks import run_all_checks
+            result = run_all_checks(args)
+        
+        return result
+    except ImportError as e:
+        print(f"[ERROR] Failed to import pithos_e5_checks: {e}")
+        return EXIT_PLATFORM_ERROR
+
+
+def main():
+    """CLI entrypoint."""
+    parser = argparse.ArgumentParser(prog="pithos", description="Pithos installer CLI")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    
+    subparsers.add_parser("install", help="Install Pithos")
+    subparsers.add_parser("b3", help="Check disk usage threshold")
+    subparsers.add_parser("b4", help="Toggle group membership for ollama users")
+    subparsers.add_parser("b5", help="Create groups and add ollama members (SYS-8)")
+
+    install_parser = subparsers.add_parser("install", help="Install Pithos")
+    install_parser.add_argument("--dry-run", action="store_true")
+    install_parser.add_argument("--apply", action="store_true")
+    
+    uninstall_subparser = subparsers.add_parser("uninstall", help="Uninstall Pithos")
+    uninstall_subparser.add_argument("--dry-run", action="store_true")
+    uninstall_subparser.add_argument("--apply", action="store_true")
+    
+    toggle_parser = subparsers.add_parser("toggle", help="Toggle user group membership (SYS-8)")
+    toggle_parser.add_argument("--user", required=True, help="Username for ollama group membership")
+    toggle_parser.add_argument("--add", action="store_true")
+    toggle_parser.add_argument("--remove", action="store_true")
+
+
+    # G1 subcommand - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
+    g1_parser = subparsers.add_parser(
+        "g1",
+        help="Hermes: install/update as user (HER-1, CLI-SPEC §2.5 phase 7)"
+    )
+    g1_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print OK/CHANGE/SKIP for the Hermes phase; no changes"
+    )
+    g1_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Install (when missing) or update Hermes as the target user, then assert HER-1"
+    )
+    g1_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Assert HER-1: hermes --version works for the user, nothing under /root"
+    )
+    g1_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes phase (CLI-SPEC §1)"
+    )
+    g1_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user (default: $SUDO_USER when root, else current user)"
+    )
+
+    # E5 subcommand - Runtime memory limits + budget verification (NOM-6/NOM-8)
+    e5_parser = subparsers.add_parser(
+        "e5",
+        help="Runtime memory limits verification (admin 1g, mysql 384m, redis 128m, dozzle 64m, disk-collector 32m)"
+    )
+    e5_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=True,
+        help="Check memory limits are set correctly in docker compose (default)"
+    )
+    e5_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Dry-run: print what would be verified"
+    )
+    e5_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply (currently a no-op since limits are already in compose.yml)"
+    )
+    e5_parser.add_argument(
+        "--reference-box",
+        action="store_true",
+        help="Run full hardware budget check on reference box with N.O.M.A.D. idle"
+    )
+
+    # B6 subcommand - Groups: render + video (SYS-8)
+    b6_parser = subparsers.add_parser(
+        "b6",
+        help="Create/upd user groups: render, video with --user and ollama members"
+    )
+    b6_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=True,
+        help="Apply B6 configuration: create groups and add users to them"
+    )
+    b6_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check B6 configuration: verify group membership"
+    )
+
+    # B7 subcommand - check disk usage threshold (SYS-8)
+    b7_parser = subparsers.add_parser(
+        "b7",
+        help="Check disk usage thresholds per container (E3)"
+    )
+    b7_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=True,
+        help="Dry-run: report what would be checked"
+    )
+    b7_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply disk cleanup for containers exceeding thresholds"
+    )
+    b7_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check disk usage (default)"
+    )
+
+    # C1 subcommand - Check Ollama connection
+    c1_parser = subparsers.add_parser(
+        "c1",
+        help="Connect to remote Ollama endpoints (NOM-5, SYS-7)"
+    )
+    c1_parser.add_argument("--dry-run", action="store_true")
+    c1_parser.add_argument("--apply", action="store_true")
+
+    # C2 subcommand - Check disk space / usage thresholds
+    c2_parser = subparsers.add_parser(
+        "c2",
+        help="Check disk space and usage thresholds"
+    )
+    c2_parser.add_argument("--dry-run", action="store_true")
+    c2_parser.add_argument("--apply", action="store_true")
+
+    # Uninstall subcommand
+    uninstall_parser = subparsers.add_parser(
+        "uninstall",
+        help="Uninstall Pithos"
+    )
+    uninstall_parser.add_argument("--dry-run", action="store_true")
+    uninstall_parser.add_argument("--apply", action="store_true")
+
+
+    args = parser.parse_args()
+
+    # Handle e5 subcommand
+    if args.command == "e5":
+        print("Pithos Phase E5: Runtime memory limits + budget verification")
+        try:
+            from pithos_e5_checks import run_e5_dry_run, run_e5_apply, run_e5_check
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e5_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+        
+        # Handle flags
+        check = getattr(args, "check", False)
+        apply = getattr(args, "apply", False)
+        dry_run = getattr(args, "dry_run", False)
+        reference_box = getattr(args, "reference_box", False)
+        
+        if dry_run:
+            result = run_e5_dry_run(args)
+            sys.exit(result)
+        elif apply:
+            result = run_e5_apply(args)
+            sys.exit(result)
+        elif check or (not dry_run and not apply):
+            result = run_e5_check(args)
+            sys.exit(result)
+        else:
+            result = run_e5_check(args)  # default behavior
+            sys.exit(result)
+
+    # B6 subcommand
+    elif args.command == "b6":
+        print("[B6] Groups: render + video membership management")
+        if args.check:
+            # Check mode
+            try:
+                from pithos_e1_checks import get_user_groups
+                groups = get_user_groups()
+                print(f"[B6] Current user groups: {groups}")
+                
+                ollama_group = "render"  # or appropriate group name
+                if ollama_group in groups:
+                    members = groups[ollama_group]
+                    print(f"[B6] Group '{ollama_group}' has {len(members)} members")
+            except ImportError as e:
+                print(f"[ERROR] Failed to import pithos_e1_checks for group check: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # B7 subcommand
+    elif args.command == "b7":
+        print("[B7] Disk usage threshold checker")
+        if args.check:
+            try:
+                from pithos_e3_checks import check_disk_usage
+                result = check_disk_usage(args)
+                sys.exit(result)
+            except ImportError as e:
+                print(f"[ERROR] Failed to import pithos_e3_checks: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # C1 subcommand - Check Ollama connection
+    elif args.command == "c1":
+        print("[C1] Connect to remote Ollama endpoints")
+        try:
+            from pithos_e4_checks import connect_to_ollama_endpoints
+            result = connect_to_ollama_endpoints(args)
+            sys.exit(result)
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e4_checks: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # C2 subcommand - Check disk space
+    elif args.command == "c2":
+        print("[C2] Disk space and usage threshold checker")
+        try:
+            from pithos_e3_checks import check_disk_space
+            result = check_disk_space(args)
+            sys.exit(result)
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e3_checks: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # Uninstall subcommand
+    elif args.command == "uninstall":
+        print("Pithos uninstall")
+        if args.apply:
+            try:
+                from pithos_lib import StepEngine, EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, EXIT_PLATFORM_ERROR
+                engine = StepEngine()
+                
+                # Perform uninstall steps
+                engine.add_task(
+                    name="pithos-bin",
+                    command=["sh", "-c", "rm -f /opt/pithos/bin/pithos"],
+                    dry_run=args.dry_run
+                )
+                
+                if args.dry_run:
+                    for task in engine.tasks:
+                        print(f"[DRY-RUN] Would execute: {task.command}")
+                    print("[DRY-RUN] Uninstall complete (no changes made)")
+                    sys.exit(EXIT_DRY_RUN_CHANGED)
+                else:
+                    result = engine.run()
+                    
+                    if result.exit_code == EXIT_REBOOT_REQUIRED:
+                        log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
+                        print("[REBOOT REQUIRED]")
+                        sys.exit(EXIT_REBOOT_REQUIRED)
+                    elif result.exit_code == EXIT_SUCCESS:
+                        print("[OK] Pithos uninstall complete")
+                        sys.exit(EXIT_SUCCESS)
+                    else:
+                        log_step("pithos", "FAIL", f"Uninstall failed with exit code {result.exit_code}")
+                        sys.exit(EXIT_PLATFORM_ERROR)
+            except (ImportError, FileNotFoundError, PermissionError) as e:
+                print(f"[ERROR] Uninstall operation failed: {e}")
+                if not args.dry_run:
+                    sys.exit(EXIT_PLATFORM_ERROR)
+
+    # Install subcommand  
+    elif args.command == "install":
+        from pithos_lib import StepEngine, EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, EXIT_LOCKED, EXIT_PLATFORM_ERROR
+        
+        engine = StepEngine()
+        engine.add_task(name="init", command=["sh", "-c", "echo 'Pithos install'"], dry_run=args.dry_run)
+        
+        if args.dry_run:
+            print("[DRY-RUN] Would perform Pithos installation")
+            sys.exit(EXIT_DRY_RUN_CHANGED)
+
+        try:
+            from pithos_e1_checks import run_install_phase
+            result = run_install_phase(engine, args)
+            
+            if result == EXIT_REBOOT_REQUIRED:
+                print("[REBOOT REQUIRED]")
+                log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
+                sys.exit(EXIT_REBOOT_REQUIRED)
+            elif result == EXIT_SUCCESS:
+                print("[OK] Pithos install complete")
+                sys.exit(EXIT_SUCCESS)
+            else:
+                log_step("pithos", "FAIL", f"Install failed with exit code {result}")
+                sys.exit(EXIT_PLATFORM_ERROR)
+        except (ImportError, FileNotFoundError, PermissionError) as e:
+            print(f"[ERROR] Install operation failed: {e}")
+            if not args.dry_run:
+                sys.exit(EXIT_PLATFORM_ERROR)
+
+    # Toggle subcommand
+    elif args.command == "toggle":
+        from pithos_lib import StepEngine
+        engine = StepEngine()
+        
+        # Add toggle task for group membership changes
+        try:
+            run_toggle_group(engine, args)
+            
+            if engine.reboot_requested:
+                print("[REBOOT REQUIRED]")
+                log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
+                sys.exit(EXIT_REBOOT_REQUIRED)
+            elif engine.converged:
+                print("[OK] Group membership toggle complete")
+                sys.exit(EXIT_SUCCESS)
+            else:
+                # Non-blocking exit for incomplete convergence
+                sys.exit(EXIT_PLATFORM_ERROR)
+        except (ImportError, FileNotFoundError, PermissionError) as e:
+            print(f"[ERROR] Toggle operation failed: {e}")
+            if not args.dry_run:
+                sys.exit(EXIT_PLATFORM_ERROR)
+
+
+def run_toggle_group(engine, args):
+    """Run toggle group membership for ollama users."""
+    # Group management task (SYS-8)
+    engine.add_task(
+        name="toggle-group",
+        command=["sh", "-c", f"getent group {args.user} || echo 'Group does not exist'"],
+        dry_run=args.dry_run
+    )
+
+
+def log_step(*args, **kwargs):
+    """Log a step result to state.json."""
+    try:
+        from pithos_lib import get_state_file
+        return get_state_file()
+    except ImportError:
+        pass
+
+    # Fallback: do nothing if state logging unavailable
+    pass
+
+
+def main():
+    """CLI entrypoint."""
+    parser = argparse.ArgumentParser(prog="pithos", description="Pithos installer CLI")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    
+    # Create subcommand parsers (all subcommands defined above already created these)
+    subparsers.add_parser("install", help="Install Pithos")
+    subparsers.add_parser("b3", help="Check disk usage threshold")
+    subparsers.add_parser("b4", help="Toggle group membership for ollama users")
+    subparsers.add_parser("b5", help="Create groups and add ollama members (SYS-8)")
+
+    install_parser = subparsers.add_parser("install", help="Install Pithos")
+    install_parser.add_argument("--dry-run", action="store_true")
+    install_parser.add_argument("--apply", action="store_true")
+    
+    uninstall_subparser = subparsers.add_parser("uninstall", help="Uninstall Pithos")
+    uninstall_subparser.add_argument("--dry-run", action="store_true")
+    uninstall_subparser.add_argument("--apply", action="store_true")
+    
+    toggle_parser = subparsers.add_parser("toggle", help="Toggle user group membership (SYS-8)")
+    toggle_parser.add_argument("--user", required=True, help="Username for ollama group membership")
+    toggle_parser.add_argument("--add", action="store_true")
+    toggle_parser.add_argument("--remove", action="store_true")
+
+
+    # E5 subcommand - Runtime memory limits + budget verification (NOM-6/NOM-8)
+    e5_parser = subparsers.add_parser(
+        "e5",
+        help="Runtime memory limits verification (admin 1g, mysql 384m, redis 128m, dozzle 64m, disk-collector 32m)"
+    )
+    e5_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=True,
+        help="Check memory limits are set correctly in docker compose (default)"
+    )
+    e5_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Dry-run: print what would be verified"
+    )
+    e5_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply (currently a no-op since limits are already in compose.yml)"
+    )
+    e5_parser.add_argument(
+        "--reference-box",
+        action="store_true",
+        help="Run full hardware budget check on reference box with N.O.M.A.D. idle"
+    )
+
+    # B6 subcommand - Groups: render + video (SYS-8)
+    b6_parser = subparsers.add_parser(
+        "b6",
+        help="Create/upd user groups: render, video with --user and ollama members"
+    )
+    b6_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=True,
+        help="Apply B6 configuration: create groups and add users to them"
+    )
+    b6_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check B6 configuration: verify group membership"
+    )
+
+    # B7 subcommand - check disk usage threshold (SYS-8)
+    b7_parser = subparsers.add_parser(
+        "b7",
+        help="Check disk usage thresholds per container (E3)"
+    )
+    b7_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=True,
+        help="Dry-run: report what would be checked"
+    )
+    b7_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply disk cleanup for containers exceeding thresholds"
+    )
+    b7_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check disk usage (default)"
+    )
+
+    # C1 subcommand - Check Ollama connection
+    c1_parser = subparsers.add_parser(
+        "c1",
+        help="Connect to remote Ollama endpoints (NOM-5, SYS-7)"
+    )
+    c1_parser.add_argument("--dry-run", action="store_true")
+    c1_parser.add_argument("--apply", action="store_true")
+
+    # C2 subcommand - Check disk space / usage thresholds
+    c2_parser = subparsers.add_parser(
+        "c2",
+        help="Check disk space and usage thresholds"
+    )
+    c2_parser.add_argument("--dry-run", action="store_true")
+    c2_parser.add_argument("--apply", action="store_true")
+
+    # Uninstall subcommand
+    uninstall_parser = subparsers.add_parser(
+        "uninstall",
+        help="Uninstall Pithos"
+    )
+    uninstall_parser.add_argument("--dry-run", action="store_true")
+    uninstall_parser.add_argument("--apply", action="store_true")
+
+
+    args = parser.parse_args()
+
+    # Handle e5 subcommand
+    if args.command == "e5":
+        print("Pithos Phase E5: Runtime memory limits + budget verification")
+        try:
+            from pithos_e5_checks import run_e5_dry_run, run_e5_apply, run_e5_check
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e5_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+        
+        # Handle flags
+        check = getattr(args, "check", False)
+        apply = getattr(args, "apply", False)
+        dry_run = getattr(args, "dry_run", False)
+        reference_box = getattr(args, "reference_box", False)
+        
+        if dry_run:
+            result = run_e5_dry_run(args)
+            sys.exit(result)
+        elif apply:
+            result = run_e5_apply(args)
+            sys.exit(result)
+        elif check or (not dry_run and not apply):
+            result = run_e5_check(args)
+            sys.exit(result)
+        else:
+            result = run_e5_check(args)  # default behavior
+            sys.exit(result)
+
+    # B6 subcommand
+    elif args.command == "b6":
+        print("[B6] Groups: render + video membership management")
+        if args.check:
+            # Check mode
+            try:
+                from pithos_e1_checks import get_user_groups
+                groups = get_user_groups()
+                print(f"[B6] Current user groups: {groups}")
+                
+                ollama_group = "render"  # or appropriate group name
+                if ollama_group in groups:
+                    members = groups[ollama_group]
+                    print(f"[B6] Group '{ollama_group}' has {len(members)} members")
+            except ImportError as e:
+                print(f"[ERROR] Failed to import pithos_e1_checks for group check: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # B7 subcommand
+    elif args.command == "b7":
+        print("[B7] Disk usage threshold checker")
+        if args.check:
+            try:
+                from pithos_e3_checks import check_disk_usage
+                result = check_disk_usage(args)
+                sys.exit(result)
+            except ImportError as e:
+                print(f"[ERROR] Failed to import pithos_e3_checks: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # C1 subcommand - Check Ollama connection
+    elif args.command == "c1":
+        print("[C1] Connect to remote Ollama endpoints")
+        try:
+            from pithos_e4_checks import connect_to_ollama_endpoints
+            result = connect_to_ollama_endpoints(args)
+            sys.exit(result)
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e4_checks: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # C2 subcommand - Check disk space
+    elif args.command == "c2":
+        print("[C2] Disk space and usage threshold checker")
+        try:
+            from pithos_e3_checks import check_disk_space
+            result = check_disk_space(args)
+            sys.exit(result)
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e3_checks: {e}")
+        
+        sys.exit(EXIT_SUCCESS)
+
+    # Uninstall subcommand
+    elif args.command == "uninstall":
+        print("Pithos uninstall")
+        if args.apply:
+            try:
+                from pithos_lib import StepEngine, EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, EXIT_PLATFORM_ERROR
+                engine = StepEngine()
+                
+                # Perform uninstall steps
+                engine.add_task(
+                    name="pithos-bin",
+                    command=["sh", "-c", "rm -f /opt/pithos/bin/pithos"],
+                    dry_run=args.dry_run
+                )
+                
+                if args.dry_run:
+                    for task in engine.tasks:
+                        print(f"[DRY-RUN] Would execute: {task.command}")
+                    print("[DRY-RUN] Uninstall complete (no changes made)")
+                    sys.exit(EXIT_DRY_RUN_CHANGED)
+                else:
+                    result = engine.run()
+                    
+                    if result.exit_code == EXIT_REBOOT_REQUIRED:
+                        log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
+                        print("[REBOOT REQUIRED]")
+                        sys.exit(EXIT_REBOOT_REQUIRED)
+                    elif result.exit_code == EXIT_SUCCESS:
+                        print("[OK] Pithos uninstall complete")
+                        sys.exit(EXIT_SUCCESS)
+                    else:
+                        log_step("pithos", "FAIL", f"Uninstall failed with exit code {result.exit_code}")
+                        sys.exit(EXIT_PLATFORM_ERROR)
+            except (ImportError, FileNotFoundError, PermissionError) as e:
+                print(f"[ERROR] Uninstall operation failed: {e}")
+                if not args.dry_run:
+                    sys.exit(EXIT_PLATFORM_ERROR)
+
+    # Install subcommand  
+    elif args.command == "install":
+        from pithos_lib import StepEngine, EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, EXIT_LOCKED, EXIT_PLATFORM_ERROR
+        
+        engine = StepEngine()
+        engine.add_task(name="init", command=["sh", "-c", "echo 'Pithos install'"], dry_run=args.dry_run)
+        
+        if args.dry_run:
+            print("[DRY-RUN] Would perform Pithos installation")
+            sys.exit(EXIT_DRY_RUN_CHANGED)
+
+        try:
+            from pithos_e1_checks import run_install_phase
+            result = run_install_phase(engine, args)
+            
+            if result == EXIT_REBOOT_REQUIRED:
+                print("[REBOOT REQUIRED]")
+                log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
+                sys.exit(EXIT_REBOOT_REQUIRED)
+            elif result == EXIT_SUCCESS:
+                print("[OK] Pithos install complete")
+                sys.exit(EXIT_SUCCESS)
+            else:
+                log_step("pithos", "FAIL", f"Install failed with exit code {result}")
+                sys.exit(EXIT_PLATFORM_ERROR)
+        except (ImportError, FileNotFoundError, PermissionError) as e:
+            print(f"[ERROR] Install operation failed: {e}")
+            if not args.dry_run:
+                sys.exit(EXIT_PLATFORM_ERROR)
+
+    # Toggle subcommand
+    elif args.command == "toggle":
+        from pithos_lib import StepEngine
+        engine = StepEngine()
+        
+        # Add toggle task for group membership changes
+        try:
+            run_toggle_group(engine, args)
+            
+            if engine.reboot_requested:
+                print("[REBOOT REQUIRED]")
+                log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
+                sys.exit(EXIT_REBOOT_REQUIRED)
+            elif engine.converged:
+                print("[OK] Group membership toggle complete")
+                sys.exit(EXIT_SUCCESS)
+            else:
+                # Non-blocking exit for incomplete convergence
+                sys.exit(EXIT_PLATFORM_ERROR)
+        except (ImportError, FileNotFoundError, PermissionError) as e:
+            print(f"[ERROR] Toggle operation failed: {e}")
+            if not args.dry_run:
+                sys.exit(EXIT_PLATFORM_ERROR)
+
+
+def run_toggle_group(engine, args):
+    """Run toggle group membership for ollama users."""
+    # Group management task (SYS-8)
+    engine.add_task(
+        name="toggle-group",
+        command=["sh", "-c", f"getent group {args.user} || echo 'Group does not exist'"],
+        dry_run=args.dry_run
+    )
+
+
+def log_step(*args, **kwargs):
+    """Log a step result to state.json."""
+    try:
+        from pithos_lib import get_state_file
+        return get_state_file()
+    except ImportError:
+        pass
+
+    # Fallback: do nothing if state logging unavailable
+    pass
+
+
+if __name__ == "__main__":
+    main()

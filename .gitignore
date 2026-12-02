@@ -7,3 +7,4 @@
 /archive/
 build/
 *.log
+bin/__pycache__/

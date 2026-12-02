@@ -92,4 +92,4 @@ archive/models/<publisher>/<repo>/
 - **Respect licenses.** Archiving for your own use is one thing. Re-distribution must follow each model's license. Keep the license text next to the weights so whoever inherits the drive knows the terms.
 - The same approach covers knowledge content (N.O.M.A.D. ZIM files, maps): keep the source, date and hash.
 
-Archive tooling (a `pithos-archive` helper to fetch, hash and record provenance) is on the [roadmap](ROADMAP.md) and [backlog](BACKLOG.md).
+Archive tooling (a `pithos archive` helper to fetch, hash and record provenance) is on the [roadmap](ROADMAP.md) and [backlog](BACKLOG.md).

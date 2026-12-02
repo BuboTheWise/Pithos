@@ -234,6 +234,8 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 > **Moving an existing N.O.M.A.D. data set is a manual, runtime operation.** `pithos install` creates the storage directory, points the compose file at it, and never deletes it (NOM-2) — but it does not copy or move an existing install's content library or MySQL database. To move N.O.M.A.D. data (onto a new data drive or between boxes): stop the containers, take a `mysqldump` of the database (the NUP-2 reference command), copy the storage directory and the dump to the target, then re-point the new install at them. The installer never formats, partitions, or wipes a drive (NOM-4).
 
+> **Runtime containers are user-configured at runtime.** The base deploy is exactly `nomad_admin`, `nomad_mysql`, `nomad_redis` (NOM-1). The app containers — `nomad_qdrant` (the AI Assistant's vector store), `nomad_kiwix_server` (offline content), or any Supply Depot app — are created in the browser when you install the app that needs them. `pithos` never creates them on its own: the scripted remote-Ollama setup (item 3) makes the admin install Qdrant as a side effect, and the item-3 `docker update` limits apply once the containers exist. App updates go through the admin's API (NUP-6). There is no step or check that fails for absent app containers.
+
 The manual steps are:
 
 1. **Content disk first.** Mount it by UUID at `/opt/project-nomad/storage`:

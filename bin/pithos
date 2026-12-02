@@ -267,6 +267,24 @@ def parse_args():
         help="Apply B5 configuration: create /swap/swapfile and activate"
     )
 
+    # B6 subcommand - Groups: render + video (SYS-8)
+    b6_parser = subparsers.add_parser(
+        "b6",
+        help="Create/upd user groups: render, video with --user and ollama members"
+    )
+    b6_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=True,
+        help="Apply B6 configuration: create groups and add users to them"
+    )
+    b6_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check B6 configuration: verify group membership"
+    )
+
     args = parser.parse_args()
     
     # If no specific command, show error
@@ -630,6 +648,29 @@ def main():
             from pithos_b5_checks import run_all_checks
             result = run_all_checks(args)
             sys.exit(result)
+
+    elif args.command == "b6":
+        print("Pithos Phase B6: Groups render + video")
+        
+        # Import and run checks or apply for B6
+        try:
+            from pithos_b6_checks import run_check, run_apply as b6_apply
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_b6_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+        
+        # Handle --check flag (priority over --apply) - check wins if explicitly passed
+        check = getattr(args, 'check', False)
+        apply = getattr(args, 'apply', True)
+        
+        if check:
+            # Run checks only
+            from pithos_b6_checks import run_check as b6_run_check
+            result = b6_run_check()
+            sys.exit(result)
+        elif apply:
+            b6_apply()  # Directly call the function
+            sys.exit(0)
 
     elif args.command == "uninstall":
         run_uninstall()

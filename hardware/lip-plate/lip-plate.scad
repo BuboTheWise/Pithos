@@ -1,4 +1,4 @@
-// Pithos lip plate, fit-test v0.7 (flat slab)
+// Pithos lip plate, fit-test v0.8 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
@@ -69,18 +69,8 @@ pp_x_in     = 23.8;          // centre of the Powerpole column, measured IN from
 pp_y        = 55;            // centre Y of the first pair. Free plate: below fan #2 and beside the keyboard
 pp_pitch    = 34;            // centre-to-centre distance to the next pair (toward the FRONT, low Y)
 
-// =====================================================================================
-// DAISY-CHAIN CABLE PASS-THROUGH (small slot in the right strip, between fan #1 and the power-cable notch)
-// For passing, or showing, an ARCTIC fan daisy-chain connector (3-pin or 4-pin) out of the case, so the two
-// exhaust fans can be plugged into it. A 3 or 4-pin fan connector is about 12 x 6 mm (ESTIMATE); the slot is
-// a little bigger so it passes the housing.
-// =====================================================================================
-dc_enable   = true;          // false = no pass-through slot
-dc_x_in     = 23.8;          // ESTIMATE: slot centre, measured IN from the RIGHT edge (the strip centre line, same as the fans)
-dc_y        = 194;           // ESTIMATE: slot centre Y. Free plate: between fan #1 (top at Y 179) and the power notch (bottom at Y 208.96)
-dc_w        = 15;            // ESTIMATE: slot size along X (for one 12 x 6 mm connector)
-dc_h        = 8;             // ESTIMATE: slot size along Y
-dc_r        = 2;             // slot corner radius (min_inside_r applies if larger)
+// The Arctic fan daisy-chain connector and the Noctua Y-cable are routed beneath the bezel, so
+// the plate has no pass-through hole for them (removed in v0.8).
 
 $fn = 48;
 
@@ -98,7 +88,6 @@ open_d = 7 * 25.4;           // 177.8  depth measured down from the high-Y edge
 open_r = 5;                  // ESTIMATE: radius of the two inner corners (avoids a sharp stress point)
 open_x = (plate_w - open_w) / 2;   // left edge of the opening (47.625)
 open_y = plate_d - open_d;         // front edge of the opening (117.475)
-dc_x = plate_w - dc_x_in;          // centre X of the pass-through slot
 pp_x = plate_w - pp_x_in;          // centre X of the Powerpole cut-outs (414.35)
 strip_w = open_x;                  // width of the plate strip left and right of the opening (47.625)
 
@@ -321,7 +310,6 @@ module cuts2d() {                            // every through-cut
     open_area();
     power_notch();
     fans();
-    if (dc_enable) translate([dc_x - dc_w/2, dc_y - dc_h/2]) rrect(dc_w, dc_h, ir(dc_r));
     at_port(0) { if (eth_keystone) keystone_open(); else panel_cut(eth_cut_w, eth_cut_l, eth_pitch); }
     at_port(1) keystone_open();
     at_port(2) keystone_open();
@@ -419,12 +407,6 @@ for (k = [0 : min(fan_count, 2) - 1]) {
 }
 if (fan_count > 1 && norm(fan_pos(1) - fan_pos(0)) - fan_open_d < min_web) echo("NOTE: web between the two fan openings is thinner than min_web");
 if (pp_enable) for (k = [0 : min(fan_count, 2) - 1]) if (norm([pp_x, pp_y] - fan_pos(k)) - fan_open_d/2 - pp_ext_y/2 < min_web) echo("NOTE: a Powerpole cut-out may be too close to a fan opening");
-// Pass-through checks
-if (dc_enable && plate_w - dc_x - dc_w/2 < min_web) echo("NOTE: the pass-through slot is closer to the right edge than min_web");
-if (dc_enable && dc_x - dc_w/2 - (plate_w - strip_w) < min_web) echo("NOTE: the pass-through slot is closer to the open notch than min_web");
-if (dc_enable) for (k = [0 : min(fan_count, 2) - 1])
-    if (box_dist(fan_pos(k), dc_x - dc_w/2, dc_x + dc_w/2, dc_y - dc_h/2, dc_y + dc_h/2) - fan_open_d/2 < min_web) echo("NOTE: the pass-through slot is closer to a fan opening than min_web", k + 1);
-if (dc_enable && (pn_y - pn_w/2) - (dc_y + dc_h/2) < min_web && dc_x + dc_w/2 > plate_w - pn_d - min_web) echo("NOTE: the pass-through slot is closer to the power-cable notch than min_web");
 if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
 if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");
 if (strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");

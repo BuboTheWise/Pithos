@@ -1,10 +1,14 @@
-# Pithos lip plate (fit-test v0.7)
+# Pithos lip plate (fit-test v0.8)
 
-A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, a power-cable notch, a cable pass-through slot and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
+A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, a power-cable notch and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
+
+## What changed in v0.8
+
+- **The daisy-chain pass-through slot is removed** (the `dc_*` parameters and the 15 x 8 mm hole at X 414.3, Y 194 are gone). The Arctic daisy-chain connector and the Noctua Y-cable are routed beneath the bezel, so no hole is needed in the plate. Everything else is unchanged: both fans, the power notch and the case corner keep-out. The cut file now has 24 closed contours (v0.7 had 25).
 
 ## What changed in v0.7
 
@@ -16,7 +20,6 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 
 - **Two exhaust fans**, both in the **right strip**: 40 x 40 x 10 mm Noctua NF-A4x10 FLX, 12 V, 32 mm hole pitch. `fan_count` is now 2. Fan #1 at X 414.3, Y 160 (unchanged), fan #2 at **X 414.3, Y 98**, below it, wholly under the notch floor so the strip is not weakened. Both are O38 with four O3.4 holes.
 - **Fans run on 12 V**, plugged into the daisy-chain connector of the case's Arctic fan, two on a Noctua NA-SYC2 Y-cable. The 5 V fan and spare-Molex plan from v0.5 is **gone**. See [Fans and wiring](#fans-and-wiring).
-- **Daisy-chain pass-through slot** (`dc_*`): 15 x 8 mm, X 414.3, Y 194 (ESTIMATE), so an Arctic daisy-chain connector can pass out of the case.
 - **Powerpole output dropped from the default build** (`pp_enable = false`). The variables stay so it can be turned back on. The **ATX breakout board is deferred**. Both are under [Optional / future ideas](#optional--future-ideas) and are not in the default BOM.
 
 ## What changed in v0.4c
@@ -53,7 +56,7 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 | [`preview.py`](preview.py), [`build.sh`](build.sh) | `build.sh` rebuilds everything in `export/`. `preview.py` draws the preview from the exported SVG and the `.scad` parameters. |
 | [`verify.py`](verify.py) | Run by `build.sh`: checks that the cut SVG has both fan openings and all eight fan screw holes at the expected positions. |
 | [`render-3d.scad`](render-3d.scad) | Render helper only (not an export): adds red FAN 1 / FAN 2 rings and labels for the 3D picture. |
-| [`export/render-3d-v07.png`](export/render-3d-v07.png) | Labelled 3D view with FAN 1 / FAN 2 rings. |
+| [`export/render-3d-v08.png`](export/render-3d-v08.png) | Labelled 3D view with FAN 1 / FAN 2 rings. |
 
 ## Frame and size
 
@@ -93,7 +96,6 @@ The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 Ã
 | Exhaust fan #1 opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** (the Noctua hole pitch, 32 mm, is from its data sheet) |
 | Exhaust fan #2 opening (**upper right corner**) | centre 414.34, **260.275** | O38 opening (Y 241.275 to 279.275), 4 holes O3.4 (X 398.34 / 430.34, Y 244.275 / 276.275). Frame Y 240.275 to 280.275 | same. `fan2_x`, `fan2_y` |
 | Case corner arc (not cut) | arc centre 423.15, 280.275, radius 12, from (435.15, 280.275) round to (423.15, 292.275) | wall inset 3 from the plate edge | **ESTIMATE** (`case_corner_r`, `case_wall_inset`) |
-| Fan daisy-chain pass-through slot | centre 414.3, **194**, X 406.8 to 421.8, Y 190 to 198 | 15 x 8, R2 corners (`dc_w`, `dc_h`) | **ESTIMATE** (a 3 or 4-pin fan connector is about 12 x 6 mm) |
 | **Merged keyboard opening** (storage access hole + riser slot) | Lower part X 99.075 to 339.075, Y 14 to 87.15. Upper part (riser slot) X 79.375 to 358.775, Y 87.15 to 137.95. It runs into the U-notch above Y 117.475. | Lower part 240 x 73.15, front corners R8. Upper part 279.4 x 50.8, front corners R3 (R2 minimum). One step of 19.7 mm per side at Y 87.15 | Widths: **ESTIMATE** (hole), owner's size (slot) with **ESTIMATE** hump outline |
 | Keyboard footprint (not cut) | X 71.08 to 367.07, Y 6 to 137.95 | 295.99 x 131.95 | Logitech data sheet. Position **ESTIMATE** |
 
@@ -118,12 +120,11 @@ Nothing overlaps. The tight spots, so you can decide:
 | Button hole and the USB 2.0 above it | **10.3 mm** to the flange outline (USB at Y 155, button at Y 131), 11.8 mm to the body cutout, 9.4 mm to the head circle | Well above `min_web` (3) |
 | Top port (Ethernet pocket) and the top edge | 10.5 mm | |
 | Fan holes and the strip edges | 6.1 mm each side (4.8 mm beside each O38 opening) | A 40 mm fan is the largest that fits in the 47.6 mm strip. Same for fan #1 and #2. Bigger fans need a different spot (see open questions). |
-| Fan #1 and fan #2 | **62.3 mm** of plate between the O38 openings (Y 179 to 241.275), carrying the pass-through slot and the power notch | |
+| Fan #1 and fan #2 | **62.3 mm** of plate between the O38 openings (Y 179 to 241.275), carrying only the power notch | |
 | Fan #2 and the power-cable notch | **7.6 mm** from the opening to the notch corner (X 418.15, Y 233.96) | Above `min_web` (3). The notch is X 418.15 to 438.15, Y 208.96 to 233.96 |
 | Fan #2 and the top (hinge) edge | **16.0 mm** from the opening (Y 279.275) to the plate top (Y 295.275). Frame top 15 mm | Above the 8 mm aim |
 | Fan #2 and the case corner arc | **9.9 mm** from the opening and **4.6 mm** from the nearest screw hole (the upper right one, X 430.34, Y 276.275, to the arc end at 435.15, 280.275). The whole 40 mm frame stays below the arc start (Y 280.275) | Both above `min_web`. **Frame to the assumed straight wall (X 435.15): 0.8 mm, opening 1.8 mm, nearest hole 3.1 mm** if the 3 mm inset is real (opening 1.8 mm for fan #1 too). ESTIMATE, measure the case |
-| Daisy-chain slot | 11 mm to fan #1 (Y 179), **43 mm to fan #2**, 11 mm to the power-notch bottom (Y 208.96), **16.3 mm** to the right edge, 16.3 mm to the open notch, 11.6 mm to the power-notch corner | Unchanged and clear of both fans, all above `min_web` (3) |
-| Right strip strength | Through either fan centre: 2 x 4.8 mm of plate, which is about **49 %** of the in-plane bending stiffness of a solid 47.6 mm strip (ESTIMATE from a rib calculation). Through the slot 32.6 mm of 47.6 mm remains, beside the power notch 27.6 mm | In v0.6 fan #2 sat in the plate body. Now it is in the finger, so the finger has three weak sections (fan #1, the power notch, fan #2). Fan #2 is near the free tip and carries little bending load. See the finger row below |
+| Right strip strength | Through either fan centre: 2 x 4.8 mm of plate, which is about **49 %** of the in-plane bending stiffness of a solid 47.6 mm strip (ESTIMATE from a rib calculation). Beside the power notch 27.6 mm of 47.6 mm remains | In v0.6 fan #2 sat in the plate body. Now it is in the finger, so the finger has three weak sections (fan #1, the power notch, fan #2). Fan #2 is near the free tip and carries little bending load. See the finger row below |
 | Power notch and fan #1 / fan #2 | 29 mm of plate between the notch and the fan #1 frame. 7.6 mm between the notch corner and the fan #2 opening (6.3 mm to its frame, which is X 394.34 to 434.34, Y 240.275 to 280.275) | |
 | Power notch and the opening | 27.6 mm of plate left | The right strip is 47.6 mm wide, so this is a 27.6 mm strip beside the notch. |
 | Right strip as a whole | 177.8 mm long, 47.6 mm wide, 27.6 mm at the notch | **Fragile.** It is a long free-standing finger beyond the front body of the plate, now with fan #2 near its tip: the tip beyond the notch (Y 234 to 295) hangs on 27.6 mm of plate, then two 4.8 mm webs beside fan #2. It rests on the case lip. Printed in PETG it will flex. Consider a brace if it feels weak, or print it two layers thick. |
@@ -142,7 +143,6 @@ Nothing overlaps. The tight spots, so you can decide:
 | Ethernet | `eth_style` ("keystone" or "panel"), `eth_pitch`, `eth_cut_w`, `eth_cut_l`, `eth_nut_af` | keystone |
 | Power button (top of the file) | `sw_hole_d`, `sw_head_d`, `sw_nut_relief`, `sw_nut_af` | 16, 18, false, 19 |
 | Powerpole (OFF by default) | `pp_enable` (false), `pp_count`, `pp_style` ("round" or "slot"), `pp_hole_d`, `pp_slot_w`, `pp_slot_h`, `pp_mount_d`, `pp_mount_pitch`, `pp_slot_rot`, `pp_x_in`, `pp_y`, `pp_pitch` | false, 1, "round", 28.6, 14, 26, 3.4, 36, 0, 23.8, 55, 34 |
-| Daisy-chain pass-through | `dc_enable`, `dc_x_in`, `dc_y`, `dc_w`, `dc_h`, `dc_r` | true, 23.8, 194, 15, 8, 2 |
 | Power notch | `pn_w`, `pn_d`, `pn_y`, `pn_r` | 25, 20, 221.5, 3 |
 | Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan2_x`, `fan2_y` | **2**, 40, 32, 38, 3.4, strip centre (414.34), 160, strip centre (414.34), `case_cy - fan_size/2` = 260.275 |
 | Case corner keep-out | `case_corner_r`, `case_wall_inset` | 12, 3 (both ESTIMATE) |
@@ -150,7 +150,7 @@ Nothing overlaps. The tight spots, so you can decide:
 | Riser slot | `riser_slot`, `riser_len`, `riser_wid`, `riser_rear_inset` | true, 279.4, 50.8, 0 |
 | Access hole (merged) | `access_hole`, `merge_access_riser`, `access_w`, `access_y`, `access_r` (`access_d` only when not merged) | true, true, 240, 14, 8 |
 
-Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1 is at (`fan_x`, `fan_y0`) and fan #2 at (`fan2_x`, `fan2_y`); override `fan2_y` with a number to move it. The script prints a warning if a fan opening is within `min_web` of the plate edges, the other fan, the power-cable notch, the pass-through slot or the case corner arc, if a fan crosses the notch floor, or if a frame corner would hit the arc.
+Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1 is at (`fan_x`, `fan_y0`) and fan #2 at (`fan2_x`, `fan2_y`); override `fan2_y` with a number to move it. The script prints a warning if a fan opening is within `min_web` of the plate edges, the other fan, the power-cable notch or the case corner arc, if a fan crosses the notch floor, or if a frame corner would hit the arc.
 
 ## Power switch
 
@@ -181,7 +181,7 @@ Override it without editing the file: `openscad -D sw_hole_d=22 -D sw_head_d=26 
 
 ## Fans and wiring
 
-Both exhaust fans sit in the **right strip**. Two **Noctua NF-A4x10 FLX** fans (40 x 40 x 10 mm, **12 V**, 3-pin), joined with one **Noctua NA-SYC2** Y-cable (a pack of two, one is enough), plug into the **daisy-chain connector of the case's Arctic fan** (ARCTIC P12 Pro PST). That connector passes 12 V. Bring it out through the pass-through slot.
+Both exhaust fans sit in the **right strip**. Two **Noctua NF-A4x10 FLX** fans (40 x 40 x 10 mm, **12 V**, 3-pin), joined with one **Noctua NA-SYC2** Y-cable (a pack of two, one is enough), plug into the **daisy-chain connector of the case's Arctic fan** (ARCTIC P12 Pro PST). That connector passes 12 V. Route it and the Y-cable beneath the bezel to both fans. There is no hole in the plate for it.
 
 > **WARNING: use the 12 V fans only.** The earlier plan named the 5 V Noctua NF-A4x10 (B00NEMGCIA). A **5 V fan would be damaged** on a 12 V daisy-chain and **must not be used**. Check the label on each fan before connecting. The FLX 12 V fan's rating is 12 V (8 V start, 13.2 V maximum).
 
@@ -190,7 +190,7 @@ Both exhaust fans sit in the **right strip**. Two **Noctua NF-A4x10 FLX** fans (
 3. **Low-noise adapter:** each FLX comes with a Low-Noise Adaptor (L.N.A.). Fitted in series, it slows the fan from 4500 rpm to 3700 rpm and from 17.9 to **12.9 dB(A)** (airflow 8.2 to 6.6 m3/h each). Use it for near-silent running.
 4. **Power draw:** each fan is rated **0.05 A max** (0.022 A typical). Two fans are 0.10 A max. The Arctic P12 Pro PST draws 0.33 A. Arctic's guideline is **at most 3 of their fans on a 1 A header** (the PST fans pass the header's supply along the chain). Total on the chain here is about 0.43 A max, or 0.37 A typical, which is under 1 A. **ESTIMATE:** the rating of the board's fan header that the Arctic fan plugs into is not verified. A typical fan header is 1 A or 12 W, but check it. Noctua's own note on the Y-cables is that a combined draw must stay under the header's limit (common headers support 9.6 or 12 W).
 5. **Tach signal:** the NA-SYC2 sends the RPM signal of one fan back down the chain. The Arctic fan has its own tach, and the board may see two signals on one wire. If the board shows odd RPM or a fan error, remove or insulate the yellow RPM pin on the Y-cable's plug at the Arctic end (ESTIMATE, not tested).
-6. **Pass-through slot:** a 15 x 8 mm slot (`dc_*`) at X 414.3, Y 194 passes the daisy-chain connector (about 12 x 6 mm, ESTIMATE) through the plate, so the Y-cable can plug in above the plate or from inside. Set `dc_enable = false` if it isn't needed. The slot is a plain through-cut, with no relief.
+6. **Cable routing:** the daisy-chain connector and the Y-cable are routed beneath the bezel, so the plate has no hole for them (the v0.5 to v0.7 pass-through slot was removed in v0.8).
 7. **Power switch:** the latching Ulincos button (see Power switch) is separate. It switches PS_ON on the PSU, and the fans run whenever the Arctic fan's header is powered.
 
 ## Optional / future ideas
@@ -235,7 +235,6 @@ Everything not taken directly from a data sheet or from the owner:
 6. The power button nut size (19 mm across flats, M16 x 1) and the thread length through the plate. The 16 mm hole and 18 mm head are from the listing.
 7. The power-cable notch (25 x 20, position).
 8. The fan openings: 40 mm, O38 opening, M3-class screw holes, positions (Y 160 and Y 260.275). The 32 mm pitch is from the Noctua data sheet. The case corner radius (12) and wall inset (3) in the upper right. The Arctic header rating for the total fan draw (1 A assumed), and whether the tach signals conflict.
-8a. The daisy-chain pass-through slot (15 x 8 mm, Y 194) and the connector size (about 12 x 6 mm).
 9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
 10. Optional ideas only: the Powerpole position and slot-style sizes, the breakout board size (about 100 x 80 mm) and fuse ratings. They are off by default.
 11. Fabrication numbers: the 2 mm minimum inside radius, the 3 mm `min_web`, kerf values, bed size and material notes in the Fabrication section.
@@ -277,7 +276,7 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power button. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
 6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
 7. Reach the storage through the merged opening under the keyboard and check you can still pull out the stored cables.
-8. Route the AC cord through the power notch and mount both fans. Check the fan holes against the real Noctua fans and the connector against the slot.
+8. Route the AC cord through the power notch and mount both fans. Check the fan holes against the real Noctua fans, and that the Y-cable reaches both fans beneath the bezel.
 9. Write the real numbers back into the parameters and remove the ESTIMATE marks.
 
 ## Fabrication
@@ -318,6 +317,6 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 5. **Keyboard retention method**, and whether it is acceptable for the keyboard's rear 20.5 mm to overhang the opening.
 6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.
 7. **Arctic header rating.** What current can the Arctic fan's header supply? About 0.43 A max is on the chain (ESTIMATE 1 A header).
-8. **Daisy-chain connector:** is a 3 or 4-pin connector, and does it fit the 15 x 8 mm slot? Does the tach signal need to be cut?
+8. **Daisy-chain connector:** is it a 3 or 4-pin connector? Does the tach signal need to be cut?
 9. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.
 10. **Case corner radius and wall inset (upper right).** What is the inside radius of the case wall corner, and how far is the inner wall from the plate edge? The defaults (12 and 3, `case_corner_r`, `case_wall_inset`) are guesses. With an inset of 3 the 38 mm opening is only 1.8 mm from the wall. If the wall is closer to the plate edge, fan #2 (and fan #1) may need to move left, but the 47.6 mm strip leaves no room to move a 40 mm fan sideways.

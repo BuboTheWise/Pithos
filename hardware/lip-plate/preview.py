@@ -141,10 +141,6 @@ if re.search(r"^pp_enable\s*=\s*true", SRC, re.M) or any(a == "pp_enable=true" f
         shape = f"O{P['pp_hole_d']:g} round" if pp_round else f"slot {P['pp_slot_w']:g} x {P['pp_slot_h']:g}"
         ax.text(ox + ow - 6, y - (P["pp_hole_d"] if pp_round else P["pp_slot_h"]) / 2 - 9,
                 f"Powerpole pair #{i + 1}, {rail}\n{shape} (x={ppx:.1f}, y={y:g})", fontsize=8.5, va="center", ha="right", color=BLUE)
-if re.search(r"^dc_enable\s*=\s*true", SRC, re.M):
-    dcx = P["plate_w"] - P["dc_x_in"]
-    ax.text(ox + ow - 6, P["dc_y"] + 13, f"fan daisy-chain pass-through {P['dc_w']:g} x {P['dc_h']:g}\n(centre x={dcx:.1f}, y={P['dc_y']:g}) ESTIMATE",
-            fontsize=9, va="center", ha="right", color=BLUE)
 ax.text(ox + ow - 6, P["pn_y"], f"power cable notch {P['pn_w']:g} wide x {P['pn_d']:g} deep\n(centre y={P['pn_y']:.1f}) ESTIMATE",
         fontsize=9.5, va="center", ha="right", color=BLUE)
 
@@ -152,5 +148,5 @@ ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away fr
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.7 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+ax.set_title("Pithos lip plate, fit-test v0.8 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
 fig.savefig(sys.argv[3], bbox_inches="tight")

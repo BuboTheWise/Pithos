@@ -26,7 +26,41 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 - **Arch behavior stays the reference.** Multi-distro work must not change the CachyOS path.
 - **Offline-capable.** Anything needed to rebuild a box should be archivable.
 - **Mark what's unproven.** Use [UNVERIFIED] until a hardware report confirms it.
+- **Most value for the least cost and effort.** Every addition must earn its cost.
 
 ## Ideas under development
 
 Notes that are not yet projects live in [docs/ideas/](ideas/README.md). They are untested, may change or be dropped, and are not part of the supported Pithos build.
+
+## Open gaps and honest truths
+
+Pithos is early, and these are the things we know it doesn't do well yet. Writing them down is part of the design: a builder should know what they are getting.
+
+### What Pithos is, and isn't
+
+- **It is capability and options when there is nothing else.** Picture a household or neighbourhood with no local AI, no reliable internet and no cloud account. A box that answers questions, searches an offline library and works on a solar pack is a very large step up from nothing.
+- **It is not a competitor to a 3090 rig.** A GPU workstation in an office will run bigger models, faster. Pithos does not try to win that race. It tries to be cheap, quiet, portable, low-power and self-contained.
+- **It serves individuals first, then communities.** A community here means a group of empowered individuals who choose to pool what they have. Pooling should add options. It should never take away anyone's independence.
+- **It is for defense and empowerment only.** Protecting and understanding your own systems and network, learning, and being self-reliant. Not for anything illegal, and not for harming others.
+
+### Honest limits
+
+- Small, heavily quantized models make mistakes and state wrong things confidently. Treat answers as a starting point, check them against the offline library, and don't rely on them alone for medical, legal or safety decisions.
+- Clustering adds capacity, not speed. See [CLUSTERS.md](CLUSTERS.md): nothing there is tested on Pithos yet.
+- Most numbers in these docs are estimates or other builders' reports. Anything not measured on Pithos is marked untested.
+- One box draws roughly 166-189 W at the wall (measured on one unit). That is a real load for a solar pack.
+
+### Gaps we are looking at
+
+Each of these is an idea, not a commitment. Pull requests and measurements are welcome.
+
+| # | Gap | Why it matters | Idea |
+|---|---|---|---|
+| 1 | **An offline library the AI can actually use** | A library you can only browse is a shelf. A model with no sources makes things up. | Make the assistant search the offline library and cite the article it used, building on what [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) already provides for document search. Measure retrieval speed and answer quality on the box. Don't rebuild the knowledge layer. |
+| 2 | **Usable by people who didn't build it** | If only the builder can operate it, it helps one person. | A first-boot guide, a single landing page on the box, and a printed one-page "how to use it". The board has no Wi-Fi, so a box that serves its own Wi-Fi needs an external access point or adapter. Document that as extra hardware, and test it. |
+| 3 | **Mixed hardware** | Real communities have a mix: some BC-250 boards, some laptops, some old GPUs. | Treat the OpenAI-compatible HTTP API as the one shared contract, behind a router, so any machine can serve a model. Only pool over RPC between identical llama.cpp builds. Mixing different GPUs in one pooled model is untested. |
+| 4 | **Teach mode** | Capability without skill is wasted. | Guided, offline lessons where the assistant coaches rather than just answers. Include safe exercises for securing your own systems and network. Use the education tools in the library instead of writing a new curriculum. |
+| 5 | **Low-bandwidth messaging when networks are down (LoRa mesh)** | When the internet and phone networks fail, short text is still useful over long distances. | Research a gateway so a box can answer short text questions over a LoRa mesh such as [Meshtastic](https://meshtastic.org). Needs a radio (extra hardware). Check privacy and encryption before recommending anything. |
+| 6 | **Power** | The solar pack is the point. A box at 166-189 W is a heavy load. | Measure idle, loaded and generating watts for each mode. Try lower GPU clock profiles. Try keeping a second box asleep until it's needed. Resize the solar and battery guidance from measured numbers. |
+| 7 | **Survivability and repair** | Offline only counts if the box still works in year three. | Keep spare-part and repair notes. Add disk imaging and backups. Archive models with checksums (see `pithos-archive`). Add updates from a USB stick. Add a dust and heat check. |
+| 8 | **Honest limits, stated where people will see them** | Over-promising hurts the people who trust the box most. | Show a short "what this can and can't do" notice on the box's own landing page, and keep the untested banners in the docs. |

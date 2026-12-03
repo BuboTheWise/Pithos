@@ -1027,6 +1027,7 @@ def main():
             sys.exit(result)
 
     # G1 - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
+    elif args.command == "g1":
         try:
             from pithos_g1_checks import run_g1_check, run_g1_apply, run_g1_dry_run, scope_from_args
         except ImportError as e:

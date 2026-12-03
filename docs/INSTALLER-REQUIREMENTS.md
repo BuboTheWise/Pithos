@@ -21,7 +21,7 @@ Running it gets the box to "Ollama on Vulkan at 100% GPU with the default model 
 | # | Topic | Decision |
 |---|---|---|
 | D1 | Version pinning | **None.** We aim to stay forward compatible, so the installer runs unpinned and real breakage drives fixes. The installer is also the updater. Known upstream regressions go in troubleshooting notes, never in pins. |
-| D2 | Default model | `qwen3.5:9b`, configurable (`--model`). Finding the best variant for this board is a top priority; candidates are in [MODELS.md](MODELS.md#9b-variants-to-test-on-the-bc-250). |
+| D2 | Default model | `qwen3.5:9b`, configurable (`--model`). Finding the best variant for this board is a top priority; untested 9B candidates are in [MODELS.md](MODELS.md#9b-variants-to-try-untested). |
 | D3 | Big model | `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`, optional (`--server-model`), loaded **only in headless mode** (`pithos toggle headless`). |
 | D4 | Ollama source | `pacman -S ollama-vulkan`. |
 | D5 | Bootloader | **Limine preferred**, GRUB supported. The installer detects either and handles it. |
@@ -201,7 +201,7 @@ GiB. "Ceiling" means that row's `mem_limit`, or a realistic peak where nothing c
 
 **Budget rule (testable):** Ollama ceiling + host typical + the sum of N.O.M.A.D. limits ≤ `MemTotal` − 1 GiB. Here that's 8.7 + 2.5 + 2.6 = **13.8 ≤ 14.4**. Every container from the [service audit](../nomad/README.md#service-audit) has to keep that true. Optional profiles add 0.1 GiB. Supply Depot apps the user installs come out of the headroom, and `pithos check` WARNs on any running `nomad_*` container without a limit.
 
-**Model allowance.** Under that rule, the chat model's weights plus its 64K KV cache can use at most 14.4 − 2.5 − 2.6 − 0.8 − 0.35 − 0.4 ≈ **7.75 GiB** in GUI mode with N.O.M.A.D. on. `qwen3.5:9b` uses 7.15. Of the [9B candidates](MODELS.md#9b-variants-to-test-on-the-bc-250), UD-Q4_K_XL fits (≈ 6.6). Q6_K (≈ 7.95), the MTP build (≈ 9.4) and q8_0 (≈ 10.3) don't fit next to the desktop and N.O.M.A.D.; they are for headless, or GUI without N.O.M.A.D.
+**Model allowance.** Under that rule, the chat model's weights plus its 64K KV cache can use at most 14.4 − 2.5 − 2.6 − 0.8 − 0.35 − 0.4 ≈ **7.75 GiB** in GUI mode with N.O.M.A.D. on. `qwen3.5:9b` uses 7.15. Of the [untested 9B candidates](MODELS.md#9b-variants-to-try-untested), UD-Q4_K_XL fits (≈ 6.6). Q6_K (≈ 7.95), the MTP build (≈ 9.4) and q8_0 (≈ 10.3) don't fit next to the desktop and N.O.M.A.D.; they are for headless, or GUI without N.O.M.A.D.
 
 What the dropped services save, and what tuning saves: the dropped and optional containers are only about 55 MB, and they go for security and update-path reasons. The real savings are MySQL tuning (about 0.15-0.2 GiB) and never creating `nomad_ollama` (0.5 GiB or more plus a ~3 GB image, CPU-only on gfx1013) **[EST]**.
 

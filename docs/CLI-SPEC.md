@@ -37,7 +37,7 @@ sudo pithos install [OPTIONS]
 | Option | Config key (`/etc/pithos/pithos.conf`) | Default | Meaning |
 |---|---|---|---|
 | `--dry-run` (alias `--plan`) | — | off | Detect only and print the plan. Writes nothing. |
-| `--model <tag>` | `PITHOS_MODEL` | `qwen3.5:9b` | Default chat model, used by Ollama warm-up and as Hermes' default. Any Ollama tag or `hf.co/<repo>:<QUANT>`. A tag not on the MODELS.md tested list gets a `WARN untested-model` line but still installs. |
+| `--model <tag>` | `PITHOS_MODEL` | `qwen3.5:9b` | Default chat model, used by Ollama warm-up and as Hermes' default. Any Ollama tag or `hf.co/<repo>:<QUANT>`. MODELS.md's tested list has exactly two models; a tag not on that list gets a `WARN untested-model` line but still installs. |
 | `--server-model <tag>` | `PITHOS_SERVER_MODEL` | empty | Extra model **for headless mode only**, such as `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`. It is pulled, but only `pithos toggle headless` ever loads it. |
 | `--no-model` | `PITHOS_PULL_MODELS=no` | pull | Skip all model pulls. |
 | `--serve-lan` | `PITHOS_SERVE=lan` | `local` | Let LAN clients reach Ollama on 11434. The default, `local`, means this box only (see §2.4). |

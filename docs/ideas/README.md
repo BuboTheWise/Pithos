@@ -8,3 +8,4 @@ Park a note here when an idea is worth writing down but is not yet a project, a 
 |---|---|---|
 | [Tesla P40 model server](tesla-model-server.md) | Undecided (eight candidates on that page) | Idea only. Headless 1- or 2-card inference box that Pithos nodes can borrow for heavier models. |
 | [Node roles and discovery](node-roles-and-discovery.md) | Pithos nodes that detect each other and their roles | Idea only. Starting roles: **General Purpose** (9B, interactive), **Headless** (35B-A3B, serves the LAN), optional **AI off** (no Ollama, still advertises). |
+| [Wireless mesh](wireless-mesh.md) | Infrastructure-free wireless mesh between Pithos boxes | Idea only. No router, no ISP, no administrator. **Not** the reference setup (wired Cat6 / switch stays the reference). |

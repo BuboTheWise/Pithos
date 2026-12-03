@@ -87,6 +87,46 @@ Some drivers advertise **concurrent** mesh plus AP or station on **one** adapter
 iw list | rg -A 20 'valid interface combinations'
 ```
 
+### Temporary second adapter
+
+The box is meant to be **flexible**. For a mesh session, plug in a **second USB Wi-Fi adapter**, use it, then **unplug it**. That is not a permanent hardware change and **not** a BOM line.
+
+- The **second radio** carries the **mesh backhaul**, ideally on **5 GHz**.
+- The **first adapter** (the stick already doing station, hotspot, or nothing — the board has no onboard Wi-Fi) **keeps its normal role**. Do not rebuild that interface to join the mesh.
+- Names below (`wlan1`, `phy1`, `mesh0`) are **examples**. Discover the real ones after you plug in: `iw dev` and `iw phy`. **Untested on Pithos.**
+
+Bring the mesh up only in memory for this session (no systemd enable, no NetworkManager connection that survives reboot):
+
+```fish
+# after plugging in: which phy/dev appeared?
+iw phy
+iw dev
+
+# example: new phy is phy1 — create a mesh point on THAT phy only
+sudo iw phy phy1 interface add mesh0 type mp
+# then SAE wpa_supplicant on mesh0 as in test §2, address on mesh0 (or bat0)
+# leave wlan0 / phy0 alone
+```
+
+Tear down **before** unplugging so the rest of the node's networking stays intact:
+
+```fish
+# stop only the mesh supplicant (pid/interface you started — not the box's normal Wi-Fi)
+sudo pkill -f 'wpa_supplicant -i mesh0'
+sudo ip addr flush dev mesh0
+# if you attached batman-adv for this session:
+# sudo ip link set mesh0 nomaster
+# sudo ip link delete bat0
+sudo ip link set mesh0 down
+sudo iw dev mesh0 del
+# now unplug the second stick
+iw dev   # phy1 / extra wlan should be gone; first adapter unchanged
+```
+
+**Hot-unplug must not break the node.** Mesh must **not** be persistent by default: no `systemctl enable` for the mesh wpa_supplicant, no installer drop-in that assumes the second stick is always there. If someone yanks the adapter, the kernel should drop that phy; the first adapter, Ethernet, Ollama and Hermes stay up. If a daemon was bound only to `mesh0`, it should fail that path and **local-fallback**, not hang the box.
+
+[Node roles and discovery](node-roles-and-discovery.md) should treat the mesh link as an **optional advertised capability** that **appears when the session is up and disappears when it is torn down** (or the stick is gone). Peers route on live capability, not on a role name that still says "mesh" after the radio left.
+
 ## Performance (typical, not Pithos)
 
 | Fact | What to take from it |
@@ -189,7 +229,7 @@ Write down phy names (`phy0` / `phy1`), channels, and whether `#channels <= 1` w
 
 - **Mesh joins must be authenticated.** SAE on 802.11s. No open SSID, no open IBSS.
 - **Ollama has no authentication.** Bind it to the mesh/LAN address only and **restrict port 11434 to the head node's address**, using the repo's existing firewall approach. Same rule as [node-roles](node-roles-and-discovery.md#reference-topology-current-plan).
-- Discovery (mDNS / `_pithos._tcp`) on a wireless mesh is a later question. Pairing still applies: do not send prompts to a peer you have not accepted.
+- Discovery (mDNS / `_pithos._tcp`) on a wireless mesh is a later question. Pairing still applies: do not send prompts to a peer you have not accepted. A temporary second-adapter mesh is an **optional capability** in that advert: present while the session is up, absent when the stick is gone.
 
 ## What this is not
 

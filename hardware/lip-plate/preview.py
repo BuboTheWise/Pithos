@@ -166,12 +166,18 @@ if re.search(r"^pp_enable\s*=\s*true", SRC, re.M) or any(a == "pp_enable=true" f
         shape = f"O{P['pp_hole_d']:g} round" if pp_round else f"slot {P['pp_slot_w']:g} x {P['pp_slot_h']:g}"
         ax.text(ox + ow - 6, y - (P["pp_hole_d"] if pp_round else P["pp_slot_h"]) / 2 - 9,
                 f"Powerpole pair #{i + 1}, {rail}\n{shape} (x={ppx:.1f}, y={y:g})", fontsize=8.5, va="center", ha="right", color=BLUE)
-ax.text(ox + ow - 6, P["pn_y"], f"power cable notch {P['pn_w']:g} wide x {P['pn_d']:g} deep\n(centre y={P['pn_y']:.1f}) ESTIMATE",
-        fontsize=9.5, va="center", ha="right", color=BLUE)
+if re.search(r"^c14_enable\s*=\s*true", SRC, re.M) and "c14_enable=false" not in " ".join(sys.argv[4:]):
+    ccx, ccy, rot = P["c14_x"], P["c14_y"], int(P["c14_rot"]) % 180
+    fx, fy = (P["c14_flange_w"], P["c14_flange_l"]) if rot == 90 else (P["c14_flange_l"], P["c14_flange_w"])
+    ax.add_patch(Rectangle((ccx - fx / 2, ccy - fy / 2), fx, fy, fc="none", ec="#1565c0", lw=0.8, ls="-."))
+    ax.text(ox + ow - 6, ccy + 22, f"IEC C14 inlet (screw-mount): closed cut-out {P['c14_w']:g} x {P['c14_h']:g},\n2 holes O{P['c14_hole_d']:g} at {P['c14_hole_pitch']:g} mm, flange ~{P['c14_flange_l']:g} x {P['c14_flange_w']:g} (dash-dot)\n(centre x={ccx:.1f}, y={ccy:.1f}) ESTIMATE position",
+            fontsize=9, va="center", ha="right", color="#1565c0", weight="bold")
+if re.search(r"^pn_enable\s*=\s*true", SRC, re.M) or "pn_enable=true" in " ".join(sys.argv[4:]):
+    ax.text(ox + ow - 6, P["pn_y"] + 14, f"old power cable notch {P['pn_w']:g} wide x {P['pn_d']:g} deep\n(centre y={P['pn_y']:.1f}) ESTIMATE", fontsize=9, va="center", ha="right", color=BLUE)
 
 ax.text(W / 2, -27, "FRONT (user side)  |  view from above, +X right, +Y away from user (toward the hinge). Origin = front-left corner. Thickness 3.175 mm (1/8 in).",
         ha="center", fontsize=10)
 ax.set_xlim(-30, W + 30); ax.set_ylim(-36, D + 25)
 ax.set_aspect("equal"); ax.axis("off")
-ax.set_title("Pithos lip plate, fit-test v0.10 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
+ax.set_title("Pithos lip plate, fit-test v0.11 (flat slab). Values marked ESTIMATE are unmeasured guesses.", fontsize=12)
 fig.savefig(sys.argv[3], bbox_inches="tight")

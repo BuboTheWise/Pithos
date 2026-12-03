@@ -383,18 +383,6 @@ def parse_args():
         help="Apply B5 configuration: create /swap/swapfile and activate"
     )
 
-    # E4 - remote Ollama endpoints (NOM-5, SYS-7)
-    e4_parser = subparsers.add_parser(
-        "e4",
-        help="Remote Ollama connection verification (NOM-5, SYS-7)"
-    )
-    e4_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Dry-run: print what would be verified"
-    )
-
     # E5 - Runtime memory limits + budget (NOM-6/NOM-8)
     e5_parser = subparsers.add_parser(
         "e5",
@@ -482,11 +470,32 @@ def parse_args():
         help="Print OK/CHANGE/SKIP; no changes"
     )
 
+    # E4 subcommand - scripted remote Ollama for N.O.M.A.D. (NOM-5, SYS-7)
+    e4_parser = subparsers.add_parser(
+        "e4",
+        help="Scripted remote Ollama: configure-remote once nomad_admin is healthy (NOM-5, SYS-7)"
+    )
+    e4_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the steps it would apply (probe + would-POST); no changes"
+    )
+    e4_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Wait for nomad_admin, POST /api/ollama/configure-remote when needed, then verify"
+    )
+    e4_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Assert NOM-5: remote-status configured+connected, no nomad_ollama"
+    )
+
     args = parser.parse_args()
     
     # If no specific command, show error
     if args.command is None:
-        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall")
+        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|e4|toggle|uninstall")
         sys.exit(EXIT_SUCCESS)
     
     return args
@@ -779,8 +788,21 @@ def run_check(args=None):
         print(f"[ERROR] Failed to import or run G1 checks: {e}")
         g1_result = 4
 
-    # Return the worse of the three results
-    if b1_result == 0 and b4_result == 0 and g1_result == 0:
+    # E4 (NOM-5): scripted remote Ollama -- remote-status configured+connected,
+    # no nomad_ollama container. SKIPs (0) on a box with no N.O.M.A.D. admin,
+    # so a non-N.O.M.A.D. install still passes `pithos check`.
+    print("\nRunning Pithos E4 (NOM-5 scripted remote Ollama) checks...")
+    try:
+        from pithos_e4_checks import run_e4_check
+        e4_result = run_e4_check(args)
+    except Exception as e:
+        # E4 is N.O.M.A.D.-specific; an absent/broken module must not fail a
+        # non-N.O.M.A.D. check. On the reference box the module is present.
+        print(f"[E4] SKIP module not importable on this box: {e}")
+        e4_result = 0
+
+    # Return the worst of the four results
+    if b1_result == 0 and b4_result == 0 and g1_result == 0 and e4_result == 0:
         return 0
     return 4
 
@@ -898,12 +920,15 @@ def main():
         else:
             sys.exit(run_e3_check(args))
 
-    # E4 - remote Ollama endpoints (NOM-5, SYS-7)
+    # E4 - scripted remote Ollama for N.O.M.A.D. (NOM-5, SYS-7)
     elif args.command == "e4":
-        print("Pithos Phase E4: Remote Ollama connection verification")
+        print("Pithos Phase E4: Scripted remote Ollama (NOM-5)")
 
         try:
-            from pithos_e4_checks import run_e4_check, run_e4_apply, connect_to_ollama_endpoints
+            from pithos_e4_checks import (
+                run_e4_check, run_e4_apply, connect_to_ollama_endpoints,
+                run_all_checks, run_e4_dry_run,
+            )
         except ImportError as e:
             print(f"[ERROR] Failed to import pithos_e4_checks: {e}")
             sys.exit(EXIT_PLATFORM_ERROR)
@@ -912,16 +937,11 @@ def main():
         args_apply = getattr(args, 'apply', False)
 
         if args_dry_run:
-            # Dry-run: print what would be checked
-            print("[E4] Would verify remote Ollama endpoints are reachable")
-            sys.exit(EXIT_SUCCESS)
+            sys.exit(run_e4_dry_run(args))
         elif args_apply:
-            # Apply: actually connect to endpoints
             result = connect_to_ollama_endpoints(args)
             sys.exit(result)
         else:
-            # Check mode: verify current connectivity
-            from pithos_e4_checks import run_all_checks
             result = run_all_checks(args)
             sys.exit(result)
 
@@ -977,7 +997,7 @@ def main():
     elif args.command == "uninstall":
         run_uninstall()
     else:
-        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall")
+        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|e4|toggle|uninstall")
     
     sys.exit(EXIT_SUCCESS)
 

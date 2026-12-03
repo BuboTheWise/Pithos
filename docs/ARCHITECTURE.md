@@ -82,6 +82,8 @@ One box, three roles, picked at boot (and switchable later):
 
 ## 6. Clustering
 
+Untested theory, see [CLUSTERS.md](CLUSTERS.md).
+
 Two or three identical Pithos clamshell units on a gigabit switch can pool memory to run models too big for one box.
 
 ```

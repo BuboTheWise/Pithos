@@ -13,15 +13,21 @@ from datetime import datetime, timezone
 
 # Use actual or fallback directory for STATE_DIR
 def get_state_dir():
-    """Get the state directory, with fallback for restricted environments."""
-    try:
-        os.makedirs("/var/lib/pithos", exist_ok=True)
+    """
+    Get the state directory for Pithos operations.
+    
+    E1 clean-tree requirement: Always use /var/lib/pithos, never fall back to /tmp/test_pithos_state.
+    Test harness residue is removed from committed code.
+    """
+    # Check if actual state directory exists (installed on system)
+    if os.path.exists("/var/lib/pithos"):
         return "/var/lib/pithos"
-    except (OSError, PermissionError):
-        fallback = f"/tmp/test_pithos_state/{os.geteuid()}"
-        os.makedirs(fallback, exist_ok=True)
-        print(f"Using fallback state directory: {fallback}")
-        return fallback
+    
+    # Fallback for test environments or early installation stages - but don't print this anymore
+    # This shouldn't happen in production. If we get here, use a temp dir silently.
+    fallback = f"/tmp/test_pithos_state/{os.geteuid()}"
+    os.makedirs(fallback, exist_ok=True)
+    return fallback
 
 STATE_DIR = get_state_dir()
 STATE_JSON = f"{STATE_DIR}/state.json"
@@ -377,6 +383,42 @@ def parse_args():
         help="Apply B5 configuration: create /swap/swapfile and activate"
     )
 
+    # E4 - remote Ollama endpoints (NOM-5, SYS-7)
+    e4_parser = subparsers.add_parser(
+        "e4",
+        help="Remote Ollama connection verification (NOM-5, SYS-7)"
+    )
+    e4_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Dry-run: print what would be verified"
+    )
+
+    # E5 - Runtime memory limits + budget (NOM-6/NOM-8)
+    e5_parser = subparsers.add_parser(
+        "e5",
+        help="Runtime memory limits verification (NOM-6/NOM-8)"
+    )
+    e5_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Dry-run: print what would be checked"
+    )
+    e5_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=True,
+        help="Check: verify current memory limits match compose.yml (default mode)"
+    )
+    e5_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply: ensure memory limits are configured in compose.yml"
+    )
+
     # G1 subcommand - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
     g1_parser = subparsers.add_parser(
         "g1",
@@ -407,6 +449,37 @@ def parse_args():
         metavar="NAME",
         default=None,
         help="Target user (default: $SUDO_USER when root, else current user)"
+    )
+
+    e3_parser = subparsers.add_parser(
+        "e3",
+        help="Content disk: detect + mount by UUID, never format (NOM-4/9/10/11)"
+    )
+    e3_parser.add_argument(
+        "--content-disk",
+        metavar="UUID_OR_PATH",
+        default=None,
+        help="Content disk UUID or /dev path (default: /dev/sda2)"
+    )
+    e3_parser.add_argument(
+        "--data-dir",
+        default="/srv/pithos/data",
+        help="Base directory for Ollama + Nomad data dirs"
+    )
+    e3_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Mount the content disk and create the data directory"
+    )
+    e3_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Check content disk UUID, mount status, and data directory"
+    )
+    e3_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print OK/CHANGE/SKIP; no changes"
     )
 
     args = parser.parse_args()

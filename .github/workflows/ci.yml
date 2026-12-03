@@ -35,18 +35,27 @@ jobs:
       
       - name: Setup bats
         run: |
-          sudo apt-get update && sudo apt-get install -y bats coreutils grep
-            
+          sudo apt-get update && sudo apt-get install -y bats coreutils grep python3-pip
+      
+      - name: Install pithos_e5_checks.py dependencies
+        run: |
+          pip install pyyaml || true
+      
       - name: Run bats tests (acceptance checks)
         run: |
           test_dir="${{ github.workspace }}/tests"
-          if [ -f "${{ github.workspace }}/tests/acceptance-check.sh" ]; then
-            chmod +x "${{ github.workspace }}/tests/acceptance-check.sh"
-            bash "${{ github.workspace }}/tests/acceptance-check.sh" || exit 1
+          
+          # Check for e5-checks.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/e5-checks.bats" ]; then
+            echo "=== Running E5 Acceptance Tests ==="
+            bats "${{ github.workspace }}/tests/e5-checks.bats" || exit 1
           else
-            echo "[FAIL] acceptance-check.sh not found in tests/"
-            exit 1
+            echo "[INFO] e5-checks.bats not found in tests/"
           fi
+      
+      - name: Run acceptance checks
+        run: |
+          bash "${{ github.workspace }}/tests/acceptance-check.sh" || exit 1
 
   arch-dry-run:
     name: Arch Container Dry-Run Job (IDEM-7)

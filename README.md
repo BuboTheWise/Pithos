@@ -23,6 +23,8 @@ This repo has one goal: **get that box working, with the same parts and process 
 
 **Ways to use it.** The portable monitor is meant to be removable and to live in its own sleeve case (BOM row 33) when it is not in use, screen toward the lid side of the case, with its cables. That lets a Pithos box run as a **headless server** (the BC-250 runs its local services, reached over the network, no screen), as a **server with a borrowed screen** (take the monitor out of its sleeve and use it with a laptop), or as the all-in-one **clamshell** with the monitor back on the lid. This is intent, not a spec: see "Intended use" in [hardware/lip-plate/README.md](hardware/lip-plate/README.md).
 
+**What Pithos is for.** Pithos is about defense and empowerment: running your own AI on your own hardware so you can understand, monitor and protect your own network and systems. Use it on equipment you own and for security testing you are explicitly authorized to do. It is not for attacking other people's systems, stealing or disrupting anything, or anything illegal or nefarious. Some models listed here are uncensored because a security assistant should not refuse to explain how an attack works when you are trying to stop it. That is a convenience for defenders, not a way around the law, and what you do with it is on you.
+
 ## 1. Parts (BOM)
 
 Full list with links and prices: **[docs/HARDWARE.md, Bill of materials](docs/HARDWARE.md#bill-of-materials-one-unit)**.
@@ -50,12 +52,14 @@ BIOS and kernel memory settings: [docs/hardware/BC250-GPU-MEMORY.md](docs/hardwa
 
 ## 4. Models
 
-Two models are tested and working on a BC-250. Details, and the untested "reported to work" list, are in [docs/MODELS.md](docs/MODELS.md).
+Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/context notes, archive commands and the untested lists are in [docs/MODELS.md](docs/MODELS.md).
 
-| Model | Command | Mode |
-|---|---|---|
-| Qwen3.5 9B (default) | `ollama pull qwen3.5:9b` | Desktop or headless server |
-| Qwen3.6 35B-A3B, unsloth UD-IQ2_M | `ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` | **Headless server mode only** |
+| Model | Ollama | Hugging Face | Mode | Size | Archive |
+|---|---|---|---|---|---|
+| **Qwen3.5 9B** (Q4_K_M), the **default** | [`ollama pull qwen3.5:9b`](https://ollama.com/library/qwen3.5:9b) | Weights: [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B). GGUF: [unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF), file **`Qwen3.5-9B-Q4_K_M.gguf`**. Ollama's `9b` tag is that Q4_K_M plus a vision projector. | Desktop or headless server | 6.6 GB | Download the GGUF from Hugging Face and keep a copy so you are not dependent on Ollama's registry. Example: `curl -L -O https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf`, then `printf 'FROM ./Qwen3.5-9B-Q4_K_M.gguf\n' > Modelfile; ollama create qwen3.5-9b-q4km -f Modelfile`. |
+| **Qwen3.6 35B-A3B**, unsloth UD-IQ2_M | `ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` | Repo: [unsloth/Qwen3.6-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF). File: [Qwen3.6-35B-A3B-UD-IQ2_M.gguf](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/blob/main/Qwen3.6-35B-A3B-UD-IQ2_M.gguf) (11.52 GB). Base: [Qwen/Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B). | **Headless server mode only** | 11.5 GB (10.7 GiB) | Same: `curl -L -O https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-IQ2_M.gguf`, then `printf 'FROM ./Qwen3.6-35B-A3B-UD-IQ2_M.gguf\n' > Modelfile; ollama create qwen3.6-35b-a3b-iq2 -f Modelfile`. |
+
+> **NOT TESTED by Pithos: community-reported or unverified. Use at your own risk.** 9B variants, "reported to work" models, and security / red-team assistants live only in [MODELS.md, Untested](docs/MODELS.md#untested). None of those rows is a test result.
 
 ## 5. Optional extras
 

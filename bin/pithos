@@ -330,6 +330,31 @@ def parse_args():
         default=None,
         help="Target user for the Hermes check slice (default: $SUDO_USER)"
     )
+    check_parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress header output",
+    )
+    check_parser.add_argument(
+        "--details",
+        action="store_true",
+        help="Show requirement IDs in text output",
+    )
+    check_parser.add_argument(
+        "--no-governor",
+        action="store_true",
+        help="Skip governor check",
+    )
+    check_parser.add_argument(
+        "--no-acpi-fix",
+        action="store_true",
+        help="Skip CPU power / ACPI check",
+    )
+    check_parser.add_argument(
+        "--no-nomad",
+        action="store_true",
+        help="Skip Nomad check",
+    )
     
     # toggle subcommand
     toggle_parser = subparsers.add_parser(
@@ -419,7 +444,34 @@ def parse_args():
         help="Apply: ensure memory limits are configured in compose.yml"
     )
 
-    # G1 subcommand - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
+    # E6 - N.O.M.A.D. update path (NUP-1..8)
+    e6_parser = subparsers.add_parser(
+        "e6",
+        help="N.O.M.A.D. update path verification (NUP-1..8)"
+    )
+    e6_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=True,
+        help="Check: verify N.O.M.A.D. update path requirements (default mode)"
+    )
+    e6_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Dry-run: print what would be checked for NUP-1..8"
+    )
+    e6_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Apply: execute the N.O.M.A.D. update path"
+    )
+    e6_parser.add_argument(
+        "--hold",
+        action="store_true",
+        default=False,
+        help="Hold: enable --nomad-hold (NUP-8)"
+    )
+
     g1_parser = subparsers.add_parser(
         "g1",
         help="Hermes: install/update as user (HER-1, CLI-SPEC §2.5 phase 7)"
@@ -480,6 +532,31 @@ def parse_args():
         "--dry-run",
         action="store_true",
         help="Print OK/CHANGE/SKIP; no changes"
+    )
+
+
+    # C3 subcommand - GPU thermal + hardware run (GOV-5/GOV-6)
+    c3_parser = subparsers.add_parser(
+        "c3",
+        help="GPU thermal check + hardware run (GOV-5, GOV-6, CLI-SPEC §2.3)"
+    )
+    c3_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Dry-run: print what would be checked without applying"
+    )
+    c3_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply C3 configuration (write thermal profiles)"
+    )
+    c3_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Check mode: verify current GPU thermal status"
     )
 
     args = parser.parse_args()
@@ -738,51 +815,17 @@ OLLAMA_ORIGINS="/
 
 
 def run_check(args=None):
-    """Run preflight verification checks (Phase 0: PRE-1 through PRE-5)
-    and Phase B4 (SYS-6 TTM modprobe + tmpfiles)."""
-    print("Running Pithos Phase 0 (Preflight) verification checks...")
-    
-    # Use args if provided, otherwise parse from sys.argv[1:]
-    if args is None:
-        from argparse import Namespace
-        import sys
-        remaining = [a for a in sys.argv[1:] if not a.startswith("-")]
-        if "--untested-debian" in remaining or "-u" in remaining:
-            args.untested_debian = True
-        else:
-            args.untested_debian = False
-    
-    # Call B1 checks module for proper exit code handling
-    try:
-        from pithos_b1_checks import run_all_checks
-        b1_result = run_all_checks(args)
-    except Exception as e:
-        print(f"[ERROR] Failed to import or run B1 checks: {e}")
-        print("[ERROR] Run 'pithos install' first or ensure pithos_b1_checks.py is in bin/")
-        os._exit(EXIT_LOCKED)
-    
-    # Run B4 checks (SYS-6: TTM modprobe + tmpfiles)
-    print("\nRunning Pithos Phase B4 (TTM modprobe + tmpfiles) checks...")
-    try:
-        from pithos_b4_checks import run_all_checks as run_b4_checks
-        b4_result = run_b4_checks(args)
-    except Exception as e:
-        print(f"[ERROR] Failed to import or run B4 checks: {e}")
-        b4_result = 4
-    
-    # G1 (HER-1): hermes installed as the target user, nothing under /root
-    print("\nRunning Pithos G1 (Hermes HER-1) checks...")
-    try:
-        from pithos_g1_checks import run_g1_check
-        g1_result = run_g1_check(args)
-    except Exception as e:
-        print(f"[ERROR] Failed to import or run G1 checks: {e}")
-        g1_result = 4
+    """Unified check dispatcher (H1, CLI-SPEC §3): 24 checks across all phases.
 
-    # Return the worse of the three results
-    if b1_result == 0 and b4_result == 0 and g1_result == 0:
-        return 0
-    return 4
+    Exits with 0 (all pass), 1 (any fail), or 2 (script error).
+    Delegates to phase check modules via the H1 dispatch table.
+    """
+    from pithos_h1_checks import run_check as _h1_run_check
+    try:
+        return _h1_run_check(args)
+    except Exception as exc:
+        print(f"[H1] ERROR: {exc}", file=sys.stderr)
+        return 2
 
 
 def run_b4_check(args=None):
@@ -955,8 +998,35 @@ def main():
             result = run_e5_check(args)
             sys.exit(result)
 
+    # E6 - N.O.M.A.D. update path (NUP-1..8)
+    elif args.command == "e6":
+        try:
+            from pithos_e6_checks import run_e6_check, run_e6_apply, run_e6_dry_run
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_e6_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        # Handle flags
+        check = getattr(args, 'check', True)
+        apply = getattr(args, 'apply', False)
+        dry_run = getattr(args, 'dry_run', False)
+        hold = getattr(args, 'hold', False)
+
+        if dry_run:
+            result = run_e6_dry_run(args)
+            sys.exit(result)
+        elif apply:
+            result = run_e6_apply(args)
+            sys.exit(result)
+        elif check or (not dry_run and not apply):
+            result = run_e6_check(args)
+            sys.exit(result)
+        else:
+            # Default to check mode
+            result = run_e6_check(args)
+            sys.exit(result)
+
     # G1 - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
-    elif args.command == "g1":
         try:
             from pithos_g1_checks import run_g1_check, run_g1_apply, run_g1_dry_run, scope_from_args
         except ImportError as e:
@@ -973,6 +1043,26 @@ def main():
         else:
             print("g1: no mode given. Use --dry-run, --apply, or --check (HER-1)")
             sys.exit(EXIT_SUCCESS)
+
+    # C3 - GPU thermal check + hardware run (GOV-5, GOV-6, CLI-SPEC §2.3)
+    elif args.command == "c3":
+        print("Pithos Phase C3: GPU thermal check + hardware run")
+
+        try:
+            from pithos_c3_checks import check_gpu_thermal, hardware_run, run_all_checks, run_c3_apply, run_c3_dry_run, run_c3_check
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_c3_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        # Handle flags (dry-run takes precedence over apply)
+        if getattr(args, 'dry_run', False):
+            sys.exit(run_c3_dry_run(args))
+        elif getattr(args, 'apply', False):
+            sys.exit(run_c3_apply(args))
+        else:
+            # Default to check mode (GOV-5: thermal threshold, GOV-6: hardware_run)
+            result = run_c3_check(args)
+            sys.exit(result)
 
     elif args.command == "uninstall":
         run_uninstall()

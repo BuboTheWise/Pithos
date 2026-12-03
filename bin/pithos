@@ -701,7 +701,8 @@ def run_install(args):
         
         # Apply platform verification (COMPARE+APPLY phase)
         log_step("platform", "OK", "Platform verified: Arch/CachyOS family")
-        
+
+        # System update: pacman -Syu --noconfirm
         # AUR helper detection
         aur_helper = detect_aur_helper()
         if not aur_helper:

@@ -60,6 +60,14 @@ jobs:
           else
             echo "[INFO] e5-checks.bats not found in tests/"
           fi
+
+          # Check for e6-checks.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/e6-checks.bats" ]; then
+            echo "=== Running E6 Acceptance Tests ==="
+            bats "${{ github.workspace }}/tests/e6-checks.bats" || exit 1
+          else
+            echo "[INFO] e6-checks.bats not found in tests/"
+          fi
       
       - name: Run acceptance checks
         run: |

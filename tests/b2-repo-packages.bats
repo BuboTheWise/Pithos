@@ -5,10 +5,10 @@
 # Each test uses isolated fixtures (tmp dirs) to avoid modifying real disk state.
 # Tests verify IDEM-7 assertions about package manager commands in install script.
 
-SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_SOURCE}")" && pwd)"
+SCRIPT_DIR="${BATS_TEST_DIRNAME:-$(cd "$(dirname "${BATS_TEST_FILENAME}")" && pwd)}"
 PITHOS_ROOT="${SCRIPT_DIR}/.."
 BIN="$PITHOS_ROOT/bin/pithos"
-LIB="$PITHOS_ROOT/bin/pithos-lib.py"
+LIB="$PITHOS_ROOT/bin/pithos_lib.py"
 E7_PY="$PITHOS_ROOT/bin/pithos_e7_checks.py"
 
 setup() {
@@ -42,9 +42,11 @@ teardown() {
         grep -q "pacman" "$LIB" 2>/dev/null || true
     fi
     # Assert that at least one of them contains pacman update reference
-    RESULT_BIN=$(grep -c "pacman -Syu\\|pacman -Sy" "$BIN" 2>/dev/null || echo 0)
-    RESULT_LIB=$(grep -c "pacman" "$LIB" 2>/dev/null || echo 0)
-    ((RESULT_BIN + RESULT_LIB)) -ge 1
+    RESULT_BIN=$(grep -c "pacman -Syu\\|pacman -Sy" "$BIN" 2>/dev/null || true)
+    RESULT_BIN=${RESULT_BIN:-0}
+    RESULT_LIB=$(grep -c "pacman" "$LIB" 2>/dev/null || true)
+    RESULT_LIB=${RESULT_LIB:-0}
+    (( RESULT_BIN + RESULT_LIB >= 1 ))
 }
 
 @test "IDEM-7.c: --dry-run exits 0 and prints DRY RUN MODE" {
@@ -54,16 +56,16 @@ teardown() {
         echo "$OUT" | grep -q "DRY RUN\\|dry-run\\|--dry-run" || true
     fi
     # Assert that dry-run mode is documented/available
-    [ $? -eq 0 ] || ((RESULT_BIN + RESULT_LIB)) -ge 1
+    [ $? -eq 0 ] || (( RESULT_BIN + RESULT_LIB >= 1 ))
 }
 
 @test "IDEM-7.d: hermes update command exists in entrypoint or library" {
     HERMES_COUNT=0
     if [ -f "$BIN" ]; then
-        HERMES_COUNT=$((HERMES_COUNT + $(grep -c "hermes" "$BIN" 2>/dev/null || echo 0)))
+        HERMES_COUNT=$((HERMES_COUNT + $(grep -c "hermes" "$BIN" 2>/dev/null || true)))
     fi
     if [ -f "$LIB" ]; then
-        HERMES_COUNT=$((HERMES_COUNT + $(grep -c "hermes" "$LIB" 2>/dev/null || echo 0)))
+        HERMES_COUNT=$((HERMES_COUNT + $(grep -c "hermes" "$LIB" 2>/dev/null || true)))
     fi
     [ "$HERMES_COUNT" -ge 1 ]
 }
@@ -71,19 +73,23 @@ teardown() {
 @test "IDEM-7.e: ollama pull command exists in entrypoint or library" {
     OLLAMA_COUNT=0
     if [ -f "$BIN" ]; then
-        OLLAMA_COUNT=$((OLLAMA_COUNT + $(grep -c "ollama" "$BIN" 2>/dev/null || echo 0)))
+        OLLAMA_COUNT=$((OLLAMA_COUNT + $(grep -c "ollama" "$BIN" 2>/dev/null || true)))
     fi
     if [ -f "$LIB" ]; then
-        OLLAMA_COUNT=$((OLLAMA_COUNT + $(grep -c "ollama" "$LIB" 2>/dev/null || echo 0)))
+        OLLAMA_COUNT=$((OLLAMA_COUNT + $(grep -c "ollama" "$LIB" 2>/dev/null || true)))
     fi
     [ "$OLLAMA_COUNT" -ge 1 ]
 }
 
 @test "IDEM-7.f: --needed flag present in pacman commands" {
     # Verify that pacman install includes --needed to avoid unnecessary updates
+    # (--needed lives in the entrypoint bin/pithos, so check BIN or LIB.)
     RESULT=0
+    if [ -f "$BIN" ]; then
+        RESULT=$((RESULT + $(grep -c "\-\-needed" "$BIN" 2>/dev/null || true)))
+    fi
     if [ -f "$LIB" ]; then
-        RESULT=$((RESULT + $(grep -c "\-\-needed" "$LIB" 2>/dev/null || echo 0)))
+        RESULT=$((RESULT + $(grep -c "\-\-needed" "$LIB" 2>/dev/null || true)))
     fi
     [ "$RESULT" -ge 1 ]
 }
@@ -115,18 +121,18 @@ teardown() {
 
 @test "IDEM-7.h: No hardcoded paths in install script (OPSEC)" {
     # Check that /home/stefan doesn't appear as a hardcoded path
-    RESULT=$(grep -c '/home/stefan' "$BIN" 2>/dev/null || echo 0)
-    RESULT=$((RESULT + $(grep -c '/home/stefan' "$LIB" 2>/dev/null || echo 0)))
+    RESULT=$(grep -c '/home/stefan' "$BIN" 2>/dev/null || true)
+    RESULT=$((RESULT + $(grep -c '/home/stefan' "$LIB" 2>/dev/null || true)))
     [ "$RESULT" -eq 0 ]
 }
 
 @test "IDEM-7.i: No PithosTheWise name in install scripts" {
     RESULT=0
     if [ -f "$BIN" ]; then
-        RESULT=$((RESULT + $(grep -ci 'pithosthewis' "$BIN" 2>/dev/null || echo 0)))
+        RESULT=$((RESULT + $(grep -ci 'pithosthewis' "$BIN" 2>/dev/null || true)))
     fi
     if [ -f "$LIB" ]; then
-        RESULT=$((RESULT + $(grep -ci 'pithosthewis' "$LIB" 2>/dev/null || echo 0)))
+        RESULT=$((RESULT + $(grep -ci 'pithosthewis' "$LIB" 2>/dev/null || true)))
     fi
     [ "$RESULT" -eq 0 ]
 }

@@ -67,6 +67,8 @@ Layout and hashing rules are in [The archive](#the-archive).
 
 > **NOT TESTED by Pithos: community-reported or unverified. Use at your own risk.**
 
+Cluster theory (untested): see [CLUSTERS.md](CLUSTERS.md).
+
 No row below has run on a Pithos box. Pull commands that resolve are not a test. Do not treat size, speed, fit or quality notes as measurements from this project.
 
 ### 9B variants to try (untested)

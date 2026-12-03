@@ -82,6 +82,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 | Doc | Contents |
 |---|---|
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | The software layers, from base OS to clustering |
+| [CLUSTERS](docs/CLUSTERS.md) | Cluster theory (untested): RPC pooling, specialized boxes, replicas |
 | [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones and starter issues |
 | [INSTALLER-REQUIREMENTS](docs/INSTALLER-REQUIREMENTS.md) / [CLI-SPEC](docs/CLI-SPEC.md) | Requirements, acceptance criteria and command spec for the `pithos` installer and updater (`install`, `check`, `toggle`, `uninstall`). **Not built yet**; install by hand from INSTALL.md |
 | [nomad/](nomad/README.md) | Pithos-maintained N.O.M.A.D. compose file: service audit, memory limits, diff from upstream |

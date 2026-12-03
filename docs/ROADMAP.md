@@ -26,6 +26,7 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 - **Arch behavior stays the reference.** Multi-distro work must not change the CachyOS path.
 - **Offline-capable.** Anything needed to rebuild a box should be archivable.
 - **Mark what's unproven.** Use [UNVERIFIED] until a hardware report confirms it.
+- **Most value for the least cost and effort.** Every addition must earn its cost.
 
 ## Open gaps and honest truths
 

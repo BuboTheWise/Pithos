@@ -212,13 +212,13 @@ sudo systemctl enable --now ollama
   ```
   Docker-published ports (N.O.M.A.D. 8080, Kiwix 8090, Qdrant 6333/6334, and 9999 if you enable the log viewer) **bypass ufw**. See [CLI-SPEC §2.4](CLI-SPEC.md#24-network-exposure-and-firewall).
 
-Pull the tested default model (see [MODELS.md](MODELS.md) for the full tested list):
+Pull the tested default model. Exactly two models are on the tested list; everything else in [MODELS.md](MODELS.md) is untested. Archive the GGUF from Hugging Face if you do not want to depend on Ollama's registry (commands in MODELS.md).
 
 ```sh
 ollama pull qwen3.5:9b
 ```
 
-Optional, **headless server mode only** (no desktop running): the tested larger model.
+Optional, **headless server mode only** (no desktop running): the other tested model.
 
 ```sh
 ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M

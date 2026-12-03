@@ -2,38 +2,119 @@
 
 > **Status: nothing on this page has been tested on Pithos yet.** It is reasoning plus other builders' public reports. Commands are fish shell. Change one thing at a time and record the result, so you know what helped.
 
-**Goal:** get the best pooled-model performance from the one onboard gigabit port on each BC-250, with **no extra hardware** (no 2.5 GbE adapters, no managed switch).
+This page is two cases. Do them in **value-per-cost order**: free tuning first, then a two-node direct cable, and a 1GbE switch plus a third node last. Stop when you have what you need. Every addition must earn its cost.
+
+- **A. Two nodes:** no switch. A plain Cat6 cable between the two boards' gigabit ports (auto-MDI-X).
+- **B. Three or more nodes:** a 1GbE switch. Unmanaged is enough; managed is optional for VLAN isolation.
+
+Do not add 2.5 GbE adapters here. Those are [later](#later-needs-a-faster-link-or-a-second-port).
+
+## Do this in order (most value for least cost)
+
+| Step | Cost / what you gain |
+|---|---|
+| **0. Free tuning** | **Cost:** nothing extra. **Gain:** you know if the link is 1 Gb/s, and you cut avoidable delay. |
+| **A. Two nodes, direct Cat6** | **Cost:** one patch cable, no switch. **Gain:** a private pooled pair. |
+| **B. 1GbE switch and a third node** | **Cost:** a switch plus another whole box. **Gain:** more capacity, variety and independent jobs — not a faster pooled model (published 18-26% slower on gigabit). |
 
 ## What to expect, honestly
 
-- Published reports: on gigabit, a third board made Qwen3.6-35B-A3B **18-26% slower** than two boards (see [CLUSTERS.md](CLUSTERS.md)). A dense 8B model lost about 30% generation speed when split over two boards on 2.5 GbE ([report](https://github.com/4claps/bc250-llama-cluster/blob/main/docs/ministral-single-vs-rpc.md)).
-- RPC traffic during generation averaged about **107 Mbit/s** in that report, roughly 11% of gigabit. So the link isn't full. Generation is limited by **waiting**: each token has to cross from one board to the other and back, and in a layer split only one board computes at a time.
-- That means tuning mostly **cuts latency and chatter**. It will not turn a pooled pair into a fast one. A realistic aim is to remove avoidable losses and to know your number. Treat any gain beyond a few percent as a pleasant surprise.
+- RPC traffic during generation averaged about **107 Mbit/s** in a published two-board report, roughly 11% of gigabit ([report](https://github.com/4claps/bc250-llama-cluster/blob/main/docs/ministral-single-vs-rpc.md)). The link isn't full. Generation is limited by **waiting**: each token has to cross from one board to the other and back, and in a layer split only one board computes at a time.
+- Tuning mostly **cuts latency and chatter**. It will not turn a pooled pair into a fast one. A realistic aim is to remove avoidable losses and to know your number. Treat any gain beyond a few percent as a pleasant surprise.
 - Model loading and long-prompt processing do use the bandwidth, so those benefit most from a clean link.
 - If the model fits on one box, one box is faster. Pool only for capacity.
+- On gigabit, a **third** board made Qwen3.6-35B-A3B **18-26% slower** than two boards (see [CLUSTERS.md](CLUSTERS.md)). Three or more boxes are for **capacity, variety and independent workloads**, not for making one pooled model faster. A dense 8B model lost about 30% generation speed when split over two boards on 2.5 GbE (same report).
 
-## Do these 6 things in order
+---
 
-1. **Pick a private link and check it runs at 1000 Mb/s, full duplex.** Use a plain Ethernet cable straight between two boards, or one switch that carries only the boards (and a laptop). No special crossover cable is needed.
-2. **Give each box a static IP on a private subnet** with no gateway, and bind the RPC worker to it.
-3. **Baseline the link:** `ping` for latency, `iperf3` for throughput. Save the numbers.
-4. **Turn off link power saving** (EEE) and re-run step 3. Keep it only if latency or stability improves.
-5. **Optional: try a larger MTU** if both ends accept it. Keep it only if the numbers improve.
-6. **Run the llama.cpp RPC test with the lean flags below,** compare against one box alone, and fill in the table.
+## Free tuning first
 
-Details for each step follow.
+**Cost / what you gain:** nothing extra / a measured baseline and less link chatter. Do this on whatever gigabit path you already have, before you add a cable layout or a switch.
 
-## 1. The link
+### Do these 6 things in order (free)
 
-Choose one:
+1. **Check the port is 1000 Mb/s, full duplex.** If it is 100 Mb/s, swap the cable. **Cost / gain:** none / you find a bad cable before you blame RPC.
+2. **Give each box a static IP** on a private subnet with no gateway, and bind RPC to it. **Cost / gain:** none / RPC stays on that link only.
+3. **Baseline `ping` and `iperf3`.** Save the numbers. **Cost / gain:** none / you know latency and throughput before you change anything.
+4. **Turn off link power saving (EEE)** and re-run step 3. Keep it only if it helps. **Cost / gain:** none / less wake-up delay on small RPC bursts.
+5. **Optional: try a larger MTU.** Keep it only if load or prompt speed improves. **Cost / gain:** none / fewer packets on big transfers; generation likely unchanged.
+6. **Run a solo llama-bench**, then RPC with the lean flags below. Fill in the table. **Cost / gain:** none / you know whether pooling is even worth the next step.
+
+Commands are in [Shared steps](#shared-steps).
+
+---
+
+## A. Two nodes: no switch
+
+**Cost / what you gain:** one Cat6 patch cable, no switch / a private pooled pair.
+
+A direct cable is enough. Plug a plain Cat5e or Cat6 patch cable into the gigabit port on each board. The 1000BASE-T standard includes automatic crossover (**auto-MDI-X**), so the ports sort out the wiring themselves; no special crossover cable is needed. See [Medium-dependent interface](https://en.wikipedia.org/wiki/Medium-dependent_interface).
+
+Give each box a **static private IP** on a subnet nothing else uses, for example `10.250.0.0/24`: head `10.250.0.1`, worker `10.250.0.2`. **No gateway** and no DNS on this link. Bind the RPC worker to that private IP.
+
+### One port, so the cable takes the LAN
+
+The BC-250 has **one gigabit port** and no onboard Wi-Fi ([source](https://github.com/kalpakprod/awesome-bc250/blob/main/docs/en/10-wifi-bt.md)). While that port is on the direct cable, the box is **off your LAN and the internet**.
+
+That means, unless you add a second path (USB Wi-Fi, another Ethernet adapter, or a console):
+
+- You cannot SSH in from another machine on the household LAN.
+- You cannot pull models, packages or git updates until you unplug the cluster cable and plug the LAN back in.
+- You manage the boxes from a local keyboard and screen, or you do updates before you plug the cluster cable, then copy results off later.
+
+If you do add a second path, keep it off the RPC path. RPC must use only the `10.250.0.x` addresses. Check with `ip route get 10.250.0.2`.
+
+### Do these 6 things in order (two nodes)
+
+1. **Plug a Cat6 cable between the two gigabit ports** (auto-MDI-X; no switch) and check 1000 Mb/s full duplex. **Cost / gain:** one patch cable / a private wire with nothing else on it.
+2. **Give each box a static IP** on `10.250.0.0/24` with no gateway, and bind the RPC worker to it (`-H 10.250.0.2`). **Cost / gain:** none / RPC cannot wander onto the LAN (the LAN is unplugged).
+3. **Baseline `ping` and `iperf3` on the cable.** **Cost / gain:** none / you know this path, not the household LAN.
+4. **Turn off EEE** and re-run step 3. Keep it only if it helps. **Cost / gain:** none / less delay on a quiet dedicated link.
+5. **Optional: try a larger MTU.** Keep it only if the numbers improve. **Cost / gain:** none / faster model load and long prompts, maybe.
+6. **Run the llama.cpp RPC test**, compare to one box alone, fill in the table (`Link: cable`). **Cost / gain:** the cable you already plugged in / a measured two-node pooled model.
+
+Details for steps 1–6 are in [Shared steps](#shared-steps).
+
+---
+
+## B. Three or more nodes: 1GbE switch (last)
+
+**Cost / what you gain:** a 1GbE switch plus another whole box / more capacity, variety and independent jobs, not a faster pooled model.
+
+A direct cable cannot join three boards: each has one port. You need a **1GbE switch**. Do this only after the two-node cable is measured and you still need another box's worth of work.
+
+- **Unmanaged is enough** for a cluster-only switch (boards plus, if you want, a laptop for measurements).
+- **Managed is optional**, and only worth it if you want VLAN isolation between the RPC back channel and a household LAN.
+
+There is **no switch row in the current one-unit BOM** ([HARDWARE.md](HARDWARE.md#bill-of-materials-one-unit)). The README cluster extras name a **NETGEAR GS305E** as an example of a gigabit switch ([README §5](../README.md#5-optional-extras)). That is an example, not a BOM line. Any honest 1GbE switch with enough ports will do for this untested plan.
+
+### Cluster-only switch vs shared LAN
 
 | Setup | Good | Catch |
 |---|---|---|
-| **Direct cable** (2 boxes) | No switch in the path. Simple and isolated. | Each board has only one network port, so a board on a direct cable is cut off from your LAN and the internet. Run tests from each board's own console, or note results and copy them off later. |
-| **A switch used only for the cluster** (2 or 3 boxes) | Works for three boxes. You can reach the boxes from a laptop on the same switch. | Don't connect it to your household router during RPC tests. |
-| **Your existing shared LAN** | Easiest. | Weakest: RPC has no authentication, and household traffic shares the wire. Use a firewall. See the [security baseline](CLUSTERS.md#security-baseline-for-any-cluster). |
+| **Cluster-only switch** | RPC stays on a private wire. You can reach the boxes from a laptop on the same switch. | Don't uplink it to the household router during RPC tests. |
+| **Your existing shared LAN** | Easiest. Boxes keep their usual LAN address. | Weakest: RPC has no authentication, and household traffic shares the wire. Use a firewall. See the [security baseline](CLUSTERS.md#security-baseline-for-any-cluster). |
 
-A direct cable works with an ordinary Cat5e or Cat6 patch cable. The 1000BASE-T standard includes automatic crossover (auto MDI-X), so gigabit ports sort out the wiring themselves; see [Medium-dependent interface](https://en.wikipedia.org/wiki/Medium-dependent_interface).
+A three-way **split of one model** over gigabit is expected to be **slower** than two (the 18-26% figure above). Prefer a **pooled pair plus extra boxes with their own roles** (fast small model, embeddings, voice), as in [CLUSTERS.md](CLUSTERS.md). Test a three-way split only to see whether your numbers match the published ones.
+
+Give the cluster link static private IPs, for example head `10.250.0.1`, worker one `10.250.0.2`, worker two `10.250.0.3`. Bind each RPC worker to its private IP. If the switch is cluster-only, **no gateway** on that subnet.
+
+### Do these 6 things in order (three or more)
+
+1. **Plug every box into a 1GbE switch** (unmanaged is enough) and check 1000 Mb/s full duplex. Cluster-only switch, or firewall 50052 on a shared LAN. **Cost / gain:** the switch / three boards can talk; a laptop on that switch can still reach them.
+2. **Give each box a static IP** on `10.250.0.0/24` with no gateway on a cluster-only switch, and bind each RPC worker to its private IP. **Cost / gain:** none / RPC stays on the cluster subnet.
+3. **Baseline `ping` and `iperf3`** from the head to each worker. **Cost / gain:** none / you see whether the switch added delay.
+4. **Turn off EEE** on every box and re-run step 3. Keep it only if it helps. **Cost / gain:** none / same as two-node, now through the switch.
+5. **Optional: try a larger MTU** if **every** box and the switch accept it. A cheap unmanaged switch may not. **Cost / gain:** none / only keep it if load or prompt speed improves.
+6. **Run the llama.cpp RPC test** against the two-node baseline, then with the third board added (`Link: switch`). **Cost / gain:** the extra box / more capacity or a separate role; expect a three-way *split* of 35B-A3B to be 18-26% slower.
+
+Details for steps 1–6 are in [Shared steps](#shared-steps).
+
+---
+
+## Shared steps
+
+### 1. Check the link
 
 Find the interface name, then check speed, duplex and the driver:
 
@@ -49,9 +130,7 @@ Expect `Speed: 1000Mb/s`, `Duplex: Full`, and the `r8169` driver (the board's Re
 
 If it shows 100Mb/s, swap the cable first. Community notes say the Realtek `r8169` driver can drop links or fall to 100 Mbit on some boards ([report](https://github.com/kalpakprod/awesome-bc250/blob/main/docs/en/10-wifi-bt.md)); that's a general pattern, not confirmed for every unit. Repeat the check after a reboot.
 
-## 2. Static IPs and binding
-
-Use a private subnet that nothing else on your network uses, for example `10.250.0.0/24`. Head `10.250.0.1`, worker one `10.250.0.2`, worker two `10.250.0.3`. **No gateway** and no DNS on this link. That keeps all other traffic off it.
+### 2. Static IPs and binding
 
 NetworkManager (Rocky; also common on Arch):
 
@@ -75,12 +154,12 @@ LinkLocalAddressing=no
 Then `sudo systemctl restart systemd-networkd`. See the [NetworkManager `nmcli` manual](https://networkmanager.dev/docs/api/latest/nmcli.html) and [systemd.network](https://www.freedesktop.org/software/systemd/man/latest/systemd.network.html).
 
 Rules for this link:
-- The board has no onboard Wi-Fi ([source](https://github.com/kalpakprod/awesome-bc250/blob/main/docs/en/10-wifi-bt.md)), so there is no wireless route to confuse things. If you add a USB Wi-Fi adapter for another reason, keep it off the RPC path: RPC should name `10.250.0.x` addresses only. Check with `ip route get 10.250.0.2`.
+
 - Stop Ollama on a box that acts as an RPC worker (it can't do RPC and holds memory).
 - **RPC has no authentication.** Bind the worker to its private IP only (`-H 10.250.0.2`). Firewall port 50052 to the head's address only. From a third machine, `nc -vz 10.250.0.2 50052` should fail.
 - Avoid `--split-mode tensor`. In current llama.cpp source its communicator code makes a worker listen on all interfaces on an extra port ([source](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-rpc/ggml-rpc.cpp)). Stay on the default layer split.
 
-## 3. Baseline: latency and throughput
+### 3. Baseline: latency and throughput
 
 On the worker:
 
@@ -100,7 +179,7 @@ iperf3 -c 10.250.0.2 -t 20 -P 4                     # four streams
 
 See the [iperf3 documentation](https://software.es.net/iperf/). A healthy gigabit link usually reports around 940 Mbit/s of TCP payload [EST]. Record average **and** spread (`mdev`) of ping. A steady low round-trip time matters more here than peak throughput. If one direction is clearly slower, suspect the cable or the port.
 
-## 4. Link power saving (EEE) and other quirks
+### 4. Link power saving (EEE) and other quirks
 
 Energy-Efficient Ethernet can add wake-up delay on an idle link, which RPC's small bursts of traffic would hit.
 
@@ -123,7 +202,7 @@ ethtool -g $IF     # ring sizes
 - The Linux `r8169` driver has some coalescing support ([source](https://github.com/torvalds/linux/blob/master/drivers/net/ethernet/realtek/r8169_main.c)). Try `sudo ethtool -C $IF rx-usecs 0` only if `ethtool -c` shows it is supported, and re-measure ping.
 - If you see odd drops or garbled output with offloads on, turn them off one by one with `ethtool -K $IF tso off gso off gro off` and compare. This usually costs CPU, so it is a diagnostic, not a recommendation.
 
-### TCP tuning (low value here)
+#### TCP tuning (low value here)
 
 llama.cpp already turns off Nagle's algorithm on its RPC sockets (`TCP_NODELAY`, [source](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-rpc/transport.cpp)). On a clean private link with no packet loss, congestion control (cubic vs BBR) and bigger buffers should make little difference to small per-token messages [EST]. Only try these if iperf3 shows retransmits or a throughput ceiling below about 900 Mbit/s:
 
@@ -134,7 +213,7 @@ sudo sysctl -w net.ipv4.tcp_slow_start_after_idle=0    # keep the window open be
 
 Meanings are in the [kernel ip-sysctl documentation](https://docs.kernel.org/networking/ip-sysctl.html). Leave the default congestion control unless you can measure a gain. Changes made with `sysctl -w` last until reboot.
 
-## 5. Optional: larger MTU (jumbo frames)
+### 5. Optional: larger MTU (jumbo frames)
 
 Jumbo frames cut the number of packets for big transfers (model loading, long prompts). They do **not** reduce the latency of small per-token messages [EST], so don't expect generation to speed up.
 
@@ -150,7 +229,7 @@ If the maximum shown is below 9000, use that number (minus 28 for the ping size)
 
 Keep it only if load time or prompt speed improves and nothing breaks. To undo: `sudo ip link set dev $IF mtu 1500`.
 
-## 6. llama.cpp RPC settings that keep traffic lean
+### 6. llama.cpp RPC settings that keep traffic lean
 
 All flags below are in the llama.cpp docs ([RPC README](https://github.com/ggml-org/llama.cpp/blob/master/tools/rpc/README.md), [rpc-server options](https://github.com/ggml-org/llama.cpp/blob/master/tools/rpc/rpc-server.cpp), [llama-server options](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)). Use an identical Vulkan + RPC build on every box (`-DGGML_VULKAN=ON -DGGML_RPC=ON`).
 
@@ -170,6 +249,8 @@ llama-server -m $MODEL --rpc 10.250.0.2:50052 -ngl 99 -sm layer -ts 0.5,0.5 \
     -fa on -ctk q8_0 -ctv q8_0 -b 2048 -ub 512 -np 1
 ```
 
+For a third worker, add another `--rpc` host: `--rpc 10.250.0.2:50052,10.250.0.3:50052` and a matching `-ts` split from measured free memory.
+
 | Flag | Why it matters on gigabit |
 |---|---|
 | `--rpc host:port[,host:port]` | Adds the remote boards. Use the private IPs, never a LAN address. |
@@ -185,7 +266,7 @@ llama-server -m $MODEL --rpc 10.250.0.2:50052 -ngl 99 -sm layer -ts 0.5,0.5 \
 
 **Fewer round trips is the real lever.** Serve one request at a time (`-np 1`), don't add a third board for a model that fits on two, and keep the link free of other traffic.
 
-### Test commands
+#### Test commands
 
 Use `llama-bench` for repeatable numbers (same pattern as the cluster measurements):
 
@@ -193,7 +274,7 @@ Use `llama-bench` for repeatable numbers (same pattern as the cluster measuremen
 set MODEL ~/models/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf   # use your own path and the same file on every box
 # solo (needs a model that fits one box; use the IQ2_M file for this)
 llama-bench -m $MODEL -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -p 512 -n 128 -d 0,4096 -r 3 -o md | tee bench-solo.md
-# pooled over RPC
+# pooled over RPC (two nodes)
 llama-bench -m $MODEL --rpc 10.250.0.2:50052 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 -p 512 -n 128 -d 0,4096 -r 3 -o md | tee bench-rpc-1g.md
 ```
 
@@ -212,14 +293,11 @@ Copy this, one row per run, and change one thing between rows.
 | 2 | EEE off | | | | | 1500 | off | | | | | | | | |
 | 3 | MTU raised | | | | | | | | | | | | | | |
 | 4 | `-ub` changed | | | | | | | | | | | | | | |
+| 5 | Third board added (switch) | | | | switch | | | | | | | | | | |
 
-Also record: board settings (CU count, clocks, memory split), kernel and Mesa versions, the `ethtool -i` driver line, and whether anything else used the network during the run.
+Also record: board settings (CU count, clocks, memory split), kernel and Mesa versions, the `ethtool -i` driver line, and whether anything else used the network during the run. For two-node runs, Link is `cable`. For three or more, Link is `switch`.
 
-## Three boxes
-
-A direct cable can't join three boards, since each has one port. Use a cluster-only switch. Per the published reports, a three-way split of the 35B-A3B on gigabit is expected to be slower than two. The safer plan is a pooled pair plus a third box with its own role, as in [CLUSTERS.md](CLUSTERS.md). Test the three-way split only to see whether your numbers match the published ones.
-
-## Later (needs extra hardware, skipped above)
+## Later (needs a faster link or a second port)
 
 - USB 3.0 2.5 GbE adapters (Realtek RTL8156B). Whether they help generation on Pithos is untested.
 - A second network port on each board, so one port can be a private back channel and the other your LAN.

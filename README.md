@@ -83,7 +83,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 |---|---|
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | The software layers, from base OS to clustering |
 | [CLUSTERS](docs/CLUSTERS.md) | Cluster theory (untested): RPC pooling, specialized boxes, replicas |
-| [CLUSTER-1GBE](docs/CLUSTER-1GBE.md) | Getting the most from plain gigabit (untested) |
+| [CLUSTER-1GBE](docs/CLUSTER-1GBE.md) | Plain gigabit (untested): no switch for 2 nodes, 1GbE switch for 3+ |
 | [CREDITS](docs/CREDITS.md) | Standing on others' work: N.O.M.A.D. and upstream tools |
 | [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones, starter issues, and [open gaps](docs/ROADMAP.md#open-gaps-and-honest-truths) |
 | [INSTALLER-REQUIREMENTS](docs/INSTALLER-REQUIREMENTS.md) / [CLI-SPEC](docs/CLI-SPEC.md) | Requirements, acceptance criteria and command spec for the `pithos` installer and updater (`install`, `check`, `toggle`, `uninstall`). **Not built yet**; install by hand from INSTALL.md |

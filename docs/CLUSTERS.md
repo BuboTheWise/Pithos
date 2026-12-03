@@ -210,7 +210,7 @@ These are worked examples, not recommendations from testing. They run from one p
   - Whether 2.5 GbE helps generation on Pithos is **untested**.
 - For two boxes, a direct cable needs no switch. For three or more, use a dedicated switch or VLAN for the back channel, separate from the household or community LAN.
 - Jumbo frames are untested here. Measure before enabling them.
-- Getting the most from plain gigabit (untested): see [CLUSTER-1GBE.md](CLUSTER-1GBE.md).
+- Getting the most from plain gigabit (untested): no switch for 2 nodes, 1GbE switch for 3+. See [CLUSTER-1GBE.md](CLUSTER-1GBE.md).
 
 ## Other software
 

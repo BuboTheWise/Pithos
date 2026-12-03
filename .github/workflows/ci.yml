@@ -262,3 +262,36 @@ jobs:
           [ "$RC" -eq 0 ] || [ "$RC" -eq 4 ]
           echo "$OUT" | grep -qE 'OK hermes|FAIL hermes|SKIP hermes'
           echo "G1 check: well-formed HER-1 output (exit $RC)"
+
+  e4-dry-run:
+    name: E4 remote-Ollama NOM-5 (dry-run + check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: E4 dry-run (NOM-5)
+        run: |
+          set +e
+          python3 bin/pithos e4 --dry-run </dev/null
+          RC=$?
+          set -e
+          if [ "$RC" -eq 0 ]; then
+            echo "E4 dry-run: SKIP (no N.O.M.A.D. admin on this runner) — OK"
+          elif [ "$RC" -eq 10 ]; then
+            echo "E4 dry-run: would POST configure-remote — exit 10, acceptable"
+          else
+            echo "E4 dry-run: unexpected exit $RC"
+            exit 1
+          fi
+
+      - name: E4 check (NOM-5 assertion on this runner)
+        run: |
+          set +e
+          OUT=$(python3 bin/pithos e4 --check </dev/null 2>&1)
+          RC=$?
+          set -e
+          echo "$OUT"
+          # 0 = converged or SKIP (no admin on CI); 4 = admin present but not converged (real FAIL)
+          [ "$RC" -eq 0 ] || [ "$RC" -eq 4 ]
+          echo "$OUT" | grep -qE 'OK|FAIL|SKIP'
+          echo "E4 check: well-formed NOM-5 output (exit $RC)"

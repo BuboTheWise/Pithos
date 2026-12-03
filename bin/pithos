@@ -98,6 +98,27 @@ def parse_args():
 
     # status
     subparsers.add_parser("status", help="Show Pithos system status")
+    # E4 subcommand - scripted remote Ollama for N.O.M.A.D. (NOM-5, SYS-7)
+    e4_parser = subparsers.add_parser(
+        "e4",
+        help="Scripted remote Ollama: configure-remote once nomad_admin is healthy (NOM-5, SYS-7)"
+    )
+    e4_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the steps it would apply (probe + would-POST); no changes"
+    )
+    e4_parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="Wait for nomad_admin, POST /api/ollama/configure-remote when needed, then verify"
+    )
+    e4_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Assert NOM-5: remote-status configured+connected, no nomad_ollama"
+    )
+
 
     # uninstall
     p_uninstall = subparsers.add_parser("uninstall",
@@ -557,6 +578,32 @@ def _run_status(args):
         exists = "exists" if os.path.isdir(d) else "absent"
         print(f"{d}: {exists}")
     return EXIT_SUCCESS
+
+def _run_e4(args):
+    """E4 (NOM-5): scripted remote Ollama for N.O.M.A.D. (SYS-7).
+
+    Waits for ``nomad_admin`` and POSTs ``/api/ollama/configure-remote`` when
+    ``remote-status`` is not already configured+connected, then verifies.
+    SKIPs (exit 0) on a box with no N.O.M.A.D. admin, so a non-N.O.M.A.D.
+    install still passes. The H1 framework's nomad-ollama check
+    (``pithos check``) asserts the same NOM-5 state read-only.
+    """
+    print("Pithos Phase E4: Scripted remote Ollama (NOM-5)")
+    try:
+        from pithos_e4_checks import (
+            connect_to_ollama_endpoints,
+            run_e4_dry_run,
+            run_all_checks,
+        )
+    except ImportError as e:
+        print(f"[ERROR] Failed to import pithos_e4_checks: {e}", file=sys.stderr)
+        return EXIT_PLATFORM_ERROR
+
+    if getattr(args, "dry_run", False):
+        return run_e4_dry_run(args)
+    if getattr(args, "apply", False):
+        return connect_to_ollama_endpoints(args)
+    return run_all_checks(args)
 
 
 # ======
@@ -1117,6 +1164,7 @@ def main():
             ("update",      "Update N.O.M.A.D. images and configs"),
             ("toggle",      "Toggle between desktop/headless modes"),
             ("status",      "Show Pithos system status"),
+            ("e4",          "Scripted remote Ollama (NOM-5, SYS-7)"),
             ("uninstall",   "Remove what pithos install added"),
         ]:
             print(f"  {name:<12} {desc}", file=sys.stderr)
@@ -1128,6 +1176,7 @@ def main():
         "update":      _run_update,
         "toggle":      _run_toggle,
         "status":      _run_status,
+        "e4":          _run_e4,
         "uninstall":   run_uninstall,
     }
 

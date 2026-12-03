@@ -24,17 +24,34 @@ These three names are the **starting set**. They are still an untested idea, not
 | **Headless** | A fully headless node with no desktop. Runs the tested larger model **Qwen3.6-35B-A3B UD-IQ2_M** and **serves the network**. Other boxes call it; it is not the clamshell you type at. |
 | **AI off** (optional) | Ollama is **disabled**. The node is dedicated to gaming or other non-AI work. It **still advertises itself** on the LAN so peers know it is there, **offers no AI work**, and **frees all memory** that a model would have used. |
 
-The tested table in [MODELS.md](../MODELS.md) is unchanged: General Purpose is the 9B in any mode; Headless is the 35B-A3B in headless server mode only. Routing work by these roles has not been tested.
+The tested table in [MODELS.md](../MODELS.md) is unchanged: General Purpose is the 9B in any mode; Headless is the 35B-A3B in headless server mode only. Routing by advertised capability has not been tested.
+
+### Two separate things
+
+A role name is only a **label for a combination**. Keep these two layers apart:
+
+1. **Physical disposition** — set by hand by whoever runs the box, and **rarely changed**: whether the box is **headless or has a screen**, its **power source** (wall or solar), and **where it sits**. This is the same kind of choice as today's GUI / headless toggle.
+2. **Capability** — **measured and advertised automatically**, and it **changes often**: memory (and free headroom), which model is loaded, measured tok/s, whether **Ollama is on**, and whether the box is **awake or asleep**.
+
+The starting roles are those combinations:
+
+| Role name | Disposition + capability (idea only) |
+|---|---|
+| **General Purpose** | Screen + 9B (`qwen3.5:9b`) + Ollama on |
+| **Headless** | No screen + the larger model (Qwen3.6-35B-A3B UD-IQ2_M) serving the LAN |
+| **AI off** | Ollama disabled (screen or not; memory free for gaming or other non-AI work) |
+
+**Other boxes route work by advertised capability, not by role name.** A peer that currently has the 35B loaded and Ollama up can take large-model work even if someone labelled it something else; a box whose advert says Ollama is off must not receive prompts, even if its last role name was Headless. The name is for the person at the toggle. The JSON advert is what peers trust.
 
 ### Who sets the role (decided)
 
-**Whoever runs the box sets its role manually**, the same way they pick GUI or headless today (`pithos toggle`). The exact control (a toggle, an installer flag, a file) is not designed yet; the rule is.
+**Whoever runs the box sets its role (the disposition side) manually**, the same way they pick GUI or headless today (`pithos toggle`). The exact control (a toggle, an installer flag, a file) is not designed yet; the rule is.
 
 The software **adds intelligence around that choice**. It does not replace it:
 
-- Each box **advertises** the role that was set, plus its capabilities (RAM, model loaded, measured tok/s, power / solar state).
-- Other boxes **route work by those advertised roles**, with **local fallback** if the fitting peer is missing.
-- The software may **suggest** a role (for example from RAM, measured speed, or power state). A suggestion is a hint on the box, not a change. **It never applies a role, or switches away from one, unless the person who runs the box does that by hand.**
+- Each box **advertises** the role name that was set **and** the live capability fields (memory, model, tok/s, Ollama on/off, awake/asleep, power).
+- Other boxes **route by those advertised capabilities**, with **local fallback** if no fitting peer is there.
+- The software may **suggest** a role name that would match the current disposition and capability (for example from RAM, measured speed, or power state). A suggestion is a hint on the box, not a change. **It never applies a role, or switches away from one, unless the person who runs the box does that by hand.**
 
 There is no automatic election, no primary chosen by the network, and no peer that can retarget another box.
 
@@ -67,14 +84,23 @@ These are discussion points. Do not treat any of them as chosen. The **names** o
 
 ### Capability advertisement schema (JSON)
 
-Fields people will want, not a spec:
+Fields people will want, not a spec. Split the two layers. **Peers route on the capability fields, not on the role name.**
 
-- Role: **General Purpose**, **Headless**, or **AI off** (later: extra capability flags, not new default roles)
-- RAM / free headroom (or "this model fits"). **AI off** reports that no model is loaded and that memory is free for other work.
-- Model loaded (name, quant, context length): `qwen3.5:9b` on General Purpose, `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` on Headless, none on AI off
+Disposition (set by hand, rarely changed):
+
+- Role name last chosen: **General Purpose**, **Headless**, or **AI off** (a label; not the routing key)
+- Screen or headless
+- Power source (wall or solar) and a coarse location if useful
+
+Capability (measured, changes often):
+
+- RAM / free headroom
+- Model loaded (name, quant, context length), or none
 - Measured tok/s (prefill and generate, with the depth they were measured at — empty until [item 35](../BACKLOG.md) has numbers)
-- Power state and solar status (awake, idle watts if known, Elpis state of charge / charging if present)
-- API base URL and which APIs (Ollama, OpenAI-compatible). **AI off** advertises presence and no AI endpoint.
+- Ollama on or off
+- Awake or asleep
+- Live power / solar readings if present (Elpis state of charge / charging)
+- API base URL and which APIs (Ollama, OpenAI-compatible). Ollama off means no AI endpoint.
 
 Open: required vs optional fields, units, how stale a tok/s figure is allowed to be, and whether advertising a model implies it is warm.
 

@@ -68,7 +68,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 ## 5. Optional extras
 
 - **[Elpis](docs/elpis/README.md)**, the companion solar power case: a LiFePO4 battery, a Victron inverter, solar and AC charging, and daisy-chain ports for 2-4 cases. Elpis (hope) is what stayed in Pandora's jar.
-- **Cluster mode:** two or three boxes on a gigabit switch (for example a NETGEAR GS305E) can split a larger model with llama.cpp RPC. Design only, milestone M4. See [ARCHITECTURE §6](docs/ARCHITECTURE.md#6-clustering).
+- **Cluster mode:** two or three boxes on a gigabit switch (for example a NETGEAR GS305E) can split a larger model with llama.cpp RPC. Design only, milestone M4. See [ARCHITECTURE §6](docs/ARCHITECTURE.md#6-clustering). An untested alternative is [nodes that detect each other and their roles](docs/ideas/node-roles-and-discovery.md) over the ordinary LAN, without RPC.
 - **Other machines** (a laptop, a desktop GPU) can use the box over the LAN or share its model archive.
 
 ## Who it's for

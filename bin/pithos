@@ -558,6 +558,35 @@ def parse_args():
         default=False,
         help="Check mode: verify current GPU thermal status"
     )
+    # F1 - UFW firewall rules phase
+    f_parser = subparsers.add_parser(
+        "f",
+        help="Configure UFW firewall rules (FW-1/2/4, CLI-SPEC §2.4)"
+    )
+    f_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Print what would be changed without applying"
+    )
+    f_parser.add_argument(
+        "--apply",
+        action="store_true",
+        default=False,
+        help="Apply changes directly (default: verify/check)"
+    )
+    f_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Verify current UFW state and pithos rules (default mode)"
+    )
+    f_parser.add_argument(
+        "--serve-lan",
+        action="store_true",
+        default=False,
+        help="Open 11434 to admin LAN (FW-2) in addition to loopback/Docker"
+    )
 
     args = parser.parse_args()
     
@@ -1068,6 +1097,27 @@ def main():
 
     elif args.command == "uninstall":
         run_uninstall()
+
+    # F1 - UFW firewall rules (FW-1/2/4, CLI-SPEC §2.4)
+    elif args.command == "f":
+        try:
+            from pithos_f_checks import run_verify, run_f_dry_run, run_f_apply
+        except ImportError as e:
+            print(f"[ERROR] Failed to import pithos_f_checks: {e}")
+            sys.exit(EXIT_PLATFORM_ERROR)
+
+        # Handle dry-run flag first (takes precedence over --apply)
+        if getattr(args, 'dry_run', False):
+            result = run_f_dry_run()
+            sys.exit(result)
+        elif getattr(args, 'apply', False):
+            result = run_f_apply(args)
+            sys.exit(result)
+        else:
+            # --check or no flags: default to verify mode (FW-1/2/4 checks)
+            result = run_verify(args)
+            sys.exit(result)
+
     else:
         print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall")
     

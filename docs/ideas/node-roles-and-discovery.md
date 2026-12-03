@@ -16,7 +16,7 @@ A single box with no peers must still answer locally.
 
 ## Starting roles
 
-These three names are the **starting set**. A builder picks one per box. They are still an untested idea, not a shipped feature.
+These three names are the **starting set**. They are still an untested idea, not a shipped feature.
 
 | Role | What it is |
 |---|---|
@@ -26,7 +26,17 @@ These three names are the **starting set**. A builder picks one per box. They ar
 
 The tested table in [MODELS.md](../MODELS.md) is unchanged: General Purpose is the 9B in any mode; Headless is the 35B-A3B in headless server mode only. Routing work by these roles has not been tested.
 
-How a given box is **set** to one of the three (installer flag, `pithos toggle`, a file) is not designed yet. Automatic role election is out of scope for the starting set: the builder chooses.
+### Who sets the role (decided)
+
+**Whoever runs the box sets its role manually**, the same way they pick GUI or headless today (`pithos toggle`). The exact control (a toggle, an installer flag, a file) is not designed yet; the rule is.
+
+The software **adds intelligence around that choice**. It does not replace it:
+
+- Each box **advertises** the role that was set, plus its capabilities (RAM, model loaded, measured tok/s, power / solar state).
+- Other boxes **route work by those advertised roles**, with **local fallback** if the fitting peer is missing.
+- The software may **suggest** a role (for example from RAM, measured speed, or power state). A suggestion is a hint on the box, not a change. **It never applies a role, or switches away from one, unless the person who runs the box does that by hand.**
+
+There is no automatic election, no primary chosen by the network, and no peer that can retarget another box.
 
 ### Later possibilities (not the starting set)
 
@@ -40,7 +50,7 @@ Do not invent those as part of v1 of this idea.
 
 ## What is not decided
 
-These are discussion points. Do not treat any of them as chosen. The **names** of the starting roles above are decided; the mechanics below are not.
+These are discussion points. Do not treat any of them as chosen. The **names** of the starting roles, and the rule that a person sets a role by hand, are decided. Discovery, trust, the advert JSON, and failure handling are not.
 
 ### Discovery via mDNS / Avahi (`_pithos._tcp` TXT records)
 
@@ -86,12 +96,12 @@ Open: required vs optional fields, units, how stale a tok/s figure is allowed to
 - **AI off** must never receive prompts.
 - Community pooling (below) makes this sharper: a neighbour's box is not your box.
 
-### Failure modes: node sleeps, split-brain
+### Failure modes: node sleeps, two boxes with the same role
 
 - **General Purpose must keep working** if Headless disappears: local 9B fallback is mandatory. Do not stall the person at the keyboard waiting for the large model.
 - **AI off** is never a fallback for AI work. Peers that only see AI-off nodes have no remote model.
 - Open: timeouts, whether a Headless call retries locally on the 9B, and what the user sees ("large model unreachable; answering on this box").
-- Two General Purpose boxes on one LAN is allowed: both advertise the 9B. There is no elected primary in the starting set, so there is no split-brain over who is "the" chat node. Two Headless boxes is the same idea for the 35B.
+- Two General Purpose boxes on one LAN is allowed: both advertise the 9B, because each person set that role on their own box. Neither is "the" chat node. Two Headless boxes is the same idea for the 35B. Work can go to either advertised peer; if both are gone, fall back locally. The network does not pick a winner.
 - A Headless node that sleeps to save watts looks dead. Until sleep is proven, treat "off" as "not in the pool."
 
 ### How it generalizes to communities pooling
@@ -107,6 +117,7 @@ Open: required vs optional fields, units, how stale a tok/s figure is allowed to
 - Not llama.cpp RPC, not a faster pooled 35B, not a new project.
 - Not an excuse to skip measuring this box (prefill at depth, warm vs cold, wall watts).
 - Not a claim that mDNS, pairing, or these roles already exist in Pithos.
+- Not a system that elects or silently changes a box's role. Suggestions only; the person who runs the box always sets it.
 
 ## Related
 

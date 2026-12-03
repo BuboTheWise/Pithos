@@ -170,78 +170,58 @@ def disable_conflicting_governors():
 
 
 def ensure_700mv_floor(config_content, original_path):
-    """Raise safe-points below 700 mV to 700 mV with backup + WARN (GOV-3)."""
-    if config_content is None:
-        return True, config_content
-    
-    lines = config_content.splitlines()
+    """Apply the 700 mV floor to [[safe-points]] (GOV-3).
+
+    Any ``voltage = N`` line inside a ``[[safe-points]]`` block where N is
+    below 700 mV is raised to 700 mV. Every other line -- including each
+    safe-point's ``frequency =`` line and every ``[[safe-points]]`` header --
+    is preserved verbatim, so block structure is kept and the result stays
+    valid TOML. A config already at >= 700 mV is returned unchanged.
+
+    On the first value that is raised, the original file (if it exists on
+    disk) is backed up to ``<path>.backup`` and a WARN is printed.
+
+    Returns ``(modified, new_content)``.
+    """
+    if not config_content:
+        return False, config_content
+
     modified = False
-    new_lines = []
-    
+    backed_up = False
     backup_path = original_path + ".backup"
-    
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        
-        # Match [[safe-points]] blocks and process entire section at once
-        if re.match(r'^\[\[safe-points\]\]', line):
+    in_safe_point = False
+    new_lines = []
+
+    for line in config_content.splitlines():
+        # Track section boundaries so only safe-point voltage lines are touched.
+        if re.match(r"^\[\[safe-points\]\]", line):
+            in_safe_point = True
             new_lines.append(line)
-            i += 1
-            
-            while i < len(lines):
-                curr_line = lines[i]
-                
-                freq_match = re.match(r'^frequency\s*=\s*(\d+)\s*$', curr_line)
-                volt_match = re.match(r'^voltage\s*=\s*(\d+)\s*$', curr_line)
-                
-                if freq_match:
-                    freq = int(freq_match.group(1))
-                    
-                    # Find the next voltage line for this safe-point
-                    while i < len(lines):
-                        volt_line = lines[i]
-                        
-                        volt_match_check = re.match(r'^voltage\s*=\s*(\d+)\s*$', volt_line)
-                        
-                        if volt_match_check:
-                            volt = int(volt_match_check.group(1))
-                            
-                            # GOV-3: If voltage < 700 mV, raise to 700 mV
-                            if volt < 700 and freq >= 500:
-                                print(f"[C1] GOV-3: Raising voltage from {volt} mV to 700 mV at {freq} MHz")
-                                
-                                # Backup the file (first modification)
-                                if not os.path.exists(backup_path):
-                                    shutil.copy2(original_path, backup_path)
-                                    print(f"[C1] GOV-3: Backed up config to {backup_path}")
-                                
-                                new_lines.append("voltage = 700")
-                                modified = True
-                            else:
-                                new_lines.append(volt_line)
-                        
-                        i += 1
-                        
-                        # Stop at next safe-point section
-                        if i < len(lines) and re.match(r'^\[\[safe-points\]\]', lines[i]):
-                            break
-                elif volt_match:
-                    new_lines.append(curr_line)
-                    i += 1
-                else:
-                    # Move to next line or check for end of block
-                    i += 1
-                
-                # Check if we've reached the end of this safe-point block
-                if re.match(r'^\[\[safe-points\]\]', curr_line):
-                    break
-            
             continue
-        
+        if re.match(r"^\s*\[", line):
+            # A different section header ends the safe-point block.
+            in_safe_point = False
+            new_lines.append(line)
+            continue
+
+        if in_safe_point:
+            volt_match = re.match(r"^voltage\s*=\s*(\d+)\s*$", line)
+            if volt_match and int(volt_match.group(1)) < 700:
+                old_value = volt_match.group(1)
+                if not backed_up and os.path.exists(original_path):
+                    shutil.copy2(original_path, backup_path)
+                    print(f"[C1] GOV-3: Backed up config to {backup_path}")
+                    backed_up = True
+                print(f"[C1] GOV-3: WARN: raising safe-point voltage "
+                      f"{old_value} mV -> 700 mV")
+                # Change only the value; preserve the line's own formatting.
+                new_lines.append(re.sub(r"\d+\s*$", "700", line))
+                modified = True
+                continue
+
+        # frequency lines, other keys, headers and comments pass through as-is.
         new_lines.append(line)
-        i += 1
-    
+
     return modified, "\n".join(new_lines)
 
 

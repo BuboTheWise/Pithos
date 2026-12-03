@@ -45,6 +45,11 @@ jobs:
         run: |
           test_dir="${{ github.workspace }}/tests"
           
+          # Check for b2-repo-packages.bats and run it if present
+          if [ -f \"${{ github.workspace }}/tests/b2-repo-packages.bats\" ]; then
+            echo \"=== Running B2 Acceptance Tests ===\"\n            bats \"${{ github.workspace }}/tests/b2-repo-packages.bats\" || exit 1\n          else
+            echo \"[INFO] b2-repo-packages.bats not found in tests/\"\n          fi
+  
           # Check for e5-checks.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/e5-checks.bats" ]; then
             echo "=== Running E5 Acceptance Tests ==="

@@ -195,6 +195,92 @@ def parse_args():
         help="Target user for the Hermes phase (default: $SUDO_USER)"
     )
 
+    # update subcommand - alias for install (CLI-SPEC §1: "Alias for pithos install
+    # that reuses the saved config (no new flags needed)"; D13/REQ-NUP: the only
+    # N.O.M.A.D. update path)
+    update_parser = subparsers.add_parser(
+        "update",
+        help="Update/upgrade Pithos system components (alias for install)"
+    )
+    update_parser.add_argument(
+        "--reboot",
+        action="store_true",
+        help="Reboot the system after successful update"
+    )
+    update_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print changes that would be made without applying them"
+    )
+    update_parser.add_argument(
+        "--serve-lan",
+        action="store_true",
+        default=False,
+        help="Allow LAN access on port 11434 (default: localhost only)"
+    )
+    update_parser.add_argument(
+        "--data-dir",
+        metavar="PATH",
+        default=None,
+        help="Mount models and NOMAD storage at this path (optional)"
+    )
+    update_parser.add_argument(
+        "--model",
+        default="qwen3.5:9b",
+        help="Default Ollama model to pull (default: qwen3.5:9b)"
+    )
+    update_parser.add_argument(
+        "--server-model",
+        metavar="MODEL",
+        default=None,
+        help="Additional model for headless service mode"
+    )
+    update_parser.add_argument(
+        "--no-governor",
+        action="store_true",
+        help="Skip governor installation"
+    )
+    update_parser.add_argument(
+        "--no-acpi-fix",
+        action="store_true",
+        help="Skip ACPI fix for CPU C/P-states"
+    )
+    update_parser.add_argument(
+        "--nomad-logs",
+        action="store_true",
+        default=False,
+        help="Enable Nomad logs service (--serve-lan is enabled by default)"
+    )
+    update_parser.add_argument(
+        "--nomad-diskinfo",
+        action="store_true",
+        default=False,
+        help="Enable disk info collection for Nomad"
+    )
+    update_parser.add_argument(
+        "--content-disk",
+        metavar="UUID",
+        default=None,
+        help="Mount existing data drive by UUID (optional)"
+    )
+    update_parser.add_argument(
+        "--untested-debian",
+        action="store_true",
+        help="Allow installation on untested Debian systems"
+    )
+    # G1 (HER-1) scope flags (CLI-SPEC §1: --no-hermes skips phase 7, --user sets target)
+    update_parser.add_argument(
+        "--no-hermes",
+        action="store_true",
+        help="Skip the Hermes phase (G1, HER-1)"
+    )
+    update_parser.add_argument(
+        "--user",
+        metavar="NAME",
+        default=None,
+        help="Target user for the Hermes phase (default: $SUDO_USER)"
+    )
+
     # B3 subcommand - kernel param editor
     b3_parser = subparsers.add_parser(
         "b3",
@@ -327,7 +413,7 @@ def parse_args():
     
     # If no specific command, show error
     if args.command is None:
-        print("Error: no subcommand specified. Use 'pithos <subcommand>' or 'pithos --help'")
+        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall")
         sys.exit(EXIT_SUCCESS)
     
     return args
@@ -661,6 +747,9 @@ def main():
     
     if args.command == "install":
         run_install(args)
+    elif args.command == "update":
+        # CLI-SPEC §1: update is an alias for install (same flags, same code path)
+        run_install(args)
     elif args.command == "b3":
         from pithos_b3_checks import main as b3_main
         b3_main()
@@ -815,7 +904,7 @@ def main():
     elif args.command == "uninstall":
         run_uninstall()
     else:
-        print("No command specified. Use: pithos install|check|b3|b4|b5|g1|toggle|uninstall")
+        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall")
     
     sys.exit(EXIT_SUCCESS)
 

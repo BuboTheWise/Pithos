@@ -2,7 +2,24 @@
 # bats tests for Pithos E5: Runtime memory limits verification, NOM-6 services coverage
 # Verifies pithos e5 --check validates all 5 NOM-6 services including disk-collector
 
-SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_SOURCE_FILE}")" && pwd)"
+load 'bats-assert/load.bash'
+load 'bats-support/load.bash'
+
+# Stubs for functions not in bats-assert 2.2.4
+assert_status() {
+    assert [[ $status -eq ${1:-0} ]]
+}
+assert_output_contains() {
+    assert [[ ${2:-} == *${3:}* ]]
+}
+assert_file_exists() {
+    assert [[ -f ${1:-} ]]
+}
+pass() {
+    :
+}
+
+SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")" && pwd)"
 PITHOS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BIN="$PITHOS_ROOT/bin/pithos"
 E5="$PITHOS_ROOT/bin/pithos_e5_checks.py"

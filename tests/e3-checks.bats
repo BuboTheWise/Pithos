@@ -5,7 +5,15 @@
 # Each test uses isolated fixtures (tmp dirs) to avoid modifying real disk state.
 # No tests actually mount, format, partition, or unmount anything.
 
-SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_SOURCE_FILE}")" && pwd)"
+load 'bats-assert/load.bash'
+load 'bats-support/load.bash'
+
+# Stubs for functions not in bats-assert 2.2.4
+assert_status() {
+    assert [[ $status -eq ${1:-0} ]]
+}
+
+SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")" && pwd)"
 PITHOS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BIN="$PITHOS_ROOT/bin/pithos"
 LIB="$PITHOS_ROOT/bin/pithos-lib.py"
@@ -49,7 +57,7 @@ teardown() {
 }
 
 @test "NOM-4.e: no --content-disk shows WARN, fstab unchanged in dry-run" {
-    OUT="$($BIN" e3 --dry-run </dev/null 2>&1)" || true
+    OUT="$($BIN e3 --dry-run </dev/null 2>&1)" || true
     assert [[ "$OUT" != *"CRASH" ]]
 }
 
@@ -201,7 +209,7 @@ print('OK')
 }
 
 @test "NOM-10.h: --data-dir without flag stays on OS disk (no extra drive)" {
-    OUT="$($BIN" e3 --dry-run </dev/null 2>&1)" || true
+    OUT="$($BIN e3 --dry-run </dev/null 2>&1)" || true
     assert [[ "$OUT" != *"CRASH" ]]
 }
 
@@ -270,17 +278,17 @@ print('OK')
 }
 
 @test "E3.int-2: check mode runs and produces status output" {
-    OUT="$($BIN" e3 --check </dev/null 2>&1)" || true
+    OUT="$($BIN e3 --check </dev/null 2>&1)" || true
     assert [[ "$OUT" != *"CRASH" ]]
 }
 
 @test "E3.int-3: apply mode runs pipeline (detect->content->data->check)" {
-    OUT="$($BIN" e3 --apply </dev/null 2>&1)" || true
+    OUT="$($BIN e3 --apply </dev/null 2>&1)" || true
     assert [[ "$OUT" != *"CRASH" ]]
 }
 
 @test "E3.int-4: E3 --help shows all flags" {
-    HELP="$($BIN" e3 --help 2>&1)" || true
+    HELP="$($BIN e3 --help 2>&1)" || true
     echo "$HELP" | grep -q "\-\-apply"
     assert [[ "$?" -eq 0 ]]
     echo "$HELP" | grep -q "\-\-check"
@@ -310,7 +318,7 @@ print(r)
 }
 
 @test "E3.int-7: mount --fake fallback handled gracefully" {
-    OUT="$($BIN" e3 --dry-run </dev/null 2>&1)" || true
+    OUT="$($BIN e3 --dry-run </dev/null 2>&1)" || true
     assert [[ "$OUT" != *"CRASH" ]]
 }
 

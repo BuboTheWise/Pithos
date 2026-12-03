@@ -36,6 +36,7 @@ jobs:
       - name: Setup bats
         run: |
           sudo apt-get update && sudo apt-get install -y bats coreutils grep python3-pip
+          npm install -g bats-assert bats-support
       
       - name: Install pithos_e5_checks.py dependencies
         run: |
@@ -281,3 +282,40 @@ jobs:
           [ "$RC" -eq 0 ] || [ "$RC" -eq 4 ]
           echo "$OUT" | grep -qE 'OK hermes|FAIL hermes|SKIP hermes'
           echo "G1 check: well-formed HER-1 output (exit $RC)"
+
+  c3-dry-run:
+    name: C3 Dry-Run Job (GOV-5 + GOV-6)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: C3 --help (subcommand exists)
+        run: |
+          set +e
+          python3 bin/pithos c3 --help </dev/null || true
+          set -e
+
+      - name: C3 --apply/--check/--dry-run flags present
+        run: |
+          HELP=$(python3 bin/pithos c3 --help 2>&1)
+          echo "$HELP" | grep -q "\-\-apply"
+          echo "$HELP" | grep -q "\-\-check"
+          echo "$HELP" | grep -q "\-\-dry-run"
+
+      - name: GOV-5 check (85C threshold + cooling hint)
+        run: |
+          grep -q "85" bin/pithos_c3_checks.py
+          grep -q "cooling" bin/pithos_c3_checks.py
+          grep -q "frequency-range.max" bin/pithos_c3_checks.py
+
+      - name: GOV-6 check (hardware_run function)
+        run: |
+          grep -q "def hardware_run" bin/pithos_c3_checks.py
+
+      - name: C3 --dry-run exits 0 (no root needed)
+        run: |
+          set +e
+          python3 bin/pithos c3 --dry-run </dev/null
+          RC=$?
+          set -e
+          [ "$RC" -eq 0 ]

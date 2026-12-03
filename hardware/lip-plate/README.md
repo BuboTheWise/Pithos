@@ -1,10 +1,21 @@
-# Pithos lip plate (fit-test v0.10)
+# Pithos lip plate (fit-test v0.11)
 
-A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, a power-cable notch and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
+A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, an **IEC C14 inlet hole** and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
 ![Preview](export/preview.png)
+
+## What changed in v0.11
+
+- **The power-cable notch is replaced by a panel-mount IEC C14 inlet** (`c14_*`), as the owner approved. A **closed** rectangular hole **27.2 x 19.7 mm** (data sheet 27.0 +0.2 x 19.5 +0.2, cut at the top of the tolerance) with **two O3.5 holes on 40 mm centres** along its long axis, centred on the hole. Part: uxcell B0FC5QWD5K, a screw-mount C14 inlet (Schurter 6061 series data sheet), flange about 50 x 30 mm.
+- **It fits the strip as a closed hole, turned so the 50 mm flange runs along Y** (`c14_rot = 90`): the right strip is only 47.6 mm wide, so a flange along X (50 mm) would hang over both edges (the build warns, `c14_rot = 0`). With the long axis along Y the flange is 30 mm wide across the strip, 8.8 mm from each edge.
+- **Position: centre X 414.34 (strip centre), Y 210.14**, halfway between the two fan frames. The old notch position (Y 221.5, "middle of the upper half") does not work: the 50 mm flange and the lower screw hole would run into fan #2 (the build warns). Cut-out X 404.49 to 424.19, Y 196.54 to 223.74. Screw holes at (414.34, 190.14) and (414.34, 230.14).
+- **Webs (all at least 5 mm):** cut-out to the plate edge and the open notch **13.96 mm**, screw holes to the edges 22.06 mm, flange to the edges 8.81 mm; cut-out to the fan openings 17.5 mm; screw holes to the fan openings **9.39 mm** and to the fan screw holes 17.9 mm; **flange to the fan frames 5.14 mm** (the tightest; the flange is a reference outline, it is not cut); flange to the case corner arc: far (the flange top is at Y 235.1, the arc starts at Y 280.3); to the access hole: far. The screw holes are 4.65 mm from their own cut-out ends, which is fixed by the data sheet.
+- **Strip strength gets better, not worse:** the old notch left a 27.6 mm strip. The C14 hole leaves **two 13.96 mm ribs**, about 93 % of the in-plane bending stiffness of a solid strip (ESTIMATE). The weakest sections of the right finger are now only the two fan openings (2 x 4.8 mm). The notch floor and the 27.6 mm neck are gone.
+- **The old notch is kept as an option:** `pn_enable = true` (and `c14_enable = false`; the build warns if both are on) brings back the 25 x 20 notch at Y 221.5.
+- `verify.py` now checks the C14 hole (one closed 19.7 x 27.2 contour, two O3.5 holes on 40 mm centres), that the plate edge is unbroken beside it (no notch), the webs to the fans and edges, and the corner keep-out. The plate is still **one connected piece** (flood fill on a 0.5 mm grid, left and right wings joined by the front strip). The cut file has **27** closed contours (24 before: the notch was part of the outline, the C14 adds three).
+- Everything else is unchanged: both fans, the merged keyboard slot, the corner keep-out.
 
 ## What changed in v0.10
 
@@ -55,7 +66,7 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 - **Open area for the BC-250 case.** A U-shaped notch from the hinge-side edge, 13.5 x 7 in (342.9 x 177.8 mm), centred left to right. It is open to the edge, not an enclosed hole. For reference, the nyacom case measured from its STLs is 339 x 175 mm (length x width) ([repo notes](../../docs/archive/closed-case-apache-nyacom/HARDWARE-SINGLE.md)), so it clears the opening by about 2 mm per side if it lies flat. The opening does not depend on those numbers.
 - **Port column rotated 90 degrees** and moved into the upper-left strip (47.6 mm wide). Seven items, evenly spaced 24 mm apart: Ethernet, 2 x USB 3.0, DisplayPort, 2 x USB 2.0, and the power switch.
 - **Power button hole** (16 mm, see Power switch).
-- **Power-cable notch** in the right edge, in the middle of the high-Y half.
+- **Power-cable notch** in the right edge, in the middle of the high-Y half (v0.3 to v0.10; replaced by the C14 inlet in v0.11).
 - **Exhaust fan openings**, in the right strip (two from v0.6, fan #2 in the upper right corner from v0.7).
 - **Rear riser slot** is now 11 x 2 in (279.4 x 50.8 mm) and merges with the open notch.
 - Keyboard moved 6 mm closer to the front edge (front margin 12 to 6 mm). The storage access hole moved forward and got shorter. (v0.9 moved its front edge to Y 28.)
@@ -66,14 +77,14 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 |---|---|
 | [`lip-plate.scad`](lip-plate.scad) | Parametric OpenSCAD source. All dimensions are named parameters at the top. |
 | [`export/lip-plate.stl`](export/lip-plate.stl) | The slab with the rear pockets (keystone relief and nut traps). For printing. |
-| [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | **Single-layer through-cut profile**, 1:1 in mm: outline, U-notch, merged opening, ports, screw holes, switch, fan, power notch. 19 closed contours, no islands. For laser, CNC, waterjet, or a paper template. |
+| [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | **Single-layer through-cut profile**, 1:1 in mm: outline, U-notch, merged opening, ports, screw holes, switch, fans, C14 inlet. 19 closed contours, no islands. For laser, CNC, waterjet, or a paper template. |
 | [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets (keystone relief and nut traps), 1:1 in mm. Only for printing or a two-layer stack. |
 | [`export/lip-plate-backer.dxf`](export/lip-plate-backer.dxf), [`.svg`](export/lip-plate-backer.svg) | Backer sheet for a two-layer stack: the cut profile with the pockets cut through. |
 | [`export/preview.png`](export/preview.png) | Labelled top view. |
 | [`preview.py`](preview.py), [`build.sh`](build.sh) | `build.sh` rebuilds everything in `export/`. `preview.py` draws the preview from the exported SVG and the `.scad` parameters. |
 | [`verify.py`](verify.py) | Run by `build.sh`: checks that the cut SVG has both fan openings and all eight fan screw holes, that the keyboard slot exists with the right size and position, , that the slot and the access hole are one merged opening, that the 8 mm front strip is intact along the whole slot, and that the plate is one connected piece at the expected positions. |
 | [`render-3d.scad`](render-3d.scad) | Render helper only (not an export): adds red FAN 1 / FAN 2 rings and labels and a green keyboard-slot outline and label for the 3D picture. |
-| [`export/render-3d-v10.png`](export/render-3d-v10.png) | Labelled 3D view with FAN 1 / FAN 2 rings and the keyboard-slot outline. |
+| [`export/render-3d-v11.png`](export/render-3d-v11.png) | Labelled 3D view with FAN 1 / FAN 2 rings, keyboard-slot outline, and C14 inlet. |
 
 ## Frame and size
 
@@ -91,6 +102,8 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 | Ethernet | Default: a generic Cat6 keystone jack, **ASIN TBD**. Option: **Maixbomr Ma-194** 2-pack, 90 degree Cat6 RJ45 panel-mount cable, 30 cm, $9.39 | 1 (or 1 of the 2-pack) | Default has no listing. Option: [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) |
 | Exhaust fans | **Noctua NF-A4x10 FLX**, 40 x 40 x 10 mm, **12 V**, 3-pin, 4500 rpm (3700 rpm and 12.9 dB(A) with the supplied Low-Noise Adaptor), hole pitch 32 x 32 mm, 0.05 A max (0.022 A typical), $15.95 each | 2 | [Amazon B009NQLT0M](https://www.amazon.com/dp/B009NQLT0M) |
 | Fan Y-cable | **Noctua NA-SYC2**, two 3-pin Y-cables, 115 mm, set of 2 | 1 set | [Amazon B00KG8KCK4](https://www.amazon.com/dp/B00KG8KCK4), $6.99 on the Amazon listing ($9.95 plus shipping at Newegg, sold by Noctua) |
+| Power inlet | **uxcell** IEC C14 panel-mount power inlet, screw-mount flange (Schurter 6061 style), cut-out 27.0 x 19.5 mm (cut at 27.2 x 19.7), holes 40 mm apart | 1 | [Amazon B0FC5QWD5K](https://www.amazon.com/dp/B0FC5QWD5K), $9.29 |
+| Power inlet (optional alternative) | **Schurter 6162.0159** C14 panel inlet, screw-mount flange | 1 (optional) | [Amazon B00DEFIQ3G](https://www.amazon.com/dp/B00DEFIQ3G), $6.19 |
 
 Set `eth_style = "keystone"` (default) or `"panel"` in `lip-plate.scad`. The Maixbomr listing gives **no flange or hole sizes**, so the `"panel"` option is a pure ESTIMATE until the part arrives. The angle style (Right, Down, Up) only changes where the cable goes, not the cutout.
 
@@ -109,7 +122,8 @@ The test plate is one **1/8 in (3.175 mm)** acrylic or similar sheet, **17-1/4 Ã
 | Port 4: USB 2.0 panel (StarTech) | 23.8, 179 | body 15.5 (X) x 8.0 (Y), holes at X = 23.8 +/- 15 | holes: datasheet. Body: **ESTIMATE** |
 | Port 5: USB 2.0 panel (StarTech) | 23.8, 155 | same | same |
 | Port 6: power button (U16F5) | 23.8, 131 | round hole O16.2 (`sw_hole_d` 16 + 0.1 clearance per side). Head O18 is drawn on the preview and is not cut | Hole and head from the listing |
-| Power-cable notch (right edge) | X 418.15 to 438.15, Y 208.96 to 233.96 | 25 (Y) x 20 (X), R3 inner corners | **ESTIMATE** |
+| **IEC C14 panel inlet** (right strip, closed hole, v0.11) | centre **414.34, 210.14**. Cut-out X 404.49 to 424.19, Y 196.54 to 223.74. Screw holes at (414.34, 190.14) and (414.34, 230.14) | 19.7 (X) x 27.2 (Y) cut-out, R2 corners; 2 x O3.5 on 40 mm centres along Y; flange about 50 x 30 (reference only) (`c14_*`) | Cut-out and holes from the Schurter 6061 data sheet. Position and flange size **ESTIMATE** |
+| Old power-cable notch (off by default) | X 418.15 to 438.15, Y 208.96 to 233.96 (`pn_enable = true`) | 25 (Y) x 20 (X), R3 inner corners | **ESTIMATE** |
 | Exhaust fan #1 opening | centre 414.3, 160 | O38 opening, 4 holes O3.4 at 32 mm pitch (X 398.3 / 430.3, Y 144 / 176) | **ESTIMATE** (the Noctua hole pitch, 32 mm, is from its data sheet) |
 | Exhaust fan #2 opening (**upper right corner**) | centre 414.34, **260.275** | O38 opening (Y 241.275 to 279.275), 4 holes O3.4 (X 398.34 / 430.34, Y 244.275 / 276.275). Frame Y 240.275 to 280.275 | same. `fan2_x`, `fan2_y` |
 | Case corner arc (not cut) | arc centre 423.15, 280.275, radius 12, from (435.15, 280.275) round to (423.15, 292.275) | wall inset 3 from the plate edge | **ESTIMATE** (`case_corner_r`, `case_wall_inset`) |
@@ -131,10 +145,10 @@ Nothing overlaps. The tight spots, so you can decide:
 | Keyboard slot and the storage access hole | **No web: one opening.** The hole (X 99.075 to 339.075) opens straight out of the slot top (Y 20.70), and the slot sticks out 29.2 mm past each side of it. The plate ledge beside the hole at the steps is 29.2 mm wide at Y 20.7 | The step is the keying |
 | Keyboard slot and the left and right edges | **69.85 mm** each side | |
 | Keyboard slot and the riser slot / open notch | 66.5 mm (riser slot front edge Y 87.15) | |
-| Keyboard slot and the ports, power button (X 23.8, Y 131), fans, power notch | 100 mm or more | The slot is in front of all of them (fan #1 frame bottom Y 140, button hole bottom Y 122.9, ports and keystone pockets Y 140 and up). No overlap with the keystone relief or nut traps (all rear pockets are Y 120 and up) |
+| Keyboard slot and the ports, power button (X 23.8, Y 131), fans, C14 inlet | 100 mm or more | The slot is in front of all of them (fan #1 frame bottom Y 140, button hole bottom Y 122.9, ports and keystone pockets Y 140 and up). No overlap with the keystone relief or nut traps (all rear pockets are Y 120 and up) |
 | Keyboard slot and the keyboard length | slot 298.45 mm, keyboard 295.99 mm: **1.2 mm** of play at each end | Along X |
 | Plate left of the opening | 69.85 mm (Y 8 to 20.7, slot end), 99.1 mm (Y 20.7 to 87.15), 79.4 mm (Y 87.15 to 117.5), then the 47.6 mm strip | Solid, no thin web apart from the front strip. |
-| Plate right of the opening | 99.1 mm, 79.4 mm, then 47.6 mm (27.6 mm at the power notch) | Same. |
+| Plate right of the opening | 99.1 mm, 79.4 mm, then 47.6 mm (13.96 mm each side of the C14 hole) | Same. |
 | Keyboard support (laid flat) | The keyboard's front edge (footprint Y 6 onward) rests on only **2 mm** of the front strip (Y 6 to 8). The rest of its front edge hangs over the slot. It sits on a 28 mm ledge on each side (X 71.08 to 99.075, Y 20.7 to 87.15), plus 8.3 mm side ledges up to Y 117.5 | Laid flat, the keyboard bridges the slot and the opening between the side ledges. It is rigid, so this should still be fine. Check the rocking. |
 | Keyboard overhang | **The keyboard's rear 20.5 mm (and its raised hump) hangs over the opening.** | Front margin is 6 mm (was 12 in v0.2). |
 | Keying features | Keyboard footprint unchanged. The step at Y 87.15 and the side ledges are intact. `kb_rails` rails (print only, X 67.58 to 70.08 on the left and 368.07 to 370.57 on the right, Y 6 to 115.5) stand on solid plate | |
@@ -144,14 +158,16 @@ Nothing overlaps. The tight spots, so you can decide:
 | Button hole and the USB 2.0 above it | **10.3 mm** to the flange outline (USB at Y 155, button at Y 131), 11.8 mm to the body cutout, 9.4 mm to the head circle | Well above `min_web` (3) |
 | Top port (Ethernet pocket) and the top edge | 10.5 mm | |
 | Fan holes and the strip edges | 6.1 mm each side (4.8 mm beside each O38 opening) | A 40 mm fan is the largest that fits in the 47.6 mm strip. Same for fan #1 and #2. Bigger fans need a different spot (see open questions). |
-| Fan #1 and fan #2 | **62.3 mm** of plate between the O38 openings (Y 179 to 241.275), carrying only the power notch | |
-| Fan #2 and the power-cable notch | **7.6 mm** from the opening to the notch corner (X 418.15, Y 233.96) | Above `min_web` (3). The notch is X 418.15 to 438.15, Y 208.96 to 233.96 |
+| Fan #1 and fan #2 | **62.3 mm** of plate between the O38 openings (Y 179 to 241.275), carrying the C14 inlet | |
+| C14 inlet and the fans | cut-out **17.5 mm** from each fan opening. Screw holes **9.39 mm** from the nearest opening, 17.9 mm from the nearest fan screw hole. Flange (50 x 30, not cut) **5.14 mm** from each fan frame | At least `c14_min_web` (5) everywhere |
+| C14 inlet and the plate edges | cut-out **13.96 mm** from the right edge and from the open notch, screw holes 22.06 mm, flange 8.81 mm | The inlet is centred in the 47.6 mm strip. A closed hole, not a notch |
+| C14 inlet and the case corner arc / access hole | far: flange top Y 235.1 vs arc start Y 280.3; the access hole is at the front (Y 8 to 87) | No conflict |
 | Fan #2 and the top (hinge) edge | **16.0 mm** from the opening (Y 279.275) to the plate top (Y 295.275). Frame top 15 mm | Above the 8 mm aim |
 | Fan #2 and the case corner arc | **9.9 mm** from the opening and **4.6 mm** from the nearest screw hole (the upper right one, X 430.34, Y 276.275, to the arc end at 435.15, 280.275). The whole 40 mm frame stays below the arc start (Y 280.275) | Both above `min_web`. **Frame to the assumed straight wall (X 435.15): 0.8 mm, opening 1.8 mm, nearest hole 3.1 mm** if the 3 mm inset is real (opening 1.8 mm for fan #1 too). ESTIMATE, measure the case |
-| Right strip strength | Through either fan centre: 2 x 4.8 mm of plate, which is about **49 %** of the in-plane bending stiffness of a solid 47.6 mm strip (ESTIMATE from a rib calculation). Beside the power notch 27.6 mm of 47.6 mm remains | In v0.6 fan #2 sat in the plate body. Now it is in the finger, so the finger has three weak sections (fan #1, the power notch, fan #2). Fan #2 is near the free tip and carries little bending load. See the finger row below |
-| Power notch and fan #1 / fan #2 | 29 mm of plate between the notch and the fan #1 frame. 7.6 mm between the notch corner and the fan #2 opening (6.3 mm to its frame, which is X 394.34 to 434.34, Y 240.275 to 280.275) | |
-| Power notch and the opening | 27.6 mm of plate left | The right strip is 47.6 mm wide, so this is a 27.6 mm strip beside the notch. |
-| Right strip as a whole | 177.8 mm long, 47.6 mm wide, 27.6 mm at the notch | **Fragile.** It is a long free-standing finger beyond the front body of the plate, now with fan #2 near its tip: the tip beyond the notch (Y 234 to 295) hangs on 27.6 mm of plate, then two 4.8 mm webs beside fan #2. It rests on the case lip. Printed in PETG it will flex. Consider a brace if it feels weak, or print it two layers thick. |
+| Right strip strength | Through either fan centre: 2 x 4.8 mm of plate, which is about **49 %** of the in-plane bending stiffness of a solid 47.6 mm strip (ESTIMATE from a rib calculation). Through the C14 hole two 13.96 mm ribs remain, about 93 % (ESTIMATE) | The finger has two weak sections (fan #1 and fan #2). The old 27.6 mm notch neck is gone. Fan #2 is near the free tip and carries little bending load. See the finger row below |
+| C14 inlet and fan frames | 5.14 mm between the flange outline and each fan frame (Y 180 and Y 240.275) | The screw holes are 9.39 mm from the openings |
+| C14 inlet and the open notch | 13.96 mm of plate between the cut-out and the open notch, 22 mm to the screw holes | The strip stays 47.6 mm wide beside the inlet apart from the hole |
+| Right strip as a whole | 177.8 mm long, 47.6 mm wide, 2 x 13.96 mm ribs at the C14 hole, 2 x 4.8 mm at each fan | **Fragile.** It is a long free-standing finger beyond the front body of the plate, with three holes (fan, C14, fan). The weakest sections are the fans. It rests on the case lip. Printed in PETG it will flex. Consider a brace if it feels weak, or print it two layers thick. |
 
 ## Parameters (top of `lip-plate.scad`)
 
@@ -167,7 +183,8 @@ Nothing overlaps. The tight spots, so you can decide:
 | Ethernet | `eth_style` ("keystone" or "panel"), `eth_pitch`, `eth_cut_w`, `eth_cut_l`, `eth_nut_af` | keystone |
 | Power button (top of the file) | `sw_hole_d`, `sw_head_d`, `sw_nut_relief`, `sw_nut_af` | 16, 18, false, 19 |
 | Powerpole (OFF by default) | `pp_enable` (false), `pp_count`, `pp_style` ("round" or "slot"), `pp_hole_d`, `pp_slot_w`, `pp_slot_h`, `pp_mount_d`, `pp_mount_pitch`, `pp_slot_rot`, `pp_x_in`, `pp_y`, `pp_pitch` | false, 1, "round", 28.6, 14, 26, 3.4, 36, 0, 23.8, 55, 34 |
-| Power notch | `pn_w`, `pn_d`, `pn_y`, `pn_r` | 25, 20, 221.5, 3 |
+| C14 inlet (v0.11) | `c14_enable`, `c14_w`, `c14_h`, `c14_hole_d`, `c14_hole_pitch`, `c14_rot`, `c14_r`, `c14_flange_l`, `c14_flange_w`, `c14_min_web`, `c14_x`, `c14_y` | true, 27.2, 19.7, 3.5, 40, 90 (long axis along Y), 2, 50, 30, 5, strip centre (414.34), halfway between the fan frames (210.14) |
+| Old power notch (off by default) | `pn_enable`, `pn_w`, `pn_d`, `pn_y`, `pn_r` | false, 25, 20, 221.5, 3 |
 | Fan(s) | `fan_count`, `fan_size`, `fan_pitch`, `fan_open_d`, `fan_screw_d`, `fan_x`, `fan_y0`, `fan2_x`, `fan2_y` | **2**, 40, 32, 38, 3.4, strip centre (414.34), 160, strip centre (414.34), `case_cy - fan_size/2` = 260.275 |
 | Case corner keep-out | `case_corner_r`, `case_wall_inset` | 12, 3 (both ESTIMATE) |
 | Keyboard | `kb_w`, `kb_d`, `kb_h`, `kb_front_margin`, `kb_rails` | 295.99, 131.95, 20.97, 6, false |
@@ -176,7 +193,7 @@ Nothing overlaps. The tight spots, so you can decide:
 | Keyboard storage slot | `kb_slot_enable`, `kb_slot_w`, `kb_slot_l`, `kb_slot_x`, `kb_slot_y`, `kb_slot_r` | true, 12.7, 298.45, `plate_w / 2` (219.075, the slot centre), `kb_front_strip + kb_slot_w / 2` = 14.35 (the slot centre, derived; a number overrides), 2 |
 | Slot front strip and merge (v0.10) | `kb_front_strip`, `kb_merge_web` | 8, true. `kb_merge_web = false` keeps the web and uses `access_y` (28) |
 
-Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1 is at (`fan_x`, `fan_y0`) and fan #2 at (`fan2_x`, `fan2_y`); override `fan2_y` with a number to move it. The script prints a warning if a fan opening is within `min_web` of the plate edges, the other fan, the power-cable notch or the case corner arc, if a fan crosses the notch floor, or if a frame corner would hit the arc.
+Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1 is at (`fan_x`, `fan_y0`) and fan #2 at (`fan2_x`, `fan2_y`); override `fan2_y` with a number to move it. The script prints a warning if a fan opening is within `min_web` of the plate edges, the other fan, the C14 inlet or the case corner arc, if a fan crosses the notch floor, or if a frame corner would hit the arc.
 
 ## Power switch
 
@@ -236,9 +253,18 @@ An ATX 24-pin breakout board inside the case could give fused 12 V (and 5 V) out
 - Fallback boards with 5 A fuses and the Powerpole parts (Powerwerx PanelPole2, PPH-12 fuse holder) are listed under Optional / future parts in [HARDWARE.md](../../docs/HARDWARE.md).
 
 
-## Power-cable notch
+## Power inlet (IEC C14, v0.11)
 
-The PSU is the Apevia ITX-PFC500W FlexATX supply inside the nyacom case; its inlet is an IEC C14, so the cord end is a C13 connector. The notch (25 wide x 20 deep, ESTIMATE) lets that cord cross the plate edge. Check it against the real cord end and strain relief.
+The PSU is the Apevia ITX-PFC500W FlexATX supply inside the nyacom case; its inlet is an IEC C14, so its cord end is a C13 connector. The plate now carries a **panel-mount C14 inlet** (uxcell B0FC5QWD5K, a Schurter 6061-style screw-mount inlet) in the right strip, so the plate has a normal mains socket and a wall cord plugs into it. The cut-out is a closed hole of 27.2 x 19.7 mm with two O3.5 screw holes 40 mm apart (c14_* parameters, position X 414.34, Y 210.14).
+
+> **MAINS VOLTAGE HAZARD.** This wiring carries 120 / 230 V AC. Only wire it if you are confident working with mains, with the cord unplugged. Insulate every tab, keep the ground connected, and follow your local rules. If in doubt, have a qualified person do it.
+
+- **Why a screw-mount flange:** the plate is 3.175 mm (1/8 in) thick. Snap-in C14 inlets are made for thin panels (about 1 to 2 mm) and will not hold in a plate this thick. A flange inlet is held by its two screws (M3, 3.5 mm holes, 40 mm apart), not by its snap-in clips. Use screws long enough for 3.175 mm plus the flange, and nuts or captive threads under the plate.
+- **Wiring:** take a 90 degree C13 cord (the C13 end goes into the PSU inlet, as before) and cut its other end. Splice that cut end to the inlet tabs: **live and neutral to the two outer tabs, the green or green/yellow ground wire to the PE tab** (check the marking on the inlet: L, N and the earth symbol). Insulate each tab with a boot or heat shrink, and add strain relief to the cord inside the case. Keep the tabs and wires away from the fans and the plate edge.
+- **Terminal type is unconfirmed:** the uxcell listing does not say whether the tabs are solder, 4.8 mm or 6.3 mm quick-connect. Check the parts when they arrive (check the Schurter 6162.0159 alternative too if you use it).
+- **Depth behind the plate:** the inlet body and its tabs stand below the plate, around 20 to 30 mm (ESTIMATE, not in the listing). Check there is room inside the case, away from the keyboard slot and the fans.
+- **Optional alternative:** the Schurter 6162.0159 (Amazon B00DEFIQ3G, $6.19) is another screw-mount C14 inlet. Check its cut-out against 27.2 x 19.7 before using it in place of the uxcell one.
+- The old 25 x 20 notch is still in the file (`pn_enable = true`).
 
 ## Dimension sources
 
@@ -246,6 +272,7 @@ The PSU is the Apevia ITX-PFC500W FlexATX supply inside the nyacom case; its inl
 - **USB 3.0 keystone:** the product link could not be opened, so the standard keystone opening applies. Sources: [Delock](https://www.delock.com/infothek/Keystone_Modulabmessungen/keystone_kompatibilitaet_e.html) (14.9 x 19.2), [CommScope KJ](https://www.alldataresource.com/products/commscope-1-2291217-3-kj-series-keystone-modular-jack-8-position-category-5e-unshielded-utp-white) (14.79 x 19.31, 1.6 mm panel), [KapyCAD](https://kapycad.com/en/academy/standards/keystone-and-wall-plates) (summarizing a manufacturer drawing: body 17.45 wide over the wings, 22.1 long over the latch, latch and hook 1.6 mm apart). Typical USB 3.0 keystone listings, such as [Apoi B07XY7JMWH](https://www.amazon.com/dp/B07XY7JMWH), say they fit standard keystone plates and need about 1 in of room behind.
 - **DisplayPort.** The fetched MysRuida listing (title, price, 1 ft, "Panel Mount", "Screw Panel Mount Cord") gives **no flange size or screw pattern**. The values are from comparable parts: [Delock 85123](https://www.delock.com/produkt/85123/merkmale.html) (mounting opening ca. 18 x 7 mm, screw pitch ca. 27 mm, #4-40) and [Delock 87097](https://www.delock.com/produkt/87097/merkmale.html) (M3, 27 mm screw distance). The flange outline (35 x 12 mm) is a guess and is drawn in the preview only.
 - **Ethernet panel option.** [Maixbomr B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7) lists no dimensions. The 25 mm screw pitch comes from other screw-ear RJ45 panel cables: [VPI](https://www.vpi.us/cat6-panel-mount-extension-cable/cat6-panel-mount-cable-v2-1990) (4-40 screws 25 mm apart, jack body 33.5 x 35.3 x 20.5 mm) and [Adafruit 909](https://www.adafruit.com/product/909). The 14.5 x 16.5 mm cutout is a guess.
+- **C14 inlet:** the Schurter 6061 series data sheet and the [uxcell B0FC5QWD5K](https://www.amazon.com/dp/B0FC5QWD5K) listing: rectangular cut-out 27.0 +0.2 x 19.5 +0.2 mm, two mounting holes on 40 mm centres, flange about 50 x 30 mm. The terminal type and body depth are not on the listing (unconfirmed). Amazon is not readable from the build box, so the sizes are the owner's, taken from the data sheet.
 - **Keyboard:** [Logitech MX Keys Mini data sheet](https://www.logitech.com/content/dam/logitech/en/business/pdf/mx-keys-mini-for-business-data-sheet-w11.pdf): 295.99 x 131.95 x 20.97 mm, 506.4 g.
 - **Riser slot, access hole, port column position, corner radius:** no source. ESTIMATE.
 
@@ -259,7 +286,7 @@ Everything not taken directly from a data sheet or from the owner:
 4. The whole Ethernet `"panel"` option. The default Ethernet keystone uses the standard opening.
 5. That the USB 3.0 keystone is a standard-body jack.
 6. The power button nut size (19 mm across flats, M16 x 1) and the thread length through the plate. The 16 mm hole and 18 mm head are from the listing.
-7. The power-cable notch (25 x 20, position).
+7. The C14 inlet position (Y 210.14, between the fans), the flange size (about 50 x 30), the 5 mm web target, and the terminal type and depth of the inlet. The cut-out (27.2 x 19.7) and the 3.5 mm holes at 40 mm are from the data sheet. The old notch (25 x 20) is off by default and was an ESTIMATE.
 8. The fan openings: 40 mm, O38 opening, M3-class screw holes, positions (Y 160 and Y 260.275). The 32 mm pitch is from the Noctua data sheet. The case corner radius (12) and wall inset (3) in the upper right. The Arctic header rating for the total fan draw (1 A assumed), and whether the tach signals conflict.
 8b. The keyboard slot position (centre X 219.075, Y 14.35) and its 12.7 mm width. The 11.75 x 0.5 in size is the owner's. The width leaves only 2.5 mm (0.1 in) over a 0.4 in keyboard, so it may need **+0.5 mm or so** (`kb_slot_w`). The slot also depends on the keyboard's real thickness where it passes through the plate (see Keyboard storage). In v0.10 the web to the access hole is removed (the step at X 99.075 and X 339.075 is the keying), and the 8 mm front strip is an ESTIMATE of how thin it can be.
 9. The rear riser slot's exact outline and position. The 11 x 2 in size is from the owner, but the hump's outline is not published.
@@ -315,7 +342,7 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
 7. Reach the storage through the merged opening under the keyboard and check you can still pull out the stored cables.
 7a. Stand the keyboard on its long edge in the keyboard slot, hump edge down. It should slide in and out without forcing, and about 0.5 in should stick up. Check the free depth below the plate (the keyboard goes about 4.5 in down). If it binds, raise `kb_slot_w` by 0.5 mm. Check the step at X 99.1 and X 339.1 (Y 20.7) against the keyboard's riser / battery, and flex the front strip by hand: it should not twist.
-8. Route the AC cord through the power notch and mount both fans. Check the fan holes against the real Noctua fans, and that the Y-cable reaches both fans beneath the bezel.
+8. Wire the C14 inlet (mains hazard, cord unplugged), screw it to the plate, plug the C13 cord into the PSU, and mount both fans. Check the fan holes against the real Noctua fans, and that the Y-cable reaches both fans beneath the bezel. Check the inlet tabs and cord have room below the plate.
 9. Write the real numbers back into the parameters and remove the ESTIMATE marks.
 
 ## Fabrication
@@ -361,3 +388,4 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 10. **Case corner radius and wall inset (upper right).** What is the inside radius of the case wall corner, and how far is the inner wall from the plate edge? The defaults (12 and 3, `case_corner_r`, `case_wall_inset`) are guesses. With an inset of 3 the 38 mm opening is only 1.8 mm from the wall. If the wall is closer to the plate edge, fan #2 (and fan #1) may need to move left, but the 47.6 mm strip leaves no room to move a 40 mm fan sideways.
 11. **Keyboard slot fit:** what is the real keyboard thickness where it passes through the plate (about 0.5 in below its top edge), which edge goes down, and is there 4.5 to 4.7 in of free depth below the plate inside the case? Is 12.7 mm enough, or should the slot be 13.2 mm?
 12. **What does "keyed to 1 inch for 11 7/8" mean?** The owner first said the slot must be "keyed" to 1 inch for 11 7/8 in for the keyboard riser / battery, then said the overall length stays 11.75 in (298.45 mm), then scribbled out the web between the slot and the access hole (see the v0.9 render) and said "if you remove that with the right measurements it should work". v0.10 does that: the merged opening IS the key, 1 in or more deep behind the slot. Open: (a) is 11 7/8 in (301.6 mm) a length, a typo or a rough number? (b) must the wide part behind the slot be limited to about 1 in deep (Y 20.7 to 46.1), rather than the whole 240 mm wide access hole? (c) is the keyboard's riser / battery bump at one end only (a keyed slot, wider at one end)? A separate variant with a 1 in wide, 100 mm long keyed end exists in the working files, not in this release.
+13. **C14 inlet:** which terminals does the uxcell B0FC5QWD5K have, how deep is the body below the plate, and does the flange screw pattern really match 40 mm? Check the part against the 27.2 x 19.7 cut-out and the 3.5 mm holes before cutting the plate.

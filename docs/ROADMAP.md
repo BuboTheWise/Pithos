@@ -26,3 +26,7 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 - **Arch behavior stays the reference.** Multi-distro work must not change the CachyOS path.
 - **Offline-capable.** Anything needed to rebuild a box should be archivable.
 - **Mark what's unproven.** Use [UNVERIFIED] until a hardware report confirms it.
+
+## Ideas under development
+
+Notes that are not yet projects live in [docs/ideas/](ideas/README.md). They are untested, may change or be dropped, and are not part of the supported Pithos build.

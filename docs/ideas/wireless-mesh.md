@@ -63,13 +63,37 @@ iw list
 iw list | rg -A 12 'Supported interface modes'
 ```
 
-If `mesh point` is missing, 802.11s will not come up on that stick. If `IBSS` is missing, ad-hoc will not. Station-only chips are common. The board has one USB story already in the BOM; a mesh stick is **extra hardware**, untested.
+If `mesh point` is missing, 802.11s will not come up on that stick. If `IBSS` is missing, ad-hoc will not. Station-only chips are common. Also read **valid interface combinations** in the same `iw list` dump (see below).
+
+## One USB adapter per box (the practical constraint)
+
+Each Pithos box, as built today, has **one USB Wi-Fi adapter** in this idea (the board has no onboard radio; a first stick is already extra hardware). That is **one radio**.
+
+With **one radio** a box **cannot** be a mesh node and also serve a client network or hotspot **cleanly**:
+
+- One radio on **one channel** shares airtime between **receiving** from a neighbour and **forwarding** (or talking to a phone/laptop). That **cuts throughput again at each hop**, on top of the half-duplex hit already in the table below.
+- A mesh backhaul and a hotspot on the same radio compete for the same air. It is possible on some drivers; it is not a good client experience.
+
+A **second adapter per box** is the **suggested upgrade for any mesh experiment** (idea note only — **not** a line in the supported [HARDWARE.md](../HARDWARE.md) BOM). Then:
+
+- Radio A carries the **mesh backhaul** on a **dedicated channel**, ideally **5 GHz**.
+- Radio B **serves clients or a hotspot** (2.4 GHz is fine for phones).
+
+Two radios make this much easier. Check both sticks with `iw list`. Do not invent a model number here.
+
+Some drivers advertise **concurrent** mesh plus AP or station on **one** adapter. Builders must check `iw list` for **valid interface combinations** (kernel VIF docs: [mac80211 vif](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html)). Typical print looks like `#{ managed } <= 1, #{ AP, mesh point } <= 1, … #channels <= 1`. If `#channels <= 1`, both faces **share one channel and one airtime budget**. That **works, but it is slow**. Treat it as a lab trick, not a plan for a hall full of phones.
+
+```fish
+iw list | rg -A 20 'valid interface combinations'
+```
 
 ## Performance (typical, not Pithos)
 
 | Fact | What to take from it |
 |---|---|
 | Half duplex, one channel | A relay hop costs about **half** the airtime of a one-hop link, before contention. |
+| One radio doing mesh + clients | Receive and forward (or hotspot) **share the same airtime again**. Worse than mesh-only. |
+| Two radios (suggested) | Backhaul on one channel (ideally 5 GHz), clients on the other. Still wireless, still below 1GbE, but the hops do not also pay for the hotspot. |
 | Shared medium | Neighbours, DFS, and the 2.4 GHz mess all steal time. Latency jumps. |
 | Typical useful one-hop | Roughly **100–400 Mbit/s** on 802.11n/ac class radios in the real world — **not** the PHY sticker, **not** measured here. |
 | vs BC-250 1GbE | Copper wins for the 35B worker. Wireless is for when copper cannot run. |
@@ -93,7 +117,7 @@ iw phy
 iw list | rg -A 12 'Supported interface modes'
 ```
 
-Need `mesh point` for 802.11s, `IBSS` for ad-hoc. Stop if both are missing.
+Need `mesh point` for 802.11s, `IBSS` for ad-hoc. Stop if both are missing. Also dump `valid interface combinations` (one-radio mesh+AP is only interesting if the driver lists it, and even then `#channels <= 1` means it is slow).
 
 ### 2. Two boxes, 802.11s with SAE
 
@@ -151,6 +175,16 @@ sudo ip addr add 10.250.1.1/24 dev bat0
 
 Ask: does a box that cannot hear the head still reach it through the middle node? What did iperf3 do on two hops vs one?
 
+### 5. One adapter vs two adapters
+
+Same two (or three) boxes, same SAE mesh, same iperf3 and Ollama timing as §3.
+
+**A. One stick per box.** Mesh only, then (if `iw list` allows it) mesh + AP or station on that same radio. Record Mbit/s and RTT for: (i) mesh-only one hop, (ii) mesh-only two hops, (iii) mesh+AP with a laptop on the hotspot while iperf3 runs on the backhaul.
+
+**B. Two sticks per box.** One phy on 5 GHz mesh backhaul, the other as AP/hotspot (or station). Repeat (i)–(iii). The hotspot load should hurt A much more than B.
+
+Write down phy names (`phy0` / `phy1`), channels, and whether `#channels <= 1` was the one-radio case. That table decides whether a second adapter is worth the USB port for a real experiment. **Not measured on Pithos yet.**
+
 ## Security (non-negotiable)
 
 - **Mesh joins must be authenticated.** SAE on 802.11s. No open SSID, no open IBSS.
@@ -161,7 +195,7 @@ Ask: does a box that cannot hear the head still reach it through the middle node
 
 - Not a replacement for Cat6 or a switch.
 - Not a claim that 802.11s, SAE or batman-adv already run on Pithos.
-- Not a shopping list of USB adapters.
+- Not a shopping list of USB adapters. A **second** stick is the suggested extra for a mesh experiment; it is not in the supported BOM.
 - Not LoRa / Meshtastic (that is roadmap gap 5: short text, extra radio).
 
 ## Related
@@ -174,7 +208,7 @@ Ask: does a box that cannot hear the head still reach it through the middle node
 
 Checked 2026-12-03. Kernel and `iw` docs unless noted.
 
-- Linux wireless: [modes](https://wireless.docs.kernel.org/en/latest/en/users/documentation/modes.html), [iw](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html), [VIF IBSS and mesh](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html), [driver table](https://wireless.docs.kernel.org/en/latest/en/users/drivers.html), [ath10k mesh / SAE](https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath10k/mesh.html), [P2P howto](https://wireless.docs.kernel.org/en/latest/en/developers/p2p/howto.html).
+- Linux wireless: [modes](https://wireless.docs.kernel.org/en/latest/en/users/documentation/modes.html), [iw](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw.html), [VIF IBSS, mesh, and combinations](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html), [driver table](https://wireless.docs.kernel.org/en/latest/en/users/drivers.html), [ath10k mesh / SAE](https://wireless.docs.kernel.org/en/latest/en/users/drivers/ath10k/mesh.html), [P2P howto](https://wireless.docs.kernel.org/en/latest/en/developers/p2p/howto.html). `iw list` “valid interface combinations” is the check for concurrent mesh+AP on one radio (`#channels <= 1` means shared airtime).
 - [batman-adv](https://docs.kernel.org/networking/batman-adv.html) (kernel).
 - rtw88 mesh-point removal (linux-wireless, Mar 2024): the driver had advertised mesh point during development; that mode was dropped because it did not work. Confirm on the stick with `iw list`.
 - Throughput/hop: qualitative only (half-duplex single-channel mesh). **No Pithos numbers.**

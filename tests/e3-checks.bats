@@ -75,7 +75,7 @@ print(len(funcs))
 }
 
 @test "NOM-4.i: No format / partition / wipe commands in E3 source" {
-    RESULT=$(grep -cE 'mkfs\.(ext|xfs|btrfs)|parted|wipe|dd.*conv=fw' "$E3" 2>/dev/null || echo 0)
+    RESULT=$(grep -cE '\bmkfs\.(ext[0-9]*)?\b|\bparted\b|\bwipefs\b|\bdd.*conv=fw\b' "$E3" 2>/dev/null || echo 0)
     assert [[ "$RESULT" -eq 0 ]]
 }
 

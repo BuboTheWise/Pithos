@@ -30,7 +30,21 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 
 ## Ideas under development
 
-Notes that are not yet projects live in [docs/ideas/](ideas/README.md). They are untested, may change or be dropped, and are not part of the supported Pithos build.
+Notes that are not yet projects live in [docs/ideas/](ideas/README.md). They are untested, may change or be dropped, and are not part of the supported Pithos build. Current notes include a Tesla P40 add-on and [nodes that detect each other and their roles](ideas/node-roles-and-discovery.md).
+
+## Efficiency work
+
+Nothing here is a Pithos speed or power result unless it says so. **[UNVERIFIED on Pithos]** unless marked otherwise.
+
+**Key finding (calculated / third-party, not a Pithos bench):** on the two tested models the KV cache at 64K `q8_0` is small — about **1.06 GiB** for the 9B and **0.66 GiB** for the 35B-A3B (from the published Hugging Face configs). Shrinking KV further buys little. The real cost is **re-reading a long prompt**. At a published stock-board prefill of about 143 tok/s, **32K tokens is about 3.7 minutes** of prompt processing (about 7.5 minutes at 64K). Those speeds are other builders' numbers on differently tuned boards, not Pithos measurements. A cache miss or a bloated prompt costs minutes; a smaller KV does not.
+
+Work in this order. Full list: [BACKLOG.md](BACKLOG.md) items 35–52.
+
+1. **Measure first.** No Pithos tokens-per-second, prefill, or time-to-first-token is recorded yet. Record prefill at filled depth (2K / 8K / 16K / 32K), warm vs cold second turns (shared prefix: cache hit or full re-read), and wall watts idle / prefilling / generating. Cheap, and it decides everything else. Extends items 2, 3 and 32.
+2. **Cut the idle power floor.** One Pithos unit measured about **166 W lightly loaded** and **189 W with the 9B generating**. Idle dominates joules per token and solar runtime. Measure what that 166 W is made of, then try lower GPU clocks. **Sleep and Wake-on-LAN are unproven on this board** (conflicting community reports; no documented BC-250 WoL). Treat sleep as an experiment, not a feature. Ties to Elpis runtime (item 34) and gap 6.
+3. **Keep the prompt cache alive.** These hybrid models only reuse a prompt if a checkpoint exists. The installer pins a **single Ollama slot**, so Hermes and N.O.M.A.D. share it: a N.O.M.A.D. question can force a multi-minute re-read of Hermes's context. Test it, then give each client its own slot if it thrashes.
+4. **Shrink what goes into the prompt.** Compress Hermes earlier on a slow node; prune old tool output without a model call; turn thinking off for routine work. If using MemChorus, keep orientation as pointers and one **shared token budget** with N.O.M.A.D.'s retrieval cap (upstream default: at most **2,500 tokens** of retrieved context on 4–8B models).
+5. **Node roles over the LAN, not RPC, plus a precomputed Qdrant snapshot.** RPC pooling adds capacity, not speed. Starting roles (idea only): **General Purpose** (interactive box, `qwen3.5:9b`), **Headless** (no desktop, Qwen3.6-35B-A3B UD-IQ2_M serving the LAN), optional **AI off** (Ollama disabled, still advertises, no AI work, memory free for gaming or other work). Indexing / Aedifico / snapshot-holder jobs are later possibilities. HTTP on the ordinary LAN; local fallback. Build the knowledge index once and ship it as a Qdrant snapshot so a fresh box does not spend days embedding. [node roles and discovery](ideas/node-roles-and-discovery.md).
 
 ## Open gaps and honest truths
 

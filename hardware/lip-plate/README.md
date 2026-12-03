@@ -6,6 +6,22 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 
 ![Preview](export/preview.png)
 
+## Intended use: server mode and detachable monitor
+
+*This describes how the system can be used. It is intent, not a specification or a promise, and it needs no change to the plate design.*
+
+The ARZOPA portable monitor is meant to be **removable**. It is magnet-mounted to the lid of the Koah case (see the magnet notes in [`docs/HARDWARE.md`](../../docs/HARDWARE.md)). When the system is not in use it is stored in its own **sleeve case** (BOM row 33), **with the screen facing the lid side of the case** so the screen is protected, and **together with all of its cables**, so it can be grabbed easily or set up on the lid. Where exactly the sleeve sits in the case is left to the builder.
+
+That gives a Pithos box three ways to run:
+
+- **Headless server.** The BC-250 runs its local AI and knowledge services and is reached over the network. No screen is needed, so the monitor stays in its sleeve.
+- **Server with a borrowed screen.** When someone wants a screen, they take the monitor out of its sleeve and use it with a laptop to interact with the system.
+- **Clamshell cyberdeck.** The monitor goes back on the lid, with the keyboard on this plate, for the all-in-one mode.
+
+Which cables to use depends on the ports of the laptop or board and of the monitor. Running the monitor from a laptop over a single cable is **not verified here**.
+
+The plate is the same in every mode: the keyboard slot, ports, fans and inlet do not change.
+
 ## What changed in v0.11
 
 - **The power-cable notch is replaced by a panel-mount IEC C14 inlet** (`c14_*`), as the owner approved. A **closed** rectangular hole **27.2 x 19.7 mm** (data sheet 27.0 +0.2 x 19.5 +0.2, cut at the top of the tolerance) with **two O3.5 holes on 40 mm centres** along its long axis, centred on the hole. Part: uxcell B0FC5QWD5K, a screw-mount C14 inlet (Schurter 6061 series data sheet), flange about 50 x 30 mm.
@@ -107,6 +123,7 @@ A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of
 | Keyboard | **Logitech MX Keys Mini** (the Bluetooth-only version, no Bolt receiver included). Its USB-C port is **charge-only**, it is not a wired keyboard | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color), [Logitech data sheet](https://www.logitech.com/content/dam/logitech/en/business/pdf/mx-keys-mini-for-business-data-sheet-w11.pdf). **Needs the Logi Bolt receiver (next row)** to work at the LUKS password prompt and in the BIOS (Bluetooth is not available before the operating system loads) |
 | Keyboard receiver (BOM row 32) | **Logitech Logi Bolt USB receiver**, model **956-000008** (USB-A), Black/Green | 1 | [Amazon B07W6HCKMM](https://www.amazon.com/Receiver-Logitech-W126584295-Black-Green/dp/B07W6HCKMM), $15.92 as seen Dec 3 2026 (sold by InfiniteTech, ships from Amazon). Plug it into a **USB-A port on the BC-250**. It is **not Unifying-compatible** (the MX Keys Mini must be paired to the Bolt receiver). **Not confirmed at a Linux LUKS prompt specifically**, so keep any wired USB keyboard as a fallback. Alternatives: Logi Bolt **USB-C** receiver 956-000156 ([B0F9DWFSHP](https://www.amazon.com/dp/B0F9DWFSHP), $14.95), Logi Bolt USB-A 956-000007 ([B09JL9Y1WS](https://www.amazon.com/dp/B09JL9Y1WS), about $14) |
 | Mouse | **Logitech M350s Pebble 2** Bluetooth wireless mouse, black, model 910-007168. Slim, quiet clicks (Silent Touch), 1 AA battery (included), Easy-Switch between 3 Bluetooth devices | 1 | [Amazon B0BT4GFFGR](https://www.amazon.com/dp/B0BT4GFFGR), $24.99 as seen Dec 3 2026 (sold and shipped by Amazon, in stock). Bluetooth only: used with the keyboard. The mouse is not needed at the LUKS prompt |
+| Monitor sleeve (BOM row 33) | **ARZOPA 16.1 in portable monitor sleeve bag**, PU leather, grey, tight closure. The storage home of the detachable monitor and its cables (see Intended use) | 1 | [Amazon B0CFQW6T57](https://www.amazon.com/dp/B0CFQW6T57), $19.99 as seen Dec 3 2026. The listing says it is for portable monitors under 16.1 in, including the ARZOPA S1 Table, A1, Z1C, Z1FC and Z1RC. The monitor goes in with its screen toward the lid side of the case, and its cables are kept in or with the sleeve |
 
 Set `eth_style = "keystone"` (default) or `"panel"` in `lip-plate.scad`. The Maixbomr listing gives **no flange or hole sizes**, so the `"panel"` option is a pure ESTIMATE until the part arrives. The angle style (Right, Down, Up) only changes where the cable goes, not the cutout.
 

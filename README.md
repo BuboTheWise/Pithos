@@ -21,6 +21,8 @@ This repo has one goal: **get that box working, with the same parts and process 
 
 > **Status: pre-alpha.** Many details are still marked **[UNVERIFIED]** until a hardware report confirms them. You should be comfortable with a Linux terminal and with basic electrical safety.
 
+**Ways to use it.** The portable monitor is meant to be removable and to live in its own sleeve case (BOM row 33) when it is not in use, screen toward the lid side of the case, with its cables. That lets a Pithos box run as a **headless server** (the BC-250 runs its local services, reached over the network, no screen), as a **server with a borrowed screen** (take the monitor out of its sleeve and use it with a laptop), or as the all-in-one **clamshell** with the monitor back on the lid. This is intent, not a spec: see "Intended use" in [hardware/lip-plate/README.md](hardware/lip-plate/README.md).
+
 ## 1. Parts (BOM)
 
 Full list with links and prices: **[docs/HARDWARE.md, Bill of materials](docs/HARDWARE.md#bill-of-materials-one-unit)**.

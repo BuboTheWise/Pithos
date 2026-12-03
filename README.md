@@ -89,6 +89,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 | [BC250-HARDWARE-REFERENCE](docs/hardware/BC250-HARDWARE-REFERENCE.md) | Board details, power, LEDs, quirks |
 | [CONTRIBUTING](CONTRIBUTING.md) | How to help, including hardware reports |
 | [archive/](docs/archive/README.md) | Dropped designs and old docs, kept for reference only |
+| [ideas/](docs/ideas/README.md) | Ideas under development (untested, not part of the supported build) |
 
 ## Relationship to Project N.O.M.A.D.
 

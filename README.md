@@ -1,5 +1,11 @@
 # Pithos
 
+> Every evil flew out of the jar. Only Hope stayed inside, under the rim, and did not fly out.
+>
+> after Hesiod, *Works and Days* (c. 700 BC)
+
+*A pithos is the great storage jar of the myth, later mistranslated as "Pandora's box". When it was opened, hope was what remained. That is the mindset of this project: build something self-reliant and useful that is still standing when things go wrong.*
+
 **An offline AI and knowledge box that you own, and that keeps working when the grid and the internet don't.**
 
 A *pithos* is the large Greek storage jar from the story usually told as "Pandora's box". When everything else had escaped the jar, hope was still inside. This project tries to build that kind of container: a sturdy box that holds what a community needs when things go wrong.

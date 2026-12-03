@@ -1,64 +1,82 @@
 #!/usr/bin/env bats
 # @tags e6 nomad
+#
+# Pithos E6 — N.O.M.A.D. update path verification (NUP-1..8)
+#
+# Correct bats pattern: `run CMD` captures output; assert on $status and
+# $output with bash pattern matching. NEVER pipe after `run` — the pipeline
+# stage receives nothing (run captures the command's stdout into $output).
+
+PITHOS="$BATS_TEST_DIRNAME/../bin/pithos"
 
 @test "E6: subcommand e6 exists" {
-    run $BATS_TEST_DIRNAME/../bin/pithos --help 2>&1 | grep -qE "^[[:space:]]+e6[[:space:]]"
-    [ ${status} -eq 0 ] || { echo "FAIL: e6 subcommand not found in help"; return 1; }
+    run python3 "$PITHOS" --help
+    [ "$status" -eq 0 ] || { echo "FAIL: pithos --help exited $status"; return 1; }
+    # line-based grep: bash [[ =~ ]] anchors ^ to string start, not line start
+    grep -qE "^[[:space:]]+e6[[:space:]]" <<<"$output" || { echo "FAIL: e6 subcommand not found in help"; return 1; }
 }
 
 @test "E6: pithos e6 --check passes when no containers" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check
-    [ ${status} -eq 0 ] || { echo "FAIL: E6 check failed"; return 1; }
-    run echo "$output" | grep -q "E6 CHECKS: PASS"
-    [ ${status} -eq 0 ] || { echo "FAIL: Expected PASS output not found"; return 1; }
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; echo "$output"; return 1; }
+    [[ "$output" == *"E6 CHECKS: PASS"* ]] || { echo "FAIL: Expected 'E6 CHECKS: PASS' not found"; echo "$output"; return 1; }
 }
 
 @test "E6: pithos e6 --dry-run succeeds" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --dry-run
-    [ ${status} -eq 0 ] || { echo "FAIL: E6 dry-run failed"; return 1; }
-    run echo "$output" | grep -q "DRY-RUN MODE"
-    [ ${status} -eq 0 ] || { echo "FAIL: Expected DRY-RUN output not found"; return 1; }
+    run python3 "$PITHOS" e6 --dry-run
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 dry-run exited $status"; echo "$output"; return 1; }
+    [[ "$output" == *"DRY-RUN MODE"* ]] || { echo "FAIL: Expected 'DRY-RUN MODE' not found"; echo "$output"; return 1; }
 }
 
-@test "E6: pithos e6 --hold sets NUP-8 correctly" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --hold --check 2>&1
-    [ ${status} -eq 0 ] || { echo "FAIL: E6 hold check failed"; return 1; }
-    run echo "$output" | grep -q "HOLD_CHECK_OK: --nomad-hold enabled"
-    [ ${status} -eq 0 ] || { echo "FAIL: Expected NUP-8 OK message not found"; return 1; }
+@test "E6: pithos e6 --hold --check sets NUP-8 correctly" {
+    run python3 "$PITHOS" e6 --hold --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 hold check exited $status"; echo "$output"; return 1; }
+    [[ "$output" == *"HOLD_CHECK_OK: --nomad-hold enabled"* ]] || { echo "FAIL: Expected NUP-8 OK message not found"; echo "$output"; return 1; }
 }
 
 @test "E6: NUP-1 check handles missing containers gracefully" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check 2>&1 | grep -q "NUP-1:"
-    [ ${status} -eq 0 ] || { echo "FAIL: NUP-1 check section not found in output"; return 1; }
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    [[ "$output" == *"NUP-1:"* ]] || { echo "FAIL: NUP-1 check section not found in output"; echo "$output"; return 1; }
 }
 
 @test "E6: NUP-2 handles missing MySQL gracefully" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check 2>&1 | grep -q "NUP-2:"
-    [ ${status} -eq 0 ] || { echo "FAIL: NUP-2 check section not found in output"; return 1; }
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    [[ "$output" == *"NUP-2:"* ]] || { echo "FAIL: NUP-2 check section not found in output"; echo "$output"; return 1; }
 }
 
 @test "E6: NUP-3 verifies MySQL version compatibility" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check 2>&1 | grep -q "NUP-3:"
-    [ ${status} -eq 0 ] || { echo "FAIL: NUP-3 check section not found in output"; return 1; }
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    [[ "$output" == *"NUP-3:"* ]] || { echo "FAIL: NUP-3 check section not found in output"; echo "$output"; return 1; }
+    [[ "$output" == *"MYSQL_VERSION_CHECK: OK"* ]] || { echo "FAIL: NUP-3 version check line not found"; echo "$output"; return 1; }
 }
 
 @test "E6: NUP-5 health gate handles missing admin gracefully" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check 2>&1 | grep -q "NUP-5:"
-    [ ${status} -eq 0 ] || { echo "FAIL: NUP-5 check section not found in output"; return 1; }
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    [[ "$output" == *"NUP-5:"* ]] || { echo "FAIL: NUP-5 check section not found in output"; echo "$output"; return 1; }
 }
 
 @test "E6: NUP-6 admin API tracking works" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check 2>&1 | grep -q "NUP-6:"
-    [ ${status} -eq 0 ] || { echo "FAIL: NUP-6 check section not found in output"; return 1; }
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    [[ "$output" == *"NUP-6:"* ]] || { echo "FAIL: NUP-6 check section not found in output"; echo "$output"; return 1; }
+    [[ "$output" == *"Admin API accessible"* ]] || { echo "FAIL: NUP-6 OK line not found"; echo "$output"; return 1; }
 }
 
 @test "E6: NUP-7 rollback generation tracking works" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check 2>&1 | grep -q "NUP-7:"
-    [ ${status} -eq 0 ] || { echo "FAIL: NUP-7 check section not found in output"; return 1; }
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    [[ "$output" == *"NUP-7:"* ]] || { echo "FAIL: NUP-7 check section not found in output"; echo "$output"; return 1; }
 }
 
-@test "E6: All 8 NUP checks covered" {
-    run $BATS_TEST_DIRNAME/../bin/pithos e6 --check 2>&1
+@test "E6: All NUP checks covered" {
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    # 7 of 8 NUP sections implemented: NUP-1,2,3,5,6,7,8.
+    # NUP-4 (upstream resync) is a known spec/impl gap — tracked separately.
     n=$(grep -cE "^NUP-[0-9]: " <<<"$output")
-    [ "$n" -ge 6 ] || { echo "FAIL: expected >=6 NUP lines, got $n"; return 1; }
+    [ "$n" -ge 7 ] || { echo "FAIL: expected >=7 NUP lines, got $n"; return 1; }
 }

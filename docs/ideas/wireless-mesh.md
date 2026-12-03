@@ -146,6 +146,112 @@ iw dev   # phy1 / extra wlan should be gone; first adapter unchanged
 
 When an AP is acceptable, **bridged access points** (or one travel router) are less work than 802.11s + batman-adv. Use the mesh idea when the point is that **there is no infrastructure**.
 
+## Protocol layer: Reticulum
+
+**Idea only. Untested on Pithos. Not a partnership, endorsement, or a plan to vendor this stack into the repo.**
+
+[Reticulum](https://reticulum.network/) is a cryptography-based networking stack for local and wide-area networks that is meant to keep working at very high latency and very low bandwidth. It is a **complete stack**: it does not need IP, but it can ride on IP (TCP or UDP). No kernel module is required; the reference implementation ([Reticulum Network Stack / RNS](https://github.com/markqvist/Reticulum/), Python, PyPI package [`rns` 1.6.2](https://pypi.org/project/rns/)) runs in userland. The protocol was dedicated to the public domain in 2016; the **reference implementation** is the spec. Manual: [What is Reticulum?](https://reticulum.network/manual/whatis.html), [Getting Started](https://reticulum.network/manual/gettingstartedfast.html), [Interfaces](https://reticulum.network/manual/interfaces.html).
+
+It is **transport-agnostic**: the same destinations work over Ethernet, Wi-Fi, LoRa, packet radio, serial, or a tunnel. That is the interesting part for this page. 802.11s and batman-adv (above) are still the Linux **radio/LAN** idea. RNS would sit **on top** as an optional protocol for presence, small messages, capability adverts, and **prompt/response text** when a cable cannot exist.
+
+### Addressing and encryption (from the current manual)
+
+Verified on [reticulum.network](https://reticulum.network/) and [whatis](https://reticulum.network/manual/whatis.html) / [Building Networks](https://reticulum.network/manual/networks.html):
+
+- **No central address authority.** Anyone can create destinations. Destinations are 16-byte (128-bit) hashes, bound to an identity's public key, not to a location.
+- **No source addresses** on packets. Unencrypted links and unencrypted packets to destinations are not a thing: destinations drop unencrypted packets.
+- Identity keys are **512-bit Curve25519 keysets** (X25519 + Ed25519). Encrypted tokens use ephemeral ECDH on Curve25519, **AES-256-CBC**, HMAC-SHA256. Forward secrecy is the default for links.
+- Link setup is **3 packets / 297 bytes**; keeping a link open is quoted at **0.44 bit/s**.
+
+### Interfaces (current manual)
+
+From [Configuring Interfaces](https://reticulum.network/manual/interfaces.html) (checked 2026-12-03). Types, not a shopping list:
+
+| Type | Carrier |
+|---|---|
+| `AutoInterface` | Local Ethernet / Wi-Fi. Peer discovery over IPv6 link-local, payload over UDP. **No DHCP/router required.** Default config uses this. Firewall: UDP **29716** and **42671**. |
+| `TCPServerInterface` / `TCPClientInterface` | TCP over IPv4/IPv6 (including over the Internet). |
+| `BackboneInterface` | Fast listener/client, Linux and Android; compatible with the TCP types. The manual shows it over a Yggdrasil tun as well. |
+| `UDPInterface` | UDP over IP. |
+| `I2PInterface` | [I2P](https://geti2p.net/); needs an I2P daemon next to `rnsd`. |
+| `RNodeInterface` / `RNodeMultiInterface` | LoRa via [RNode](https://reticulum.network/manual/hardware.html). Extra radio, **not** a Pithos BOM line. |
+| `KISSInterface` / `AX25KISSInterface` | Packet-radio TNCs in KISS mode, including AX.25. |
+| `SerialInterface` | Raw serial. |
+| `PipeInterface` | stdio / external programs. |
+| Custom Python interface modules | Anything else you write. |
+
+Install (official): `pip install rns`. First run writes a default config at `~/.reticulum/config`. `rnsd --exampleconfig` dumps a commented template. Daemon: `rnsd`. Interface status: `rnstatus` (the manual's `ifconfig`-like tool; it prints **Peers** on AutoInterface). File copy: `rncp`. Prefer a **venv** on Pithos so this never becomes a system package.
+
+### How a Pithos box could use it
+
+Optional layer. The box must still work with RNS uninstalled.
+
+- **Presence and pairing.** Announce a destination; peers learn a hash, not a DHCP name.
+- **Capability advertisement.** Same idea as [node-roles](node-roles-and-discovery.md): route on **live capability**, not a role name. An RNS path is an **optional advertised capability** that **appears while `rnsd` and an interface are up, and disappears when they are not** (same rule as the temporary second Wi-Fi stick).
+- **Small messages.** Status, “I am awake”, short notices. Fits LoRa and packet radio.
+- **Prompt/response worker pattern** (see below). Carry **prompt text** and **reply text** between a head and a worker. Ollama stays local to the worker; RNS does not replace TCP 11434 on Cat6.
+- **Not the path for bulk.** Model files, embedding dumps, and Qdrant snapshots **can** move (`rncp` exists) but belong on **Wi-Fi / Ethernet / Cat6**. Index/snapshot **sync over LoRa is a bad idea**; see the time table.
+
+Do not enable `rnsd` as a boot service by default. Same hot-unplug rule as the temporary adapter: yanking a LoRa stick or a mesh iface must not take down Ethernet, the first Wi-Fi stick, Ollama, or Hermes.
+
+### Prompt/response, not a streamed Ollama pipe
+
+Sending **prompt text** and getting **reply text** back over RNS is probably fine. The positives (encrypted destinations, no central infra, the same app over Wi-Fi *or* LoRa) are the point. Soften the old instinct that “inference cannot touch a slow link.”
+
+**Pattern (idea):**
+
+1. Head (General Purpose, Hermes) already has the conversation. It sends the **prompt bytes** (typically a few KiB of text) to a worker destination.
+2. Worker runs Ollama **on the box** (`stream: false`), waits for the **full reply**, sends the reply bytes back on the same link.
+3. Head prints the reply. Local fallback if the destination does not answer.
+
+That is **request/response**, not live token streaming, and not exposing port 11434 on the slow radio. The [reference topology](node-roles-and-discovery.md#reference-topology-current-plan) **fast path** is still **plain TCP Ollama on Cat6**. Use RNS when that path does not exist (field node, no cable, optional LoRa hop).
+
+**Better on Wi-Fi/Ethernet / Cat6:** streaming long output token-by-token, bulk embeddings, model files, Qdrant snapshots.
+
+### Bandwidth reality (published rates → time estimates)
+
+**Not measured on Pithos.** Times below are **payload-only**: `size × 8 / bitrate`. They ignore RNS framing, retries, hops, contention, LoRa duty-cycle, and generation time on the GPU. Treat them as **order-of-magnitude**, then measure (§7).
+
+Published numbers (RNS 1.6.2 manual / site, checked 2026-12-03):
+
+- Usable performance envelope: about **150 bit/s to 1200 Mbit/s** ([Get Started](https://reticulum.network/start.html)).
+- Medium floor: greater than **5 bit/s**, MTU **500 bytes** ([whatis](https://reticulum.network/manual/whatis.html)).
+- Example `rnstatus` rates in the manual: `RNodeInterface` **1.30 kbps**, `AutoInterface` **10.00 Mbps**, shared instance **1.00 Gbps** ([using](https://reticulum.network/manual/using.html)).
+- Documented RNode example: bandwidth **125 kHz**, spreading factor **8**, coding rate **5** (4/5) ([interfaces](https://reticulum.network/manual/interfaces.html)). LoRa PHY bitrate from those three, using the usual Semtech formula `SF * BW / 2^SF * 4/(4+CR)` with `CR = 1` for coding rate 4/5: **3.125 kbps**. That is a **calculation from the example parameters**, not a Pithos measurement, and it is **not** claimed to be the same radio as the 1.30 kbps `rnstatus` example.
+
+Chosen sizes (typical text, not captures): **2 KiB prompt**, **4 KiB reply**, **16 KiB long reply**, **100 MiB** snapshot (bulk).
+
+| Payload | RNode example 1.30 kbps | LoRa PHY 3.125 kbps (calc.) | Envelope low 150 bit/s | AutoInterface example 10 Mbps |
+|---|---|---|---|---|
+| 2 KiB prompt | ~13 s | ~5 s | ~1.8 min | ~2 ms |
+| 4 KiB reply | ~25 s | ~10 s | ~3.6 min | ~3 ms |
+| 2+4 KiB round trip | ~38 s | ~16 s | ~5.5 min | ~5 ms |
+| 16 KiB long reply | ~1.7 min | ~42 s | ~15 min | ~13 ms |
+| 297 B link setup | ~2 s | ~0.8 s | ~16 s | <1 ms |
+| 100 MiB snapshot | ~7.5 days | ~3.1 days | ~65 days | ~1.4 min |
+
+So: a **few-KB prompt and a few-KB reply over LoRa is tens of seconds to a few minutes** of *transfer*, plus however long the model takes, which is acceptable for a field question. A **100 MiB Qdrant snapshot or a model file over LoRa is days**. Wi-Fi/Ethernet at the manual's 10 Mbps AutoInterface example makes the same few-KB exchange **milliseconds**. Streaming a long completion as many tiny packets on LoRa will feel worse than one `stream: false` reply.
+
+### Relatives — when to prefer which
+
+- **802.11s + batman-adv** (this page): you want a **Linux LAN** (IP, including Ollama TCP 11434) over Wi-Fi mesh. Prefer when the worker is close enough that wireless is “slow Ethernet”, not a 1 kbps radio.
+- **Reticulum:** you want **encrypted destinations**, no IP address plan, and **heterogeneous carriers** (Wi-Fi *and* LoRa *and* serial) with one app. Can **ride** `AutoInterface` on Ethernet, on the one USB Wi-Fi stick, or on `mesh0`/`bat0` after an 802.11s session. Prefer for presence, capability ads, and prompt/response when copper is gone.
+- **[Yggdrasil](https://yggdrasil-network.github.io/):** encrypted **IPv6 overlay** so existing IP programs keep working. The RNS manual even shows `BackboneInterface` on a Yggdrasil tun. Prefer Yggdrasil when the app is IP-native and every hop is already IP; prefer RNS when a hop is LoRa/KISS with no IP.
+- **[cjdns](https://github.com/cjdelisle/cjdns):** encrypted IPv6 with pubkey addressing and DHT routing. Same *class* as Yggdrasil (IP overlay), not a LoRa stack.
+- **[Meshtastic](https://meshtastic.org/):** LoRa mesh for **short text**, phone apps, extra radio. That remains [ROADMAP](../ROADMAP.md) gap 5 / backlog 31. Prefer Meshtastic if the only goal is handheld LoRa chat. It is **not** RNS. RNS-over-RNode is a different stack that can use LoRa.
+
+### License vs this repo
+
+Pithos is **Apache-2.0**. Do **not** copy RNS source into this tree.
+
+The reference implementation is **[Reticulum License](https://reticulum.network/manual/license.html)** (also [LICENSE](https://github.com/markqvist/Reticulum/blob/master/LICENSE) in the repo). Official docs: MIT-shaped for most of its life; **from 0.9.4 (15 April 2025)** the extra conditions are:
+
+- The software shall not be used in a system whose functions include the ability to **purposefully do harm to human beings**.
+- The software shall not be used, directly or indirectly, in the **creation of an AI / ML / language-model training dataset**, or any use that contributes to training or developing such a model.
+- Keep the copyright notice and permission notice in copies.
+
+The **protocol** is public domain; **this implementation** is not. Builders who `pip install rns` must read that license themselves. This page is **not legal advice**. Practical implication for Pithos: keep RNS **optional and out of tree**; do not use it to **build training sets**; prompt/response **inference** is not dataset creation, but nobody should pretend the second clause is ordinary MIT.
+
 ## Open questions / test plan
 
 All commands are **fish**. Replace `<phy>` with `phy0` (or whatever `iw phy` prints). Use a private subnet that is not your household LAN. **Do not use an open mesh.**
@@ -225,24 +331,57 @@ Same two (or three) boxes, same SAE mesh, same iperf3 and Ollama timing as §3.
 
 Write down phy names (`phy0` / `phy1`), channels, and whether `#channels <= 1` was the one-radio case. That table decides whether a second adapter is worth the USB port for a real experiment. **Not measured on Pithos yet.**
 
+### 6. Reticulum install, `rnsd`, peers
+
+**Untested on Pithos.** Adapter/interface names are examples; discover with `iw dev` / `ip -br link`. Install in a venv, not as a system package.
+
+```fish
+python3 -m venv rns-venv
+source rns-venv/bin/activate.fish
+pip install rns
+# first start writes ~/.reticulum/config (AutoInterface on by default)
+rnsd
+# other terminal, same venv:
+rnstatus
+```
+
+On a second box, same install. Both on the same Ethernet or same Wi-Fi broadcast domain (or on `mesh0` after §2). Check that `rnstatus` shows the AutoInterface **Up** and **Peers : 1 reachable** (wording from the manual's example). If it stays at zero, see the manual's UDP 29716/42671 firewall note. Stop with Ctrl-C on `rnsd`; do not `systemctl enable` it for this test.
+
+### 7. Prompt/response round trip over RNS
+
+Still two boxes, `rnsd` up, `rnstatus` showing a peer. Time **payload** first, then an actual generate if Ollama is there.
+
+```fish
+# stand-in for a few-KiB prompt and reply (rncp is the bundled file copy)
+dd if=/dev/urandom of=/tmp/prompt.bin bs=1024 count=2 status=none
+dd if=/dev/urandom of=/tmp/reply.bin bs=1024 count=4 status=none
+# on the worker: receive; on the head: send and time
+# see `rncp --help` for the current flags — they are not copied here
+time rncp /tmp/prompt.bin <worker-destination>:/tmp/prompt.bin
+time rncp /tmp/reply.bin <head-destination>:/tmp/reply.bin
+```
+
+Then the real pattern: worker listens on an RNS destination, reads prompt bytes, runs **one** local `curl` to Ollama with `stream:false` (do not bind 11434 to the radio), writes the reply bytes back. Head times **prompt-in to full-reply-out**. Compare that wall time to (a) the table above and (b) the same prompt on Cat6 TCP 11434. Record interface `Rate` from `rnstatus`. **Not measured on Pithos yet.**
+
 ## Security (non-negotiable)
 
 - **Mesh joins must be authenticated.** SAE on 802.11s. No open SSID, no open IBSS.
 - **Ollama has no authentication.** Bind it to the mesh/LAN address only and **restrict port 11434 to the head node's address**, using the repo's existing firewall approach. Same rule as [node-roles](node-roles-and-discovery.md#reference-topology-current-plan).
-- Discovery (mDNS / `_pithos._tcp`) on a wireless mesh is a later question. Pairing still applies: do not send prompts to a peer you have not accepted. A temporary second-adapter mesh is an **optional capability** in that advert: present while the session is up, absent when the stick is gone.
+- Discovery (mDNS / `_pithos._tcp`) on a wireless mesh is a later question. Pairing still applies: do not send prompts to a peer you have not accepted. A temporary second-adapter mesh **or an RNS destination** is an **optional capability** in that advert: present while the session is up, absent when the stick / `rnsd` is gone.
 
 ## What this is not
 
 - Not a replacement for Cat6 or a switch.
 - Not a claim that 802.11s, SAE or batman-adv already run on Pithos.
 - Not a shopping list of USB adapters. A **second** stick is the suggested extra for a mesh experiment; it is not in the supported BOM.
-- Not LoRa / Meshtastic (that is roadmap gap 5: short text, extra radio).
+- Not a claim that RNS, RNode, Yggdrasil or Meshtastic already run on Pithos, and **not** an endorsement or partnership.
+- Not Meshtastic (roadmap gap 5 / backlog 31: short text, extra radio). LoRa on this page, if at all, is **RNS over RNode** as an optional carrier, also extra hardware.
 
 ## Related
 
-- [node-roles-and-discovery.md](node-roles-and-discovery.md) (roles, Ollama TCP, firewall to the head).
+- [node-roles-and-discovery.md](node-roles-and-discovery.md) (roles, Ollama TCP, firewall to the head; RNS as an optional advertised path).
 - [CLUSTER-1GBE.md](../CLUSTER-1GBE.md) (wired reference: 2-node cable, 3+ switch).
-- [ROADMAP.md](../ROADMAP.md) gap 2 (the board has no Wi-Fi; an AP or USB adapter is extra hardware).
+- [ROADMAP.md](../ROADMAP.md) gap 2 (no onboard Wi-Fi) and gap 5 (LoRa short text / Meshtastic — separate from RNS).
 
 ## Sources
 
@@ -252,3 +391,4 @@ Checked 2026-12-03. Kernel and `iw` docs unless noted.
 - [batman-adv](https://docs.kernel.org/networking/batman-adv.html) (kernel).
 - rtw88 mesh-point removal (linux-wireless, Mar 2024): the driver had advertised mesh point during development; that mode was dropped because it did not work. Confirm on the stick with `iw list`.
 - Throughput/hop: qualitative only (half-duplex single-channel mesh). **No Pithos numbers.**
+- Reticulum (checked 2026-12-03): site [reticulum.network](https://reticulum.network/), manual [whatis](https://reticulum.network/manual/whatis.html), [start](https://reticulum.network/start.html) / [getting started](https://reticulum.network/manual/gettingstartedfast.html), [using (`rnsd`, `rnstatus`)](https://reticulum.network/manual/using.html), [interfaces](https://reticulum.network/manual/interfaces.html), [networks](https://reticulum.network/manual/networks.html), [license](https://reticulum.network/manual/license.html), [hardware / RNode](https://reticulum.network/manual/hardware.html). Reference impl [markqvist/Reticulum](https://github.com/markqvist/Reticulum/) (`LICENSE` on `master`); PyPI [`rns` 1.6.2](https://pypi.org/project/rns/). Relatives: [Yggdrasil](https://yggdrasil-network.github.io/), [cjdns](https://github.com/cjdelisle/cjdns), [Meshtastic](https://meshtastic.org/). LoRa PHY 3.125 kbps is **calculated** from the manual's example SF8 / 125 kHz / CR 4/5; the 1.30 kbps figure is the manual's example `rnstatus` line, not a mapping we verified to those parameters.

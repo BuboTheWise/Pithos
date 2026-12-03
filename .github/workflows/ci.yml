@@ -45,7 +45,7 @@ jobs:
       - name: Run bats tests (acceptance checks)
         run: |
           test_dir="${{ github.workspace }}/tests"
-          
+
           # Check for b2-repo-packages.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/b2-repo-packages.bats" ]; then
             echo "=== Running B2 Acceptance Tests ==="
@@ -68,6 +68,14 @@ jobs:
             bats "${{ github.workspace }}/tests/c1-checks.bats" || exit 1
           else
             echo "[INFO] c1-checks.bats not found in tests/"
+          fi
+
+          # Check for e4-checks.bats (NOM-5, PR #79) and run it if present — GATE
+          if [ -f "${{ github.workspace }}/tests/e4-checks.bats" ]; then
+            echo "=== Running E4 (NOM-5) Tests ==="
+            bats "${{ github.workspace }}/tests/e4-checks.bats" || exit 1
+          else
+            echo "[INFO] e4-checks.bats not found in tests/"
           fi
 
           # Check for e5-checks.bats and run it if present
@@ -140,14 +148,6 @@ jobs:
             bats "${{ github.workspace }}/tests/i1-toggle.bats" || exit 1
           else
             echo "[INFO] i1-toggle.bats not found in tests/"
-          fi
-
-          # Check for e4-checks.bats (NOM-5, PR #79) and run it if present
-          if [ -f "${{ github.workspace }}/tests/e4-checks.bats" ]; then
-            echo "=== Running E4 (NOM-5) Tests — GATE ==="
-            bats "${{ github.workspace }}/tests/e4-checks.bats" || exit 1
-          else
-            echo "[INFO] e4-checks.bats not found in tests/"
           fi
 
       - name: Run acceptance checks

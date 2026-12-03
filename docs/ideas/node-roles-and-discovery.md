@@ -55,6 +55,17 @@ The software **adds intelligence around that choice**. It does not replace it:
 
 There is no automatic election, no primary chosen by the network, and no peer that can retarget another box.
 
+### Reference topology (current plan)
+
+**Idea / plan only. Not tested on Pithos.** This is the two-node layout to try first. A single General Purpose box with no worker remains the whole product.
+
+- **Head (General Purpose).** A vanilla Pithos box in the General Purpose role. It runs **`qwen3.5:9b`**. It is the **only node with Hermes installed**. N.O.M.A.D. and the person at the keyboard live here. If the worker is gone, this box still answers on the 9B (local fallback).
+- **Worker (Headless).** A second, fully headless box. It runs the larger **Qwen3.6-35B-A3B UD-IQ2_M**. **No Hermes** on this node — only Ollama, serving the LAN. Whole jobs are sent here: embeddings, indexing, summaries, and the weekly Aedifico pass. The head's 9B slot stays free for chat.
+- **How they talk.** The head reaches the worker over a **plain TCP Ollama connection** (`OLLAMA_HOST`, default port **11434**). That is the same path a laptop running Hermes uses to talk to a Pithos box today. Send **whole jobs**, not layer splits. **No llama.cpp RPC pooling.**
+- **Security.** **Ollama has no authentication.** Bind the worker's Ollama to the LAN (or the cluster link) only, never the public internet. Restrict port 11434 in the firewall to the **head node's address**, using the repo's existing ufw / `DOCKER-USER` approach ([CLI-SPEC §2.4](../CLI-SPEC.md), [INSTALL.md](../INSTALL.md) firewall notes). Do not open 11434 to the whole neighbourhood.
+- **Cabling.** Two nodes: a **direct Cat6 cable, no switch** ([CLUSTER-1GBE.md](../CLUSTER-1GBE.md) §A). Three or more: a **1GbE switch** (same page, §B). The direct cable uses the board's only gigabit port, so those two boxes are off the household LAN while it is plugged in — that is expected; manage them locally or add a second path. The cable is for this Ollama TCP link, not for RPC.
+- **Measure first.** Before adding discovery, pairing, or more roles, measure **(1)** the worker's **idle wall watts** (a second box that sits on is the solar cost of this plan) and **(2)** whether the head's **Hermes and N.O.M.A.D. still share one Ollama slot** and force a long prompt re-read ([BACKLOG](../BACKLOG.md) items 36 and 37).
+
 ### Later possibilities (not the starting set)
 
 Other jobs can wait until the three roles above are even worth testing:
@@ -74,7 +85,7 @@ These are discussion points. Do not treat any of them as chosen. The **names** o
 - Browse the LAN with mDNS (Avahi on CachyOS) under a service type such as `_pithos._tcp`.
 - TXT records could carry a short capability blob (or a URL to one).
 - Open: service name, how much to put in TXT vs HTTP, what happens on a LAN with no multicast, and whether a USB Wi-Fi AP in front of a box is in scope (the board has no onboard Wi-Fi; see roadmap gap 2).
-- A gigabit **direct cable** between two boards (see [CLUSTER-1GBE.md](../CLUSTER-1GBE.md)) takes those ports **off the household LAN**. Roles want the ordinary LAN or a switch, not that cable. The cable stays an RPC experiment.
+- A gigabit **direct cable** between two boards (see [CLUSTER-1GBE.md](../CLUSTER-1GBE.md) §A) takes those ports **off the household LAN**. That is the two-node path in the [reference topology](#reference-topology-current-plan) (Ollama TCP, not RPC). Three or more nodes use a switch (same page, §B). Open: how mDNS behaves on the private cable vs the household LAN.
 
 ### Trust: signed or pinned peer keys, or a pairing code
 
@@ -149,6 +160,6 @@ Open: required vs optional fields, units, how stale a tok/s figure is allowed to
 
 - [ROADMAP efficiency work](../ROADMAP.md#efficiency-work) and [BACKLOG](../BACKLOG.md) items 35–52 (41 is this idea).
 - [CLUSTERS.md](../CLUSTERS.md) (untested cluster theory).
-- [CLUSTER-1GBE.md](../CLUSTER-1GBE.md) (plain gigabit; the direct cable is the wrong path for roles).
+- [CLUSTER-1GBE.md](../CLUSTER-1GBE.md) (plain gigabit: direct Cat6 for 2 nodes, 1GbE switch for 3+).
 - [CREDITS.md](../CREDITS.md) (N.O.M.A.D. is the knowledge layer; snapshot restore needs an upstream conversation).
 - [MODELS.md](../MODELS.md) tested table (unchanged): 9B default, 35B-A3B headless-only.

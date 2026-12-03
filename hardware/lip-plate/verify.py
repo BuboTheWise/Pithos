@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the cut SVG: each fan has its O-opening and four screw holes. Usage: verify.py export/lip-plate-cut.svg [name=value ...]"""
+"""Check the cut SVG: fans, keyboard slot (merged opening, one connected piece), C14 inlet. Usage: verify.py export/lip-plate-cut.svg [name=value ...]"""
 import re, sys, math
 here = __file__.rsplit("/", 1)[0] if "/" in __file__ else "."
 SRC = open(f"{here}/lip-plate.scad").read()
@@ -55,6 +55,32 @@ def polys(text):
             if len(pts) > 5:
                 out.append(pts)
     return out
+import numpy as np
+from matplotlib.path import Path as MPath
+allp = polys(txt)
+paths = [(MPath(p), (min(q[0] for q in p), max(q[0] for q in p), min(q[1] for q in p), max(q[1] for q in p))) for p in allp]
+def material(X, Y):                                   # even-odd fill over every contour: True = plate material
+    X, Y = np.asarray(X, float), np.asarray(Y, float)
+    inside = np.zeros(X.shape, int)
+    for pth, (bx0, bx1, by0, by1) in paths:
+        m = (X >= bx0) & (X <= bx1) & (Y >= by0) & (Y <= by1)
+        if m.any():
+            inside[m] += pth.contains_points(np.c_[X[m], Y[m]]).astype(int)
+    return inside % 2 == 1
+def seg_dist(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L = dx * dx + dy * dy
+    t = 0 if L == 0 else max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+def poly_gap(A, B):                                   # exact gap between two polylines (minimum is at a vertex of one of them)
+    g = 1e9
+    for P1, P2 in ((A, B), (B, A)):
+        segs = list(zip(P2, P2[1:] + P2[:1]))
+        for p in P1:
+            for a, b in segs:
+                if min(a[0], b[0]) - g < p[0] < max(a[0], b[0]) + g and min(a[1], b[1]) - g < p[1] < max(a[1], b[1]) + g:
+                    g = min(g, seg_dist(p, a, b))
+    return g
 over = " ".join(sys.argv[2:])
 merged = bool(re.search(r"^kb_merge_web\s*=\s*true", SRC, re.M)) and "kb_merge_web=false" not in over
 if slot_on and not merged:
@@ -171,7 +197,49 @@ elif slot_on and merged:
 else:
     me = []
     print("keyboard slot disabled")
-slot = [c for c in subs if abs(c[0] - 414.3) < 12 and abs(c[1] - 194) < 8 and c[2] < 20 and c[3] < 12]
+# IEC C14 inlet (v0.11): one closed rectangular hole plus two screw holes, no edge notch, clear of the fans and edges
+c14_on = bool(re.search(r"^c14_enable\s*=\s*true", SRC, re.M)) and "c14_enable=false" not in " ".join(sys.argv[2:])
+if c14_on:
+    ccx, ccy = P["c14_x"], P["c14_y"]
+    rot = int(P["c14_rot"]) % 180
+    ew, eh = (P["c14_h"], P["c14_w"]) if rot == 90 else (P["c14_w"], P["c14_h"])      # X and Y size of the cut-out
+    hd, hp = P["c14_hole_d"], P["c14_hole_pitch"]
+    hpos = [(ccx, ccy - hp / 2), (ccx, ccy + hp / 2)] if rot == 90 else [(ccx - hp / 2, ccy), (ccx + hp / 2, ccy)]
+    bb = lambda p: (min(q[0] for q in p), max(q[0] for q in p), min(q[1] for q in p), max(q[1] for q in p))
+    cut_c = [p for p in allp if abs((bb(p)[0] + bb(p)[1]) / 2 - ccx) < 0.3 and abs((bb(p)[2] + bb(p)[3]) / 2 - ccy) < 0.3 and abs(bb(p)[1] - bb(p)[0] - ew) < 0.3 and abs(bb(p)[3] - bb(p)[2] - eh) < 0.3]
+    hole_c = [p for h in hpos for p in allp if abs((bb(p)[0] + bb(p)[1]) / 2 - h[0]) < 0.3 and abs((bb(p)[2] + bb(p)[3]) / 2 - h[1]) < 0.3 and abs(bb(p)[1] - bb(p)[0] - hd) < 0.3 and abs(bb(p)[3] - bb(p)[2] - hd) < 0.3]
+    print(f"C14 inlet at ({ccx:.2f}, {ccy:.2f}), rotation {rot}: closed cut-out {ew:g} x {eh:g} found {len(cut_c)}/1, screw holes O{hd:g} found {len(hole_c)}/2 on {hp:g} mm centres")
+    ok = ok and len(cut_c) == 1 and len(hole_c) == 2
+    # closed hole, not a notch: the plate material is unbroken at the right edge and over the old notch area
+    edge_pts = [(P["plate_w"] - 1, ccy), (P["plate_w"] - 8, ccy), (P["plate_w"] - 12, ccy), (ccx + ew / 2 + 3, ccy)]
+    em = material([q[0] for q in edge_pts], [q[1] for q in edge_pts])
+    print(f"plate material between the cut-out and the right edge (point tests at X {', '.join(f'{q[0]:.1f}' for q in edge_pts)}): {'all material' if em.all() else 'BROKEN'}")
+    ok = ok and bool(em.all())
+    if cut_c and hole_c:
+        mine = cut_c + hole_c
+        fan_cs = [p for p in allp if abs(bb(p)[1] - bb(p)[0] - P["fan_open_d"]) < 0.3 and abs(bb(p)[3] - bb(p)[2] - P["fan_open_d"]) < 0.3] + \
+                 [p for p in allp if abs(bb(p)[1] - bb(p)[0] - P["fan_screw_d"]) < 0.3 and abs(bb(p)[3] - bb(p)[2] - P["fan_screw_d"]) < 0.3 and bb(p)[0] > P["plate_w"] - P["strip_w"] and not any(p is m_ for m_ in mine)]
+        g_fan = min(poly_gap(a_, b_) for a_ in mine for b_ in fan_cs)
+        outline = max(allp, key=lambda p: (bb(p)[1] - bb(p)[0]) * (bb(p)[3] - bb(p)[2]))
+        g_edge = min(poly_gap(a_, outline) for a_ in mine)
+        g_own = poly_gap(cut_c[0], hole_c[0])
+        fl_l, fl_w = P["c14_flange_l"], P["c14_flange_w"]
+        fx, fy = (fl_w, fl_l) if rot == 90 else (fl_l, fl_w)
+        fan_pos_ = [(P["fan_x"], P["fan_y0"])] + ([(P["fan2_x"], P["fan2_y"])] if int(P["fan_count"]) > 1 else [])
+        g_fl = min(max(abs(ccx - f[0]) - fx / 2 - P["fan_size"] / 2, abs(ccy - f[1]) - fy / 2 - P["fan_size"] / 2) for f in fan_pos_)   # flange vs fan frames (box gap, same X column)
+        g_fl_edge = min(P["plate_w"] - (ccx + fx / 2), (ccx - fx / 2) - (P["plate_w"] - P["strip_w"]))
+        print(f"C14 webs: cut-out and holes to the fan openings and fan screw holes {g_fan:.2f} mm, to the plate edges / open notch {g_edge:.2f} mm; flange (about {fl_l:g} x {fl_w:g}, not cut) to the fan frames {g_fl:.2f} mm, to the edges {g_fl_edge:.2f} mm; screw hole to its own cut-out {g_own:.2f} mm (fixed by the data sheet)")
+        w5 = P["c14_min_web"]
+        ok = ok and g_fan >= w5 - 0.05 and g_edge >= w5 - 0.05 and g_fl >= w5 - 0.05 and g_fl_edge >= w5 - 0.05
+        # case corner keep-out: the flange's upper right corner must be outside the arc quadrant, or at least c14_min_web inside the arc
+        qx, qy = ccx + fx / 2, ccy + fy / 2
+        cc = (P["case_cx"], P["case_cy"])
+        arc_ok = not (qx > cc[0] and qy > cc[1]) or math.hypot(qx - cc[0], qy - cc[1]) <= P["case_corner_r"] - w5
+        print(f"C14 flange upper right corner ({qx:.1f}, {qy:.1f}) vs the case corner arc (centre {cc[0]:.1f}, {cc[1]:.1f}, R{P['case_corner_r']:g}): {'clear' if arc_ok else 'INSIDE the keep-out'}")
+        ok = ok and arc_ok
+if not c14_on:
+    print("C14 inlet disabled")
+slot = [c for c in subs if abs(c[0] - 414.3) < 12 and abs(c[1] - 194) < 8 and abs(c[2] - 15) < 1.5 and abs(c[3] - 8) < 1.5]
 print(f"pass-through slot contours near (414.3, 194): {len(slot)} (expected 0, removed in v0.8)")
 ok = ok and not slot
 print(f"total closed contours in the cut file: {len(subs)}")

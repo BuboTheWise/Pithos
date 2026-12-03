@@ -1,9 +1,9 @@
-// Pithos lip plate, fit-test v0.10 (flat slab)
+// Pithos lip plate, fit-test v0.11 (flat slab)
 // License: see repository LICENSE.
 //
 // A flat 1/8 in slab that sits on the inner lip of the Koah 18x14x7 hard case.
 // It has an OPEN U-shaped notch along the hinge edge (where the BC-250 case sits), a left-side
-// port column, a power-cable notch and a fan opening on the right, and the keyboard area at the front.
+// port column, an IEC C14 inlet cut-out and two fan openings on the right, and the keyboard area at the front.
 //
 // UNITS: millimetres.
 // FRAME: viewed from ABOVE with the user sitting at the FRONT edge.
@@ -177,9 +177,11 @@ function port_y(i) = port_y_top - i * port_pitch;
 // USB 3.0: two standard keystone jacks. The order link could not be opened, so the exact
 // product is unknown: ESTIMATE that it is the standard keystone body (14.9 x 19.2 opening above).
 
-// ---------- Right edge: power-cable notch ----------
+// ---------- Right edge: OLD power-cable notch (replaced by the C14 inlet in v0.11, OFF by default) ----------
+// pn_enable = true brings back the 25 x 20 notch (set c14_enable = false with it, they would overlap at the default position).
 // For the AC cord coming out of the Apevia ITX-PFC500W's inlet (IEC C14, so a C13 cord end).
 // ESTIMATE: the cord end is about 20 mm; the notch is a rounded slot open to the right edge.
+pn_enable = false;
 pn_w = 25;                   // ESTIMATE: notch width, along Y
 pn_d = 20;                   // ESTIMATE: notch depth, along X, measured in from the right edge
 pn_y = plate_d * 0.75;       // ESTIMATE: centre Y, the middle of the high-Y half (221.5)
@@ -210,6 +212,25 @@ fan2_y      = case_cy - fan_size / 2;  // centre Y of fan #2: its frame top sits
                                        // frame, opening and holes are all clear of the arc. Override with a number (e.g. 268.3) to move it up.
                                        // The top web to the plate edge is then plate_d - fan2_y - fan_open_d/2 (16 mm)
 if (fan_size + 6 > strip_w) echo("WARNING: fan is wider than the right strip, it would run into the open area");
+
+// ---------- IEC C14 panel inlet, right strip (v0.11, replaces the power-cable notch) ----------
+// Screw-mount C14 inlet (uxcell B0FC5QWD5K, Schurter 6061 series data sheet): rectangular cut-out 27.0 +0.2 x 19.5 +0.2 mm
+// (cut at 27.2 x 19.7), two 3.5 mm screw holes on 40 mm centres along the cut-out's long axis, flange about 50 x 30 mm.
+// A CLOSED hole, not an edge notch. The 50 mm flange is longer than the 47.6 mm right strip is wide, so the long axis runs
+// along Y (c14_rot = 90) and the flange is 30 mm wide across the strip. The default centre is halfway between the two fan frames.
+// ESTIMATE: the flange size (reference only, not cut) and the position. The cut-out and holes are from the data sheet.
+c14_enable     = true;
+c14_w          = 27.2;       // cut-out size along its long axis (data sheet 27.0 +0.2)
+c14_h          = 19.7;       // cut-out size across (data sheet 19.5 +0.2)
+c14_hole_d     = 3.5;        // mounting hole diameter
+c14_hole_pitch = 40;         // mounting hole spacing, along the long axis, centred on the cut-out
+c14_rot        = 90;         // 90 = long axis along Y (default, the flange fits the strip), 0 = long axis along X (the flange does not fit)
+c14_r          = 2;          // cut-out corner radius (min_inside_r applies if larger)
+c14_flange_l   = 50;         // ESTIMATE: flange length (reference, not cut, drawn on the preview)
+c14_flange_w   = 30;         // ESTIMATE: flange width (reference, not cut)
+c14_min_web    = 5;          // web wanted on all sides (edges, fans, case corner), warnings only
+c14_x          = plate_w - strip_w / 2;                                    // centre X: the middle of the right strip
+c14_y          = ((fan_y0 + fan_size/2) + (fan2_y - fan_size/2)) / 2;      // centre Y: halfway between the fan #1 and fan #2 frames (210.1)
 
 // ---------- Logitech MX Keys Mini ----------
 // Logitech data sheet: 295.99 W x 131.95 D x 20.97 H, 506.4 g.
@@ -288,6 +309,12 @@ module open_area() {                         // U-shaped notch open to the high-
         translate([0, open_d]) square([open_w, 1]);   // runs past the top edge
     }
 }
+module c14_cut() {                           // closed rectangular hole plus two screw holes
+    translate([c14_x, c14_y]) rotate(c14_rot) {
+        crect(0, 0, c14_w, c14_h, ir(c14_r));
+        for (d = [-c14_hole_pitch/2, c14_hole_pitch/2]) translate([d, 0]) circle(d = c14_hole_d);
+    }
+}
 module power_notch() {                       // rounded slot open to the right edge
     translate([plate_w - pn_d, pn_y - pn_w/2]) hull() {
         translate([ir(pn_r), ir(pn_r)]) circle(ir(pn_r));
@@ -340,7 +367,8 @@ module kb_slot2d() {
 
 module cuts2d() {                            // every through-cut
     open_area();
-    power_notch();
+    if (pn_enable) power_notch();
+    if (c14_enable) c14_cut();
     fans();
     at_port(0) { if (eth_keystone) keystone_open(); else panel_cut(eth_cut_w, eth_cut_l, eth_pitch); }
     at_port(1) keystone_open();
@@ -421,7 +449,7 @@ for (k = [0 : min(fan_count, 2) - 1]) {
     if (p[0] - r - (plate_w - strip_w) < min_web) echo("NOTE: a fan opening is closer to the open notch than min_web", k + 1);
     if (plate_d - p[1] - r < min_web) echo("NOTE: a fan opening is closer to the top edge than min_web", k + 1);
     if (p[1] - r < min_web) echo("NOTE: a fan opening is closer to the front edge than min_web", k + 1);
-    if (box_dist(p, plate_w - pn_d, plate_w, pn_y - pn_w/2, pn_y + pn_w/2) - r < min_web) echo("NOTE: a fan opening is closer to the power-cable notch than min_web", k + 1);
+    if (pn_enable && box_dist(p, plate_w - pn_d, plate_w, pn_y - pn_w/2, pn_y + pn_w/2) - r < min_web) echo("NOTE: a fan opening is closer to the power-cable notch than min_web", k + 1);
     if (p[1] - r < open_y && p[1] + r > open_y) echo("NOTE: a fan opening crosses the notch floor (open_y). The right strip is weakened at its root", k + 1);
 }
 // Case corner keep-out: the arc covers the corner quadrant x > case_cx, y > case_cy. Every point of a circle that lies in that
@@ -459,6 +487,38 @@ if (kb_slot_enable) {
     for (k = [0 : min(fan_count, 2) - 1]) if (box_dist(fan_pos(k), kbs_x0, kbs_x1, kbs_y0, kbs_y1) - fan_open_d/2 < min_web) echo("NOTE: the keyboard slot is closer to a fan opening than min_web", k + 1);
     if (box_dist([port_x, port_y(6)], kbs_x0, kbs_x1, kbs_y0, kbs_y1) - (sw_hole_d + 2*cut_clr)/2 < min_web) echo("NOTE: the keyboard slot is closer to the power button hole than min_web");
 }
+// C14 inlet checks (c14_min_web of plate on all sides, including the flange and its screws)
+function c14_ext(l, w) = [abs(cos(c14_rot)) * l/2 + abs(sin(c14_rot)) * w/2, abs(sin(c14_rot)) * l/2 + abs(cos(c14_rot)) * w/2];   // half X and Y extents
+function c14_hole(i) = [c14_x + (i - 0.5) * c14_hole_pitch * cos(c14_rot), c14_y + (i - 0.5) * c14_hole_pitch * sin(c14_rot)];
+function box_gap(a, b) = norm([max(b[0] - a[1], a[0] - b[1], 0), max(b[2] - a[3], a[2] - b[3], 0)]);   // a, b = [x0, x1, y0, y1]
+if (c14_enable) {
+    cw = c14_ext(c14_w, c14_h); fl = c14_ext(c14_flange_l, c14_flange_w);
+    if (c14_rot != 0 && c14_rot != 90) echo("NOTE: c14_rot should be 0 or 90, the web checks assume it");
+    for (e = [[cw, "cut-out"], [fl, "flange"]]) {
+        if (plate_w - (c14_x + e[0][0]) < c14_min_web) echo("NOTE: the C14", e[1], "is closer to the right edge than c14_min_web");
+        if ((c14_x - e[0][0]) - (plate_w - strip_w) < c14_min_web) echo("NOTE: the C14", e[1], "is closer to the open notch than c14_min_web (the right strip is too narrow, turn the inlet or move it)");
+        if (plate_d - (c14_y + e[0][1]) < c14_min_web) echo("NOTE: the C14", e[1], "is closer to the top edge than c14_min_web");
+        if ((c14_y - e[0][1]) - open_y < c14_min_web) echo("NOTE: the C14", e[1], "reaches the root of the right strip (notch floor)");
+    }
+    for (i = [0, 1]) {
+        h = c14_hole(i);
+        if (plate_w - (h[0] + c14_hole_d/2) < c14_min_web || (h[0] - c14_hole_d/2) - (plate_w - strip_w) < c14_min_web) echo("NOTE: a C14 screw hole is closer to an edge than c14_min_web");
+        if (plate_d - (h[1] + c14_hole_d/2) < c14_min_web) echo("NOTE: a C14 screw hole is closer to the top edge than c14_min_web");
+    }
+    for (k = [0 : min(fan_count, 2) - 1]) {
+        p = fan_pos(k);
+        if (box_dist(p, c14_x - cw[0], c14_x + cw[0], c14_y - cw[1], c14_y + cw[1]) - fan_open_d/2 < c14_min_web) echo("NOTE: the C14 cut-out is closer to a fan opening than c14_min_web", k + 1);
+        for (i = [0, 1]) if (norm(c14_hole(i) - p) - fan_open_d/2 - c14_hole_d/2 < c14_min_web) echo("NOTE: a C14 screw hole is closer to a fan opening than c14_min_web", k + 1);
+        for (sx = [-1, 1], sy = [-1, 1], i = [0, 1]) if (norm(c14_hole(i) - (p + [sx * fan_pitch/2, sy * fan_pitch/2])) - fan_screw_d/2 - c14_hole_d/2 < c14_min_web) echo("NOTE: a C14 screw hole is closer to a fan screw hole than c14_min_web", k + 1);
+        if (box_gap([c14_x - fl[0], c14_x + fl[0], c14_y - fl[1], c14_y + fl[1]], [p[0] - fan_size/2, p[0] + fan_size/2, p[1] - fan_size/2, p[1] + fan_size/2]) < c14_min_web) echo("NOTE: the C14 flange is closer to a fan frame than c14_min_web", k + 1);
+    }
+    // case corner keep-out: any corner of the flange inside the arc quadrant must stay c14_min_web inside the arc
+    for (sx = [-1, 1], sy = [-1, 1]) {
+        q = [c14_x + sx * fl[0], c14_y + sy * fl[1]];
+        if (q[0] > case_cx && q[1] > case_cy && norm([q[0] - case_cx, q[1] - case_cy]) > case_corner_r - c14_min_web) echo("NOTE: the C14 flange is within c14_min_web of the case corner arc");
+    }
+    if (pn_enable) echo("NOTE: pn_enable and c14_enable are both on, the old notch and the C14 inlet overlap");
+}
 if (sw_head_d < sw_hole_d) echo("NOTE: sw_head_d is smaller than sw_hole_d, check the values");
 if ((strip_w - sw_head_d) / 2 < 0) echo("NOTE: the switch head is wider than the left strip");
-if (strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");
+if (pn_enable && strip_w - pn_d < 2 * min_web) echo("NOTE: right strip beside the power notch is thinner than 2 x min_web");

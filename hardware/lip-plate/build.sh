@@ -12,5 +12,5 @@ openscad -o export/lip-plate-cut.svg -D 'view="cut"' "$@" lip-plate.scad
 openscad -o export/lip-plate-keystone-relief.svg -D 'view="relief"' "$@" lip-plate.scad
 openscad -o export/lip-plate-backer.dxf -D 'view="backer"' "$@" lip-plate.scad
 openscad -o export/lip-plate-backer.svg -D 'view="backer"' "$@" lip-plate.scad
-python3 preview.py export/lip-plate-cut.svg export/lip-plate-keystone-relief.svg export/preview.png "$OV"
-python3 verify.py export/lip-plate-cut.svg "$OV"
+python3 preview.py export/lip-plate-cut.svg export/lip-plate-keystone-relief.svg export/preview.png $OV
+python3 verify.py export/lip-plate-cut.svg $OV

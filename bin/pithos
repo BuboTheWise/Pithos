@@ -413,7 +413,7 @@ def parse_args():
     
     # If no specific command, show error
     if args.command is None:
-        print("Error: no subcommand specified. Use 'pithos <subcommand>' or 'pithos --help'")
+        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall")
         sys.exit(EXIT_SUCCESS)
     
     return args

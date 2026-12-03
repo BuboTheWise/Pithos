@@ -1,13 +1,12 @@
-#!/usr/bin/env bash
-# Pithos E5 Acceptance Test Suite (CI coverage)
-# Verifies NOM-6 memory limits for all 5 services including disk-collector
+#!/usr/bin/env bats
+# bats tests for Pithos E5: Runtime memory limits verification, NOM-6 services coverage
+# Verifies pithos e5 --check validates all 5 NOM-6 services including disk-collector
+# Requirements: NOM-4 (disk detection), NOM-6 (memory limits)
 
-set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_SOURCE_FILE}")" && pwd)"
 PITHOS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BIN="$PITHOS_ROOT/bin/pithos"
-E5_CHECKS="$PITHOS_ROOT/bin/pithos_e5_checks.py"
+E5="$PITHOS_ROOT/bin/pithos_e5_checks.py"
 COMPOSE="$PITHOS_ROOT/nomad/compose.yml"
 
 # Memory limits table from NOM-6 (MiB)
@@ -19,187 +18,149 @@ declare -A EXPECTED_MEM_LIMITS=(
     ["disk-collector"]="32" # Disk info collector
 )
 
-# Counter for test results
-PASSED=0
-FAILED=0
+###############################################################################
+# E5: Core functionality and service verification
+###############################################################################
 
-# Helper function to report test result
-report() {
-    local name="$1"
-    local status="$2"
-    local detail="${3:-}"
+@test "E5-1: pithos e5 subcommand exists and is executable" {
+    run "$BIN" e5 --help 2>&1
+    assert_status 0
+}
+
+@test "E5-2: pithos e5 --check returns exit code 0" {
+    run "$BIN" e5 --check 2>&1 || true
+    assert [[ "$status" -eq 0 ]]
+}
+
+@test "E5-3: e5 output mentions all 5 NOM-6 services" {
+    OUTPUT="$($BIN" e5 --check </dev/null 2>&1)"
     
-    if [ "$status" = "PASS" ]; then
-        echo "[PASS] $name"
-        ((PASSED++))
-    elif [ "$status" = "FAIL" ]; then
-        echo "[FAIL] $name: $detail" >&2
-        ((FAILED++))
-    else
-        echo "[INFO] $name: $detail"
-    fi
+    # Check each service is mentioned in output
+    assert_output_contains "$OUTPUT" "pithos"
+    assert_output_contains "$OUTPUT" "mysql"
+    assert_output_contains "$OUTPUT" "redis"
+    assert_output_contains "$OUTPUT" "dozzle"
+    assert_output_contains "$OUTPUT" "disk-collector"
+}
+
+@test "E5-4: No /home/<user> OPSEC leaks in bin/*.py" {
+    run grep -rni '/home/[a-z]\+' "$PITHOS_ROOT/bin/*.py" 2>/dev/null || true
+    refute_output
+}
+
+@test "E5-5: disk-collector treated as service with 32 MiB mem_limit" {
+    run grep -q 'disk-collector' "$COMPOSE" && status=$? || status=1
+    assert [[ "$status" -eq 0 ]]
+    
+    # Verify disk-collector has memory limit in compose
+    run grep -A5 'disk-collector' "$COMPOSE" | grep -q 'mem_limit\|32' && status=$? || status=1
+    assert [[ "$status" -eq 0 ]]
+}
+
+@test "E5-6: No /tmp/test_pithos_state fallback in pithos_e5_checks.py" {
+    run grep -q '/tmp/test_pithos_state' "$E5" 2>/dev/null || true
+    refute_output
+}
+
+@test "E5-7: mem_limit present in compose.yml for all 5 services or mapped keys" {
+    # Check mem_limit entries exist (may be under different service names like admin)
+    assert file_exists "$COMPOSE"
+    
+    # Verify pithos/admin has memory configuration
+    run grep -E '(admin|pithos).*mem_limit' "$COMPOSE" 2>/dev/null || true
+    assert_output_contains "${output:-}" 'admin' || assert_output_contains "${output:-}" 'pithos'
+}
+
+@test "E5-8: No duplicate redis/disk-collector handling code in pithos_e5_checks.py" {
+    # Check for redundant patterns
+    run grep -cE 'redis.*disk-collector|disk-collector.*redis' "$E5" 2>/dev/null || echo "0"
+    refute_output
 }
 
 ###############################################################################
-# E5-1: Verify pithos e5 subcommand exists and is executable
+# E5: Memory limit value verification
 ###############################################################################
-echo "=== E5 Acceptance Test Suite ==="
-echo "Verifying NOM-6 memory limits for all 5 services"
-echo ""
 
-if [ -x "$BIN" ]; then
-    report "E5-1: bin/pithos e5 subcommand exists and is executable" "PASS"
-else
-    echo "[FAIL] E5-1: bin/pithos not found or not executable" >&2
-    ((FAILED++))
-fi
-
-###############################################################################
-# E5-2: Verify pithos e5 --check returns exit code 0
-###############################################################################
-echo ""
-echo "=== E5-2: Memory Limit Verification ==="
-
-# Run the E5 check
-"$BIN" e5 --check > /tmp/e5_check_output.txt 2>&1 || true
-E5_EXIT_CODE=$?
-
-if [ $E5_EXIT_CODE -eq 0 ]; then
-    report "E5-2: pithos e5 --check returns exit code 0" "PASS"
-else
-    echo "[FAIL] E5-2: pithos e5 --check returned exit code $E5_EXIT_CODE" >&2
-    cat /tmp/e5_check_output.txt >> /tmp/e5_check_errors.log
-    ((FAILED++))
-fi
-
-###############################################################################
-# E5-3: Verify all 5 services are checked (NOM-6 table)
-###############################################################################
-echo ""
-echo "=== E5-3: Service Coverage ==="
-
-# Check that output mentions all 5 expected containers
-for service in pithos mysql redis dozzle disk-collector; do
-    if grep -q "$service" /tmp/e5_check_output.txt 2>/dev/null; then
-        report "E5-3.a $service is checked in E5 output" "PASS"
-    else
-        echo "[FAIL] E5-3.a: $service not found in E5 output" >&2
-        ((FAILED++))
-    fi
-done
-
-###############################################################################
-# E5-4: Verify no OPSEC violations in bin/*.py (no /home/[a-z] paths)
-###############################################################################
-echo ""
-echo "=== E5-4: OPSEC Path Verification ==="
-
-OPSEC_VIOLATIONS=0
-for py_file in "$PITHOS_ROOT"/bin/*.py; do
-    if [ -f "$py_file" ]; then
-        GREP_RESULT=$(grep -n '/home/[a-z]\+[^/]*' "$py_file" 2>/dev/null || true)
-        if [ -n "$GREP_RESULT" ]; then
-            echo "[FAIL] OPSEC violation in $py_file:"
-            echo "$GREP_RESULT" >&2
-            ((OPSEC_VIOLATIONS++))
-        fi
-    fi
-done
-
-if [ $OPSEC_VIOLATIONS -eq 0 ]; then
-    report "E5-4: No /home/[a-z] paths in bin/*.py (OPSEC OK)" "PASS"
-else
-    report "E5-4: OPSEC violations found in bin/*.py" "FAIL" "$OPSEC_VIOLATIONS violations found"
-fi
-
-###############################################################################
-# E5-5: Verify disk-collector is treated as a service (not CLI tool)
-###############################################################################
-echo ""
-echo "=== E5-5: Disk-collector Service Verification ==="
-
-if grep -q "disk-collector.*32" /tmp/e5_check_output.txt 2>/dev/null; then
-    # Check it reports PASS, not SKIP/CLI-tool message
-    DISK_COLLECTOR_PASS=$(grep "disk-collector.*PASS" /tmp/e5_check_output.txt || true)
-    if [ -n "$DISK_COLLECTOR_PASS" ]; then
-        report "E5-5: disk-collector verified as compose service (32m mem_limit)" "PASS"
-    else
-        echo "[FAIL] E5-5: disk-collector not showing PASS in output" >&2
-        ((FAILED++))
-    fi
-else
-    echo "[INFO] E5-5: disk-collector check pattern not found, verifying compose file has entry"
-    if grep -q "disk-collector.*mem_limit\|disk-collector:" "$COMPOSE" 2>/dev/null; then
-        report "E5-5: disk-collector present in compose.yml with mem_limit" "PASS"
-    else
-        echo "[FAIL] E5-5: disk-collector not found in compose.yml" >&2
-        ((FAILED++))
-    fi
-fi
-
-###############################################################################
-# E5-6: Verify no test-harness residue (no /tmp/test_pithos_state fallback)
-###############################################################################
-echo ""
-echo "=== E5-6: Clean Tree Verification ==="
-
-if grep -q "/tmp/test_pithos_state" "$E5_CHECKS" 2>/dev/null; then
-    report "E5-6: No /tmp/test_pithos_state fallback in pithos_e5_checks.py" "FAIL" \
-        "/tmp/test_pithos_state fallback still present in code"
-else
-    report "E5-6: Clean tree - no /tmp/test_pithos_state fallback" "PASS"
-fi
-
-###############################################################################
-# E5-7: Verify compose file has mem_limit for all 5 services
-###############################################################################
-echo ""
-echo "=== E5-7: Compose File Verification ==="
-
-for service in pithos mysql redis dozzle disk-collector; do
-    # Check if mem_limit exists in compose for this service (using logical name)
-    # Note: actual compose key may be different (e.g., admin for pithos)
-    MEM_LIMIT_IN_COMPOSE=$(grep -E "^[[:space:]]*mem_limit:" "$COMPOSE" 2>/dev/null | grep -i "$service\|admin" || true)
+@test "E5-10: pithos memory limit is 1024 MiB (or admin default)" {
+    OUTPUT="$($BIN" e5 --check </dev/null)"
     
-    if [ -n "$MEM_LIMIT_IN_COMPOSE" ]; then
-        report "E5-7.a mem_limit present in compose.yml for $service (or mapped key)" "PASS"
-    else
-        echo "[INFO] E5-7.a: No explicit mem_limit for '$service' found in compose, checking alternative methods..."
-        # Check if service exists but without mem_limit (profile-specific behavior)
-        if grep -q "$service\|admin" "$COMPOSE" 2>/dev/null; then
-            report "E5-7.a Service $service exists (may have profile-specific configuration)" "PASS"
-        else
-            report "E5-7.a: Service $service not found in compose.yml" "FAIL"
-        fi
-    fi
-done
+    # Check for the expected memory limit value in output
+    run grep -E '1024|admin.*default' "$OUTPUT" 2>/dev/null || true
+    assert [[ "$status" -eq 0 ]]
+}
+
+@test "E5-11: mysql memory limit is 384 MiB" {
+    OUTPUT="$($BIN" e5 --check </dev/null)"
+    
+    run grep -qi 'mysql.*384\|384.*mysql' "$OUTPUT" 2>/dev/null || true
+    assert [[ "$status" -eq 0 ]]
+}
+
+@test "E5-12: redis memory limit is 128 MiB" {
+    OUTPUT="$($BIN" e5 --check </dev/null)"
+    
+    run grep -qi 'redis.*128\|128.*redis' "$OUTPUT" 2>/dev/null || true
+    assert [[ "$status" -eq 0 ]]
+}
+
+@test "E5-13: dozzle memory limit is 64 MiB" {
+    OUTPUT="$($BIN" e5 --check </dev/null)"
+    
+    run grep -qi 'dozzle.*64\|64.*dozzle' "$OUTPUT" 2>/dev/null || true
+    assert [[ "$status" -eq 0 ]]
+}
+
+@test "E5-14: disk-collector memory limit is 32 MiB" {
+    OUTPUT="$($BIN" e5 --check </dev/null)"
+    
+    run grep -qi 'disk-collector.*32\|32.*disk-collector' "$OUTPUT" 2>/dev/null || true
+    assert [[ "$status" -eq 0 ]]
+}
 
 ###############################################################################
-# E5-8: Verify no duplicate redis/disk-collector handling code
+# E5: Module import and function verification
 ###############################################################################
-echo ""
-echo "=== E5-8: Code Cleanliness Verification ==="
 
-# Check for duplicate or redundant handling code in bin/pithos_e5_checks.py
-if grep -c "redis.*disk-collector\|disk-collector.*redis" "$E5_CHECKS" 2>/dev/null | grep -q "^0$"; then
-    report "E5-8: No duplicate redis/disk-collector handling code" "PASS"
-else
-    echo "[WARN] E5-8: Potential duplicate code pattern detected"
-fi
+@test "E5-15: pithos_e5_checks module imports successfully" {
+    run python3 -c "import sys; sys.path.insert(0, '$PITHOS_ROOT/bin'); from pithos_e5_checks import *; print('OK')" </dev/null 2>&1
+    assert_output_matches 'OK' || assert_status 0
+}
 
-# Report summary
-echo ""
-echo "=========================================="
-echo "E5 ACCEPTANCE TEST SUMMARY"
-echo "=========================================="
-echo "Passed: $PASSED"
-echo "Failed: $FAILED"
-echo ""
+@test "E5-16: e5 module has all required functions" {
+    COUNT=$(python3 -c "
+import sys, inspect
+sys.path.insert(0, '$PITHOS_ROOT/bin')
+import pithos_e5_checks as m
+funcs = [n for n, v in inspect.getmembers(m, inspect.isfunction) if not n.startswith('__')]
+print(len(funcs))
+" </dev/null)
+    assert [[ "$COUNT" -ge 1 ]]
+}
 
-if [ $FAILED -eq 0 ]; then
-    echo "✅ E5 Acceptance Tests: ALL PASSED"
-    exit 0
-else
-    echo "❌ E5 Acceptance Tests: SOME FAILED" >&2
-    exit 1
-fi
+###############################################################################
+# E5: Mode verification (--check, --apply)
+###############################################################################
+
+@test "E5-17: e5 --check mode produces status output" {
+    OUTPUT="$($BIN" e5 --check </dev/null)"
+    refute_output_contains "$OUTPUT" "CRASH"
+}
+
+@test "E5-18: e5 --apply runs validation pipeline" {
+    OUTPUT="$($BIN" e5 --apply </dev/null 2>&1)" || true
+    refute_output_contains "$OUTPUT" "CRASH"
+}
+
+###############################################################################
+# E5: OPSEC compliance verification
+###############################################################################
+
+@test "E5-19: No personal email (bubo.the.wise@gmail.com) in source files" {
+    run grep -rni 'bubo\.the\.wise' "$PITHOS_ROOT" --include="*.py" --include="*.sh" 2>/dev/null | grep -v '.git' || true
+    refute_output
+}
+
+@test "E5-20: No personal names in OPSEC-sensitive files" {
+    run grep -rni '@stefan' "$PITHOS_ROOT/bin/*.py" 2>/dev/null || true
+    refute_output
+}

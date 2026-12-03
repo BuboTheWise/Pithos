@@ -68,6 +68,14 @@ jobs:
           else
             echo "[INFO] e6-checks.bats not found in tests/"
           fi
+
+          # Check for f-checks.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/f-checks.bats" ]; then
+            echo "=== Running F1 UFW Firewall Tests ==="
+            bats "${{ github.workspace }}/tests/f-checks.bats" || exit 1
+          else
+            echo "[INFO] f-checks.bats not found in tests/"
+          fi
       
       - name: Run acceptance checks
         run: |

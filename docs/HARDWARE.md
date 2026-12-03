@@ -40,7 +40,7 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 
 | # | Part | Qty | Link | Price (USD) | Notes |
 |---|---|---|---|---|---|
-| 8 | **ARZOPA A1M 17.3"** 1080p portable monitor | 1 | [Amazon B0H8FCP8YT](https://www.amazon.com/dp/B0H8FCP8YT) | 109.99 | Mounted in the lid. Matte panel. Two full-function USB-C ports and a mini-HDMI input. About 8 W; needs at least 5 V 2.4 A. **[UNVERIFIED]** until tested on a built unit. |
+| 8 | **ARZOPA Z1RC 16"** 2.5K (2560×1600, 16:10) portable monitor | 1 | [Amazon B0HF4JQ9ND](https://www.amazon.com/dp/B0HF4JQ9ND) | 149.99 (as seen Dec 3 2026) | Mounted in the lid. Matte IPS panel, 350 nits, 356 × 238 × 9.3 mm. Per the maker's spec sheet: two full-function USB-C ports (video and power), a mini-HDMI 2.0 input, 5-20 V power input, rated 12 W. The maker publishes no minimum current; plan on 5 V 2.4 A (12 W at 5 V). **[UNVERIFIED]** until tested on a built unit. |
 | 9 | **Logitech MX Keys Mini** keyboard (the Bluetooth-only version) | 1 | [Amazon B098JCTY32](https://www.amazon.com/dp/B098JCTY32) (Pale Gray; any color) | 75.99 | 295.99 × 131.95 × 20.97 mm. **Bluetooth only: its USB-C port is charge-only**, so it needs the Logi Bolt receiver (row 32) to type at the LUKS password prompt and in the BIOS (Bluetooth is not available before the operating system loads). Its rear riser drops through a slot in the lip plate so it lies flat; it is stored standing on its long edge in the plate slot (row 16). |
 | 10 | **Logitech M350s Pebble 2** Bluetooth wireless mouse, black (model 910-007168) | 1 | [Amazon B0BT4GFFGR](https://www.amazon.com/dp/B0BT4GFFGR) | 24.99 (as seen Dec 3 2026, sold and shipped by Amazon, in stock) | Slim, quiet clicks (Silent Touch), Easy-Switch between 3 Bluetooth devices. Uses **1 AA battery** (included, not rechargeable). Bluetooth only: used with the keyboard. The mouse is not needed at the LUKS prompt. |
 | 11 | **AplysiaTech** 1 in N52 neodymium disc magnets (16-pack) | 1 | [Amazon B0DWS3Z1MQ](https://www.amazon.com/dp/B0DWS3Z1MQ) | 25.19 | Used on the case and the monitor lid. Test polarity before sticking any disc down. |
@@ -52,7 +52,7 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 
 The nyacom case sits between two printed side bezels that center it in the Koah. The lip plate has an open notch for the case, the left-hand ports and the latching power button sit in the left strip, and the AC power comes in through a panel-mount C14 inlet in the right strip. Two exhaust fans sit in the right strip.
 
-The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) has two full-function USB-C ports and a mini-HDMI input, draws about 8 W, and needs at least 5 V 2.4 A. The BC-250's only video output is DisplayPort, so video needs an active DP-to-HDMI (mini-HDMI) adapter or cable. Power comes from the PSU's SATA lead, not from that video cable.
+The lid monitor is cabled on its own. Per the maker's spec sheet, the Z1RC (**[UNVERIFIED]** until tested) has two full-function USB-C ports (video and power), a mini-HDMI 2.0 input and a 5-20 V power input, and is rated 12 W. The maker publishes no minimum current, so plan on 5 V 2.4 A (12 W at 5 V). The BC-250's only video output is DisplayPort, so video needs an active DP-to-HDMI (mini-HDMI) adapter or cable. Power comes from the PSU's SATA lead, not from that video cable.
 
 | # | Part | Qty | Spec | Notes |
 |---|---|---|---|---|
@@ -62,8 +62,8 @@ The lid monitor is cabled on its own. The A1M (**[UNVERIFIED]** until tested) ha
 | 18 | Cat6 keystone jack | 1 | **ASIN TBD**: generic Cat6 keystone. Optional alternative: Maixbomr 90-degree Cat6 panel-mount cable, 30 cm, 2-pack, [Amazon B0FMHZYNF7](https://www.amazon.com/dp/B0FMHZYNF7), $9.39 | Left column. The lip plate defaults to a keystone (`eth_style`). The 2-pack is only the panel-mount option. |
 | 19 | USB 3.0 keystone jack | 2 | Standard keystone body. The listing could not be fetched, so the **ASIN is unverified** **[UNVERIFIED]** | Snap-in jacks on the lip plate. |
 | 20 | **MysRuida** DisplayPort panel-mount extension | 1 | 1 ft DP 1.4, [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD), $14.99, plus a short cable from the board's DP | Left column, for an external monitor. |
-| 21 | Active DisplayPort to mini-HDMI adapter or cable | 1 | Active DP-to-HDMI, mini-HDMI plug, about 0.5 m, slack through the hinge | The BC-250's only video output is DisplayPort, and the A1M's video input is mini-HDMI, so the adapter has to be active. Sleeve it through the hinge. **[UNVERIFIED]** with the A1M. |
-| 22 | **CRJ** SATA-power-to-USB adapter, plus a USB-A to USB-C cable | 1 | [Amazon B0DVS5HNG9](https://www.amazon.com/dp/B0DVS5HNG9) on the PSU's SATA lead; USB-A to USB-C into the monitor | Feeds the A1M's power port (at least 5 V 2.4 A). This lead powers the monitor only. Do not power the board from a SATA or Molex adapter. **[UNVERIFIED]** until the A1M is tested. |
+| 21 | Active DisplayPort to mini-HDMI adapter or cable | 1 | Active DP-to-HDMI, mini-HDMI plug, about 0.5 m, slack through the hinge | The BC-250's only video output is DisplayPort, and the Z1RC's video input is mini-HDMI, so the adapter has to be active. Sleeve it through the hinge. **[UNVERIFIED]** with the Z1RC. |
+| 22 | **CRJ** SATA-power-to-USB adapter, plus a USB-A to USB-C cable | 1 | [Amazon B0DVS5HNG9](https://www.amazon.com/dp/B0DVS5HNG9) on the PSU's SATA lead; USB-A to USB-C into the monitor | Feeds the Z1RC's power port (plan on 5 V 2.4 A; the monitor is rated 12 W). This lead powers the monitor only. Do not power the board from a SATA or Molex adapter. **[UNVERIFIED]** until the Z1RC is tested. |
 | 23 | **CRJ** 24-inch SATA power extension (optional) | 1 | [Amazon B0711M91D4](https://www.amazon.com/dp/B0711M91D4) | Use if the PSU's SATA lead does not reach the monitor adapter. |
 | 24 | Thermal pads for the back-side GDDR6 | 1 | **PLACEHOLDER**: 1-2 mm pads | The board has **no VRAM or VRM sensors**. |
 | 25 | **StarTech USBPNLAFAM1** USB 2.0 panel-mount extension, 1 ft | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA), $6.95 each | A-female to A-male. The supplied screws are 4-40 × 6.5 mm. |
@@ -89,14 +89,14 @@ Checked **2026-12-01**. Amazon stock and price for the Seeed board are **[UNVERI
 
 ### Known cost
 
-Rows 2-5 and 8-13 come to about **US $451**. Add the BC-250, the two drives (~$160 [EST]), the placeholder pigtails and cables (~$40-60 [EST]) and filament.
+Rows 2-5 and 8-13 come to about **US $516**. Add the BC-250, the two drives (~$160 [EST]), the placeholder pigtails and cables (~$40-60 [EST]) and filament.
 
 ## Layout
 
 ```
           lid (open ~100-120°)
   ┌──────────────────────────────────┐
-  │   ARZOPA A1M 17.3" (magnets)     │
+  │   ARZOPA Z1RC 16" (magnets)      │
   └──────────────────────────────────┘
   ════════════ hinge ═════════════════
   ┌─┬────────────── hinge edge ───────┬─┐

@@ -34,7 +34,7 @@ Full list with links and prices: **[docs/HARDWARE.md, Bill of materials](docs/HA
 | Compute | ASRock/AMD **BC-250** (Cyan Skillfish APU, GPU gfx1013, 16 GB shared GDDR6) |
 | Board case | **nyacom** BC-250 FlexATX printed case, with the **Apevia ITX-PFC500W** PSU inside |
 | Clamshell | **Koah Weatherproof Hard Case 18×14×7** |
-| Display | **ARZOPA A1M 17.3"** portable monitor, magnet-mounted in the lid |
+| Display | **ARZOPA Z1RC 16"** 2.5K portable monitor, magnet-mounted in the lid |
 | Keyboard | **Logitech MX Keys Mini** |
 | Power entry | One fused IEC C14 inlet. Grid, a power station's AC outlet, or Elpis |
 

@@ -83,7 +83,9 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 |---|---|
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | The software layers, from base OS to clustering |
 | [CLUSTERS](docs/CLUSTERS.md) | Cluster theory (untested): RPC pooling, specialized boxes, replicas |
-| [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones and starter issues |
+| [CLUSTER-1GBE](docs/CLUSTER-1GBE.md) | Plain gigabit (untested): no switch for 2 nodes, 1GbE switch for 3+ |
+| [CREDITS](docs/CREDITS.md) | Standing on others' work: N.O.M.A.D. and upstream tools |
+| [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones, starter issues, and [open gaps](docs/ROADMAP.md#open-gaps-and-honest-truths) |
 | [INSTALLER-REQUIREMENTS](docs/INSTALLER-REQUIREMENTS.md) / [CLI-SPEC](docs/CLI-SPEC.md) | Requirements, acceptance criteria and command spec for the `pithos` installer and updater (`install`, `check`, `toggle`, `uninstall`). **Not built yet**; install by hand from INSTALL.md |
 | [nomad/](nomad/README.md) | Pithos-maintained N.O.M.A.D. compose file: service audit, memory limits, diff from upstream |
 | [BC250-HARDWARE-REFERENCE](docs/hardware/BC250-HARDWARE-REFERENCE.md) | Board details, power, LEDs, quirks |
@@ -93,7 +95,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 
 ## Relationship to Project N.O.M.A.D.
 
-[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) (Crosstalk Solutions, Apache-2.0) supplies the offline library and AI chat front end. Pithos points it at the host's Vulkan Ollama instead of its bundled ROCm container, which can't use the gfx1013 GPU. Fixes that help everyone go **upstream**, not into a fork. Pithos is an independent community project, not affiliated with Crosstalk Solutions, ASRock or AMD.
+[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) (Crosstalk Solutions, Apache-2.0) supplies the offline library and AI chat front end. Pithos points it at the host's Vulkan Ollama instead of its bundled ROCm container, which can't use the gfx1013 GPU. Fixes that help everyone go **upstream**, not into a fork. Pithos is an independent community project, not affiliated with Crosstalk Solutions, ASRock or AMD. Credit, stance, and how Pithos integrates N.O.M.A.D.: [CREDITS.md](docs/CREDITS.md).
 
 ## Safety
 

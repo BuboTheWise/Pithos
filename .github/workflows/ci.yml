@@ -94,6 +94,22 @@ jobs:
             echo "[INFO] f2-checks.bats not found in tests/"
           fi
 
+          # Check for h1-checks.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/h1-checks.bats" ]; then
+            echo "=== Running H1 Framework Tests ==="
+            bats "${{ github.workspace }}/tests/h1-checks.bats" || exit 1
+          else
+            echo "[INFO] h1-checks.bats not found in tests/"
+          fi
+
+          # Check for i1-toggle.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/i1-toggle.bats" ]; then
+            echo "=== Running I1 Toggle Tests ==="
+            bats "${{ github.workspace }}/tests/i1-toggle.bats" || exit 1
+          else
+            echo "[INFO] i1-toggle.bats not found in tests/"
+          fi
+
       - name: Run acceptance checks
         run: |
           bash "${{ github.workspace }}/tests/acceptance-check.sh" || exit 1

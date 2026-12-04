@@ -7,13 +7,13 @@ load 'bats-support/load.bash'
 
 # Stubs for functions not in bats-assert 2.2.4
 assert_status() {
-    assert [[ $status -eq ${1:-0} ]]
+    [[ $status -eq ${1:-0} ]]
 }
 assert_output_contains() {
-    assert [[ ${2:-} == *${3:}* ]]
+    [[ ${2:-} == *${3:}* ]]
 }
 assert_file_exists() {
-    assert [[ -f ${1:-} ]]
+    [[ -f ${1:-} ]]
 }
 pass() {
     :
@@ -46,7 +46,7 @@ teardown() {
 
 @test "E5-2: pithos e5 --check returns exit code 0" {
     run "$BIN" e5 --check </dev/null >/dev/null 2>&1 || true
-    assert [[ $status -eq 0 ]]
+    [[ $status -eq 0 ]]
 }
 
 @test "E5-3: e5 output contains NOM-6 service names" {
@@ -70,27 +70,28 @@ teardown() {
 
 @test "E5-4: No /home/<user> OPSEC leaks in bin/*.py" {
     RESULT=$(grep -rni '/home/[a-z]\+' "$PITHOS_ROOT/bin/*.py" 2>/dev/null) || RESULT=""
-    assert [[ -z "$RESULT" ]]
+    [[ -z "$RESULT" ]]
 }
 
 @test "E5-5: pithos_e5_checks.py exists at expected location" {
     run python3 -c "import sys; sys.path.insert(0, '$PITHOS_ROOT/bin'); from pithos_e5_checks import *; print('OK')" </dev/null 2>&1 || true
-    assert_output "*OK*"
+    [[ "${output:-}" =~ OK ]]
 }
 
 @test "E5-6: e5 module has required functions" {
     COUNT=$(python3 -c "import sys, inspect; sys.path.insert(0, '$PITHOS_ROOT/bin'); import pithos_e5_checks as m; funcs = [n for n, v in inspect.getmembers(m, inspect.isfunction) if not n.startswith('__')]; print(len(funcs))" </dev/null) || COUNT=0
-    assert [[ "$COUNT" -ge 1 ]]
+    [[ "$COUNT" -ge 1 ]]
 }
 
 @test "E5-7: No /tmp/test_pithos_state fallback path" {
     RESULT=$(grep '/tmp/test_pithos_state' "$E5" 2>/dev/null) || RESULT=""
-    assert [[ -z "$RESULT" ]]
+    [[ -z "$RESULT" ]]
 }
 
 @test "E5-8: No duplicate redis/disk-collector patterns" {
-    RESULT=$(grep -E 'redis.*disk-collector|disk-collector.*redis' "$E5" 2>/dev/null) || RESULT=""
-    assert [[ -z "$RESULT" ]]
+    # comment lines that enumerate all NOM-6 services are allowed; actual duplicate config entries are not
+    RESULT=$(grep -Ev '^[[:space:]]*#' "$E5" | grep -E 'redis.*disk-collector|disk-collector.*redis') || RESULT=""
+    [[ -z "$RESULT" ]]
 }
 
 ###############################################################################
@@ -99,17 +100,23 @@ teardown() {
 
 @test "E5-10: compose.yml has memory configurations for services" {
     run grep 'mem_limit' "$PITHOS_ROOT/nomad/compose.yml" 2>/dev/null || true
-    
-    # Check for expected memory limit values (MiB)
-    assert_output_contains "${output:-}" '1024\|384\|128\|64\|32'
+
+    # Check for expected memory limit values
+    [[ "${output:-}" =~ mem_limit ]]
+    [[ "${output:-}" =~ (1g|384m|128m|64m|32m) ]]
 }
 
 @test "E5-11: compose.yml contains all NOM-6 services" {
     # pithos/admin service
-    assert file_exists "$PITHOS_ROOT/nomad/compose.yml"
-    
-    run grep -E '(admin|pithos).*mem_limit|mem_limit.*admin' "$PITHOS_ROOT/nomad/compose.yml" 2>/dev/null || true
-    assert_output_contains "${output:-}" '1024\|admin'
+    [[ -f "$PITHOS_ROOT/nomad/compose.yml" ]]
+
+    local content
+    content=$(cat "$PITHOS_ROOT/nomad/compose.yml")
+    [[ "$content" =~ admin ]]
+    [[ "$content" =~ mysql ]]
+    [[ "$content" =~ redis ]]
+    [[ "$content" =~ dozzle ]]
+    [[ "$content" =~ disk-collector ]]
 }
 
 ###############################################################################
@@ -118,7 +125,7 @@ teardown() {
 
 @test "E5-17: e5 --check mode works correctly" {
     run "$BIN" e5 --check </dev/null >/dev/null 2>&1 || true
-    assert [[ $status -eq 0 ]]
+    [[ $status -eq 0 ]]
 }
 
 ###############################################################################
@@ -127,10 +134,10 @@ teardown() {
 
 @test "E5-19: No personal email in source files" {
     RESULT=$(grep -rni 'bubo\.the\.wise' "$PITHOS_ROOT" --include="*.py" --include="*.sh" 2>/dev/null | grep -v '.git') || RESULT=""
-    assert [[ -z "$RESULT" ]]
+    [[ -z "$RESULT" ]]
 }
 
 @test "E5-20: No personal names in OPSEC-sensitive files" {
     RESULT=$(grep -rni '@stefan' "$PITHOS_ROOT/bin/*.py" 2>/dev/null) || RESULT=""
-    assert [[ -z "$RESULT" ]]
+    [[ -z "$RESULT" ]]
 }

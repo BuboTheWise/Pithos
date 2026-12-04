@@ -1020,7 +1020,7 @@ def main():
         print("Pithos Phase E3: Content disk mount verification")
 
         try:
-            from pithos_e3_checks import run_e3_check, run_e3_apply, run_e3_dry_run
+            from pithos_e3_checks import check_data_drive, run_e3_apply, run_e3_dry_run
         except ImportError as e:
             print(f"[ERROR] Failed to import pithos_e3_checks: {e}")
             sys.exit(EXIT_PLATFORM_ERROR)
@@ -1034,7 +1034,7 @@ def main():
         elif apply:
             sys.exit(run_e3_apply(args))
         else:
-            sys.exit(run_e3_check(args))
+            sys.exit(check_data_drive(args))
 
     # E4 - remote Ollama endpoints (NOM-5, SYS-7)
     elif args.command == "e4":

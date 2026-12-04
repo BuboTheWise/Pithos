@@ -6,8 +6,8 @@
 BATS_TEST_DIRNAME="$(cd "$(dirname "$0")" && pwd)"
 PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
 
-load bats-support
-load bats-assert
+load 'bats-support/load.bash'
+load 'bats-assert/load.bash'
 
 @test "F2: pithos f2 --dry-run exists and runs successfully" {
   # Should not produce "invalid choice: f2" error

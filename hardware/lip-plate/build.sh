@@ -12,5 +12,8 @@ openscad -o export/lip-plate-cut.svg -D 'view="cut"' "$@" lip-plate.scad
 openscad -o export/lip-plate-keystone-relief.svg -D 'view="relief"' "$@" lip-plate.scad
 openscad -o export/lip-plate-backer.dxf -D 'view="backer"' "$@" lip-plate.scad
 openscad -o export/lip-plate-backer.svg -D 'view="backer"' "$@" lip-plate.scad
+# OV is intentionally word-split: it carries zero or more extra args.
+# shellcheck disable=SC2086
 python3 preview.py export/lip-plate-cut.svg export/lip-plate-keystone-relief.svg export/preview.png $OV
+# shellcheck disable=SC2086
 python3 verify.py export/lip-plate-cut.svg $OV

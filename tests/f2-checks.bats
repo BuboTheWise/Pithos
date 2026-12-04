@@ -3,11 +3,8 @@
 # Acceptance checks for Phase F2 - real DOCKER-USER iptables implementation
 # Tests: dry-run output format, --nomad-logs gating, ports restriction patterns
 
-BATS_TEST_DIRNAME="$(cd "$(dirname "$0")" && pwd)"
 PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
 
-load 'bats-support/load.bash'
-load 'bats-assert/load.bash'
 
 @test "F2: pithos f2 --dry-run exists and runs successfully" {
   # Should not produce "invalid choice: f2" error
@@ -199,5 +196,3 @@ load 'bats-assert/load.bash'
   assert_match "$output" "iptables -I DOCKER-USER|iptables -A DOCKER-USER"
 }
 
-# Run all tests
-bats --fail-fast=false

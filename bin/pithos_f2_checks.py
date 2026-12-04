@@ -242,17 +242,15 @@ def run_docker_user_apply(args):
     """
     print("=== APPLYING DOCKER-USER Firewall Rules (FW-3) ===\n")
     
-    # Get ports from args if specified
-    if hasattr(args, "ports"):
-        ports_to_limit = args.ports
-    elif hasattr(args, "nomad_logs"):
-        # Include 9999 only if nomad_logs is True
-        ports_to_limit = [8080, 8090, 6333, 6334]
-        if getattr(args, "nomad_logs", False):
-            ports_to_limit.append(9999)
-    else:
-        # Default restricted ports (exclude 9999 unless --nomad-logs specified)
-        ports_to_limit = [8080, 8090, 6333, 6334]
+    # Defensive initialization to avoid TypeError on sorted(ports_to_limit)
+    ports_to_limit = getattr(args, 'ports', [])
+
+    if not ports_to_limit:
+        # Check nomad_logs flag or use default
+        if getattr(args, 'nomad_logs', False):
+            ports_to_limit = [8080, 8090, 6333, 6334, 9999]
+        else:
+            ports_to_limit = [8080, 8090, 6333, 6334]
     
     print(f"Ports to restrict: {sorted(ports_to_limit)}")
     
@@ -475,6 +473,14 @@ def main():
     dry_run_parser.add_argument("--ports", nargs="+", metavar="PORT",
                                help="Specify which ports to restrict")
     
+    # check action (verification mode)
+    check_parser = subparsers.add_parser(
+        "check",
+        help="Check current DOCKER-USER firewall status"
+    )
+    check_parser.add_argument("--nomad-logs", action="store_true",
+                             help="Include port 9999 in restricted ports")
+
     # apply action  
     apply_parser = subparsers.add_parser(
         "apply",
@@ -484,7 +490,7 @@ def main():
                              help="Include port 9999 in restricted ports")
     apply_parser.add_argument("--ports", nargs="+", metavar="PORT",
                              help="Specify which ports to restrict")
-    
+
     args = parser.parse_args()
     
     if hasattr(args, "action"):
@@ -497,8 +503,10 @@ def main():
         result = run_docker_user_dry_run(args)
     elif action == "apply":
         result = run_docker_user_apply(args)
+    elif action == "check":
+        result = check_docker_user_status(args)
     else:
-        # Default to check mode (or use flags from main parser)
+        # Default to check mode when no subcommand or unknown
         result = check_docker_user_status(args)
     
     return result

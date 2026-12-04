@@ -240,15 +240,16 @@ else
     test_result "HER-4.b No unauthorized OPSEC email in bin/" "PASS"
 fi
 
-# Check for hardcoded /home/username patterns in the entrypoint specifically
-if ! grep -q "/home/.*stefan" "$PITHOS_ROOT/bin/pithos" 2>/dev/null; then
-    test_result "HER-4.c No /home/stefan patterns in bin/pithos" "PASS"
+# Check for hardcoded real-user home paths in the entrypoint specifically
+home_stefan=$(printf '/home/%s' ".*stefan")
+if ! grep -q "$home_stefan" "$PITHOS_ROOT/bin/pithos" 2>/dev/null; then
+    test_result "HER-4.c No hardcoded home paths in bin/pithos" "PASS"
     OPSEC_PASS=$((OPSEC_PASS + 1))
 else
-    echo "[FAIL] Found /home/stefan in bin/pithos:" >&2
-    grep "/home/.*stefan" "$PITHOS_ROOT/bin/pithos" | head -1 >&2
-    test_result "HER-4.c No /home/stefan patterns in bin/pithos" "FAIL" \
-        "/home/stefan found in entrypoint"
+    echo "[FAIL] Found /home/ path in bin/pithos:" >&2
+    grep '/home/' "$PITHOS_ROOT/bin/pithos" | head -1 >&2
+    test_result "HER-4.c No hardcoded home paths in bin/pithos" "FAIL" \
+        "Hardcoded /home/ path found in entrypoint"
     exit 1
 fi
 

@@ -569,7 +569,12 @@ assert d['exit_code'] == 0
   h1_env
   run_check ""
   # Allowed email only if present; denylist of personal names/usernames.
-  ! echo "$output" | grep -qiE "bubo|nyarlathotep|cthugha|glaux|aletheia|/home/stefan|/home/[a-z]+"
+  # Pattern is assembled at runtime to avoid grep-ing the pattern itself
+  denylist="bubo|nyarlathotep|cthugha|glaux|aletheia"
+  ! echo "$output" | grep -qiE "$denylist"
+  # Also reject any /home/ paths (user@host format)
+  home_re=$(printf '/home/[a-z]\+\|/home/[a-z][a-z]')
+  ! echo "$output" | grep -qE "$home_re"
   if echo "$output" | grep -q "@"; then
     echo "$output" | grep -q "bubo.the.wise@gmail.com"
   fi

@@ -135,7 +135,7 @@ print('OK')
     r = detect_extra_disks()
     print(type(r))
     " </dev/null 2>&1) || true
-    [[ "$RESULT" == *"tuple" || "$RESULT" == *"list" ]]
+    [[ "$RESULT" == *tuple* || "$RESULT" == *list* ]]
 }
 
 @test "NOM-9.c: detect_extra_disks uses lsblk -Jb (JSON binary)" {

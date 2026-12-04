@@ -632,6 +632,14 @@ def parse_args():
         default=None,
         help="Specify which ports to restrict (overrides default: 8080,8090,6333,6334, and optionally 9999)"
     )
+    
+    f2_parser.add_argument(
+        "--check",
+        action="store_true",
+        dest="check_mode",
+        default=False,
+        help="Run check mode (read-only verification)"
+    )
 
     args = parser.parse_args()
     
@@ -1223,6 +1231,10 @@ def main():
             sys.exit(result)
         elif getattr(args, 'apply', False):
             result = run_docker_user_apply(args)
+            sys.exit(result)
+        elif getattr(args, 'check_mode', False):
+            # --check explicitly: run check mode (read-only verification)
+            result = run_all_f2_checks(args)
             sys.exit(result)
         else:
             # --check or no flags: default to check mode (FW-3 verification)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Pithos Ollama Warm-up Service
+After=ollama.service display-manager.service
+Before=display-manager.service
+WantedBy=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ollama run qwen3.5:9b 2>&1
+TimeoutStartSec=60

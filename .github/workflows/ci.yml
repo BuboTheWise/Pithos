@@ -86,6 +86,14 @@ jobs:
             echo "[INFO] f-checks.bats not found in tests/"
           fi
 
+          # Check for f2-checks.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/f2-checks.bats" ]; then
+            echo "=== Running F2 Firewall DOCKER-USER Tests ==="
+            bats "${{ github.workspace }}/tests/f2-checks.bats" || exit 1
+          else
+            echo "[INFO] f2-checks.bats not found in tests/"
+          fi
+
           # Check for h1-checks.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/h1-checks.bats" ]; then
             echo "=== Running H1 Check Framework Tests ==="

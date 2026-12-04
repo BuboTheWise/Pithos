@@ -102,6 +102,12 @@ sudo systemctl enable --now cyan-skillfish-governor-smu
 - Keep the shipped `/etc/cyan-skillfish-governor-smu/config.toml`. **Never set a voltage below 700 mV.** If you build from source, don't keep the repo's `config.toml` (it has `set-method = "kernel"`); use `default-config.toml`.
 - Don't undervolt or overclock with Pithos. If the GPU runs hot, fix the cooling first, then lower `[frequency-range] max` (for example to 1500) and run `sudo systemctl restart cyan-skillfish-governor-smu`.
 
+**Items never automated (D14).** The following advanced GPU behaviors are **user-configured at runtime**, never attempted by any `pithos` step or check:
+- **Undervolt / voltage curve tuning.** Adjusting the GPU voltage/frequency relationship beyond the shipped floor is a manual configuration; Pithos does not generate, apply, or verify custom voltage curves.
+- **Clocks above the shipped top point (2000 MHz).** Running frequencies higher than the installed firmware's maximum is unsupported and must be set manually if attempted.
+- **CU / core unlocks.** Enabling compute units or core functionality beyond what the firmware provides requires manual BIOS/UEFI or kernel-level intervention; Pithos does not enable or verify such unlocks.
+- **Third-party BC‑250 kernels.** Using custom kernels from other projects (including BC‑250 based variants) is outside Pithos's scope and must be explicitly selected by the user.
+
 ```fish
 systemctl status cyan-skillfish-governor-smu
 cat /sys/class/drm/card*/device/pp_dpm_sclk     # ~1000 MHz idle, higher under load

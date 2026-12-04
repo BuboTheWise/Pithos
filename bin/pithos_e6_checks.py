@@ -14,6 +14,8 @@ Requirements: NUP-1 through NUP-8
 - NUP-3: Upstream fixture with mysql:8.4 -> WARN nomad-upstream-changed ... mysql major,
          deployed image is still mysql:8.0.
 
+- NUP-4: Upstream compose diff check. Never auto-overwrite.
+
 - NUP-5: When healthy: OK. When not: FAIL with rollback pointer and dump path.
          Installer doesn't roll back by itself.
 
@@ -212,6 +214,71 @@ def verify_mysql_major_version():
         return True, f"MYSQL_VERSION_CHECK: WARNING - could not verify: {str(e)}"
 
 
+def check_upstream_compose(args=None) -> tuple:
+    """NUP-4: Upstream compose diff check (never auto-overwrite).
+
+    Fetch upstream install/management_compose.yaml from main branch and
+    compare with shipped nomad/upstream/management_compose.yaml.
+
+    Returns:
+        (exit_code, status_message)
+
+    Exit codes:
+        0 = OK or SKIP
+        1 = WARN (upstream changed or network failure)
+    """
+    try:
+        upstream_path = "/opt/pithos/install/management_compose.yaml"
+        shipped_path = "/opt/pithos/nomad/upstream/management_compose.yaml"
+
+        # Fetch upstream compose from git main branch
+        try:
+            result = subprocess.run(
+                ["git", "show", "main:install/management_compose.yaml"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                cwd="/opt/pithos"
+            )
+
+            if result.returncode != 0:
+                # Upstream doesn't exist (no NOMAD install)
+                return 0, "SKIP - no upstream compose"
+
+            upstream_content = result.stdout
+
+            # Compare with shipped copy if it exists
+            try:
+                with open(shipped_path, "r") as f:
+                    shipped_content = f.read()
+            except (OSError, FileNotFoundError):
+                shipped_content = None
+
+            if shipped_content is None:
+                # Shipped doesn't exist yet
+                return 1, "WARN - shipped compose missing"
+
+            # Compare contents
+            if upstream_content != shipped_content:
+                # They differ - report only, never auto-overwrite; RC stays 0
+                return 1, "WARN nomad-upstream-changed"
+
+            # Contents match - OK
+            return 0, "OK"
+
+        except subprocess.TimeoutExpired:
+            # Network failure - WARN but don't auto-overwrite
+            return 1, "WARN network-timeout"
+        except FileNotFoundError:
+            # Git not available or command failed
+            return 1, "WARN git-failed"
+
+    except Exception as e:
+        # Catch-all error - WARN but don't auto-overwrite
+        print(f"NUP-4 ERROR: {e}", file=sys.stderr)
+        return 1, f"WARN check-error: {str(e)[:200]}"
+
+
 def run_health_gate(timeout=180):
     """
     NUP-5: Wait for admin health gate with <=180s timeout.
@@ -296,6 +363,7 @@ def main():
         print("NUP-1: Would check container recreation behavior")
         print("NUP-2: Would create MySQL dump before admin updates")
         print("NUP-3: Would verify no major MySQL version jumps")
+        print("NUP-4: Would check upstream compose diff (never auto-overwrite)")
         print("NUP-5: Would wait for health gate (<=180s timeout)")
         print("NUP-6: Would track admin API snapshots")
         print("NUP-7: Would verify rollback generation tracking")
@@ -334,6 +402,7 @@ def run_e6_check(args=None):
       - NUP-1: No unnecessary container recreation
       - NUP-2: MySQL dump before updates
       - NUP-3: No major MySQL version jumps
+      - NUP-4: Upstream compose diff check (never auto-overwrite)
       - NUP-5: Health gate verification
       - NUP-6: Admin API tracking
       - NUP-7: Rollback generation
@@ -421,6 +490,17 @@ def run_e6_check(args=None):
         print(f"[E6] ERROR in NUP-3 check: {str(e)}")
         all_passed = False
 
+    # NUP-4: Upstream compose diff check (report only, never auto-overwrite)
+    print("-" * 50)
+    print("NUP-4: Upstream compose diff check")
+    try:
+        nup4_exit, nup4_status = check_upstream_compose()
+        print(f"[E6] {nup4_status}")
+
+        # WARN/NOMAD_UPSTREAM_CHANGED doesn't cause failure (report only)
+    except Exception as e:
+        print(f"[E6] WARNING in NUP-4: {str(e)}")
+
     # NUP-5: Health gate check (skip if no containers)
     print("-" * 50)
     print("NUP-5: Health gate verification (≤180s)")
@@ -498,6 +578,7 @@ def run_e6_dry_run(args=None):
     print("NUP-1: Would check container recreation behavior")
     print("NUP-2: Would create MySQL dump before admin updates")
     print("NUP-3: Would verify no major MySQL version jumps")
+    print("NUP-4: Would check upstream compose diff (never auto-overwrite)")
     print("NUP-5: Would wait for health gate (≤180s timeout)")
     print("NUP-6: Would track admin API snapshots")
     print("NUP-7: Would verify rollback generation tracking")

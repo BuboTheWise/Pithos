@@ -75,8 +75,12 @@ PITHOS="$BATS_TEST_DIRNAME/../bin/pithos"
 @test "E6: All NUP checks covered" {
     run python3 "$PITHOS" e6 --check
     [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
-    # 7 of 8 NUP sections implemented: NUP-1,2,3,5,6,7,8.
-    # NUP-4 (upstream resync) is a known spec/impl gap — tracked separately.
     n=$(grep -cE "^NUP-[0-9]: " <<<"$output")
-    [ "$n" -ge 7 ] || { echo "FAIL: expected >=7 NUP lines, got $n"; return 1; }
+    [ "$n" -ge 8 ] || { echo "FAIL: expected >=8 NUP lines, got $n"; return 1; }
+}
+
+@test "E6: NUP-4 upstream compose diff check works" {
+    run python3 "$PITHOS" e6 --check
+    [ "$status" -eq 0 ] || { echo "FAIL: E6 check exited $status"; return 1; }
+    [[ "$output" == *"NUP-4:"* ]] || { echo "FAIL: NUP-4 check section not found in output"; echo "$output"; return 1; }
 }

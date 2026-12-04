@@ -200,6 +200,12 @@ def parse_args():
         default=None,
         help="Target user for the Hermes phase (default: $SUDO_USER)"
     )
+    install_parser.add_argument(
+        "--no-system-upgrade",
+        action="store_true",
+        default=False,
+        help="Skip the pacman -Syu system update step"
+    )
 
     # update subcommand - alias for install (CLI-SPEC §1: "Alias for pithos install
     # that reuses the saved config (no new flags needed)"; D13/REQ-NUP: the only
@@ -285,6 +291,12 @@ def parse_args():
         metavar="NAME",
         default=None,
         help="Target user for the Hermes phase (default: $SUDO_USER)"
+    )
+    update_parser.add_argument(
+        "--no-system-upgrade",
+        action="store_true",
+        default=False,
+        help="Skip the pacman -Syu system update step"
     )
 
     # B3 subcommand - kernel param editor
@@ -750,6 +762,11 @@ def run_install(args):
                 result = se.check(step_name, f"verify {step_name}", None)
                 print(f"CHANGE: {result.message}")
 
+            # Check system upgrade flag (CLI-SPEC §1: --no-system-upgrade / PITHOS_SYSTEM_UPGRADE)
+            no_sys = getattr(args, "no_system_upgrade", False)
+            if not no_sys and os.environ.get("PITHOS_SYSTEM_UPGRADE", "yes").lower() != "no":
+                print("CHANGE: pacman -Syu --noconfirm (planned system update)")
+
             # Phase 7 (G1, HER-1): Hermes as user — dry-run line, no changes
             try:
                 from pithos_g1_checks import run_g1_dry_run as g1_dry_run
@@ -762,7 +779,24 @@ def run_install(args):
         # Apply platform verification (COMPARE+APPLY phase)
         log_step("platform", "OK", "Platform verified: Arch/CachyOS family")
 
-        # System update: pacman -Syu --noconfirm
+        # Phase 1 System: update system packages (IDEM-7)
+        no_sys = getattr(args, "no_system_upgrade", False)
+        if not no_sys and os.environ.get("PITHOS_SYSTEM_UPGRADE", "yes").lower() != "no":
+            log_step("system", "CHANGE", "Running pacman -Syu system update")
+            try:
+                subprocess.run(
+                    ["pacman", "-Syu", "--noconfirm"],
+                    check=True,
+                    capture_output=True,
+                    text=True
+                )
+                log_step("system", "OK", "System updated successfully")
+            except subprocess.CalledProcessError as e:
+                log_step("system", "FAIL", f"pacman -Syu failed: {e}")
+                raise
+        else:
+            log_step("system", "SKIP", "System upgrade skipped (--no-system-upgrade / PITHOS_SYSTEM_UPGRADE=no)")
+
         # AUR helper detection
         aur_helper = detect_aur_helper()
         if not aur_helper:

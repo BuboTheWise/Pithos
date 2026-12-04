@@ -64,7 +64,8 @@ def detect_ufw_state():
         "active": False,
         "default_policy_incoming": None,
         "existing_rules": [],
-        "pithos_rules": []
+        "pithos_rules": [],
+        "ufw_command_failed": False  # Add default value for dry-run logic
     }
 
     if "Status: active" in output:
@@ -77,20 +78,31 @@ def detect_ufw_state():
             if match:
                 state_info["default_policy_incoming"] = match.group(1)
 
-    # Parse existing rules - filter for pithos-tagged
+    # Parse existing rules - filter for pithos-tagged in real UFW table format
+    # Real ufw status table columns are: <port>/proto | ACTION | From/CIDR  [# comment]
+    # Example: "22/tcp                     ALLOW               anywhere     # pithos"
+    # Example: "10.10.100.0/24            ALLOW               10.10.100.0/24      # pithos"
     for line in output.split("\n"):
         line = line.strip()
-        if "from" in line and "to port" in line:
+        # Skip separator lines, header, and empty lines
+        if not line or line.startswith("+") or line.startswith("-") or "To" in line:
+            continue
+        # Match: <port>/proto [ACTION] <CIDR|any|anywhere|NETWORK_NAME> [# comment] format
+        # Accepts both IP subnets AND network names (docker0, project-nomad_default)
+        # Make comment pattern non-greedy and allow trailing whitespace
+        match = re.search(r"^(\d+)/(tcp|udp)\s+(?:ALLOW|DENY|REJECT)?\s+(any|anywhere|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?:/\d{1,2})?|[a-z0-9_]+)(?:\s*#.*)?\s*$", line)
+        if match:
+            port_proto = f"{match.group(1)}/{match.group(2)}"
+            cidr = match.group(3)
+            raw_line = f"{port_proto} {cidr}"  # Preserve original format for display
+            is_pithos = "# pithos" in line.lower()
             rule = {
-                "raw": line,
-                "is_pithos": "pithos" in line.lower(),
-                "ip_cidr": None
+                "raw": raw_line,
+                "is_pithos": is_pithos,
+                "ip_cidr": cidr if cidr != "any" and cidr != "anywhere" else None
             }
-            match = re.search(r"from\s+(?:any|(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?:/\d{1,2})?))", line)
-            if match:
-                rule["ip_cidr"] = match.group(1) if match.group(1) else "any"
             state_info["existing_rules"].append(rule)
-            if rule["is_pithos"]:
+            if is_pithos:
                 state_info["pithos_rules"].append(rule)
 
     return state_info

@@ -53,7 +53,15 @@ jobs:
           else
             echo "[INFO] b2-repo-packages.bats not found in tests/"
           fi
-  
+
+          # Check for e3-checks.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/e3-checks.bats" ]; then
+            echo "=== Running E3 Data Drive Tests ==="
+            bats "${{ github.workspace }}/tests/e3-checks.bats" || exit 1
+          else
+            echo "[INFO] e3-checks.bats not found in tests/"
+          fi
+
           # Check for e5-checks.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/e5-checks.bats" ]; then
             echo "=== Running E5 Acceptance Tests ==="

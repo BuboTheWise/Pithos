@@ -1,5 +1,9 @@
 # Pithos
 
+<p align="center"><img src="assets/images/pithos-hero.jpg" alt="Pithos: a portable local-AI server in a rugged hard case" width="720"></p>
+
+<p align="center"><em>Photos were retouched to clean up the background.</em></p>
+
 > Every evil flew out of the jar. Only Hope stayed inside, under the rim, and did not fly out.
 >
 > after Hesiod, *Works and Days* (c. 700 BC)
@@ -62,6 +66,8 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 |---|---|---|---|---|---|
 | **Qwen3.5 9B** (Q4_K_M), the **default** | [`ollama pull qwen3.5:9b`](https://ollama.com/library/qwen3.5:9b) | Weights: [Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B). GGUF: [unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF), file **`Qwen3.5-9B-Q4_K_M.gguf`**. Ollama's `9b` tag is that Q4_K_M plus a vision projector. | Desktop or headless server | 6.6 GB | Download the GGUF from Hugging Face and keep a copy so you are not dependent on Ollama's registry. Example: `curl -L -O https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf`, then `printf 'FROM ./Qwen3.5-9B-Q4_K_M.gguf\n' > Modelfile; ollama create qwen3.5-9b-q4km -f Modelfile`. |
 | **Qwen3.6 35B-A3B**, unsloth UD-IQ2_M | `ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` | Repo: [unsloth/Qwen3.6-35B-A3B-GGUF](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF). File: [Qwen3.6-35B-A3B-UD-IQ2_M.gguf](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/blob/main/Qwen3.6-35B-A3B-UD-IQ2_M.gguf) (11.52 GB). Base: [Qwen/Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B). | **Headless server mode only** | 11.5 GB (10.7 GiB) | Same: `curl -L -O https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-IQ2_M.gguf`, then `printf 'FROM ./Qwen3.6-35B-A3B-UD-IQ2_M.gguf\n' > Modelfile; ollama create qwen3.6-35b-a3b-iq2 -f Modelfile`. |
+
+<p align="center"><img src="assets/images/pithos-power-189w.jpg" alt="Plug-in meter reading about 189 W while the prototype runs Qwen3.5 9B" width="480"><br><em>About 189 W at the wall while running the Qwen3.5 9B (prototype, plug-in meter).</em></p>
 
 > **NOT TESTED by Pithos: community-reported or unverified. Use at your own risk.** 9B variants, "reported to work" models, and security / red-team assistants live only in [MODELS.md, Untested](docs/MODELS.md#untested). None of those rows is a test result.
 

@@ -6,7 +6,7 @@ Working title only. Pithos nodes and communities could pool one chassis with **1
 
 ## Why not replace the BC-250 in Pithos
 
-A feasibility study of swapping the BC-250 for a Tesla card concluded: **do not replace the BC-250.** It stays the **reference build** and the only hardware this repo treats as the Pithos box (portable clamshell, solar-pack story, tested models). A P40 does not fit the nyacom + Koah stack. Pascal is slow at long-prompt prefill, the driver branch (R580) ends around mid-2028, and wall draw while a model is resident is a poor match for Elpis unless the box sleeps.
+A feasibility study of swapping the BC-250 for a Tesla card concluded: **do not replace the BC-250.** It stays the **reference build** and the only hardware this repo treats as the Pithos box (portable clamshell, solar-pack story, tested models). A P40 does not fit [nyacom's case](../../third_party/nyacom-bc250-case/) plus the Koah stack. Pascal is slow at long-prompt prefill, the driver branch (R580) ends around mid-2028, and wall draw while a model is resident is a poor match for Elpis unless the box sleeps.
 
 This idea is an **optional add-on**: a closet/garage inference server that Pithos nodes call over the LAN, with the local 9B as fallback. It is justified only when **price per GB of VRAM and sharing** matter more than speed, portability, or a long driver life.
 

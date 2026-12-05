@@ -16,7 +16,7 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 
 |  | Item | Notes | Status |
 |---|---|---|---|
-| [#22](https://github.com/BuboTheWise/Pithos/issues/22) | `[ ]` Determine nyacom case cover compatibility — neo vs classic | Was for the closed-case design ([archive](archive/README.md)); may no longer matter in the open clamshell | **Open, review** |
+| [#22](https://github.com/BuboTheWise/Pithos/issues/22) | `[ ]` Determine cover compatibility for [nyacom's case](../third_party/nyacom-bc250-case/) — neo vs classic | Was for the closed-case design ([archive](archive/README.md)); may no longer matter in the open clamshell | **Open, review** |
 | [#23](https://github.com/BuboTheWise/Pithos/issues/23) | `[ ]` Build and test the single-unit closed-case cooling | Superseded: the clamshell never runs closed. Retarget to lid-open thermals of the clamshell unit | **Open, review** |
 | [#24](https://github.com/BuboTheWise/Pithos/issues/24) | `[ ]` Benchmark the default 1G direct cluster interlink (two units) | `[ ]` | **Open** |
 

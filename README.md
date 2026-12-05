@@ -36,7 +36,7 @@ Full list with links and prices: **[docs/HARDWARE.md, Bill of materials](docs/HA
 | Part | Reference choice |
 |---|---|
 | Compute | ASRock/AMD **BC-250** (Cyan Skillfish APU, GPU gfx1013, 16 GB shared GDDR6) |
-| Board case | **nyacom** BC-250 FlexATX printed case, with the **Apevia ITX-PFC500W** PSU inside |
+| Board case | [nyacom](https://github.com/nyacom)'s BC-250 FlexATX printed case ([buy the official kit on eBay](https://www.ebay.com/itm/236997099720?var=537406080449); [Printables 1737913](https://www.printables.com/model/1737913); [backup copy](third_party/nyacom-bc250-case/)), with the **Apevia ITX-PFC500W** PSU inside |
 | Clamshell | **Koah Weatherproof Hard Case 18×14×7** |
 | Display | **ARZOPA Z1RC 16"** 2.5K portable monitor, magnet-mounted in the lid |
 | Keyboard | **Logitech MX Keys Mini** |
@@ -84,7 +84,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | The software layers, from base OS to clustering |
 | [CLUSTERS](docs/CLUSTERS.md) | Cluster theory (untested): RPC pooling, specialized boxes, replicas |
 | [CLUSTER-1GBE](docs/CLUSTER-1GBE.md) | Plain gigabit (untested): no switch for 2 nodes, 1GbE switch for 3+ |
-| [CREDITS](docs/CREDITS.md) | Standing on others' work: N.O.M.A.D. and upstream tools |
+| [CREDITS](docs/CREDITS.md) | Standing on others' work: [nyacom](https://github.com/nyacom)'s [case](third_party/nyacom-bc250-case/), N.O.M.A.D., and upstream tools |
 | [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones, starter issues, and [open gaps](docs/ROADMAP.md#open-gaps-and-honest-truths) |
 | [INSTALLER-REQUIREMENTS](docs/INSTALLER-REQUIREMENTS.md) / [CLI-SPEC](docs/CLI-SPEC.md) | Requirements, acceptance criteria and command spec for the `pithos` installer and updater (`install`, `check`, `toggle`, `uninstall`). **Not built yet**; install by hand from INSTALL.md |
 | [nomad/](nomad/README.md) | Pithos-maintained N.O.M.A.D. compose file: service audit, memory limits, diff from upstream |
@@ -97,10 +97,16 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 
 [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) (Crosstalk Solutions, Apache-2.0) supplies the offline library and AI chat front end. Pithos points it at the host's Vulkan Ollama instead of its bundled ROCm container, which can't use the gfx1013 GPU. Fixes that help everyone go **upstream**, not into a fork. Pithos is an independent community project, not affiliated with Crosstalk Solutions, ASRock or AMD. Credit, stance, and how Pithos integrates N.O.M.A.D.: [CREDITS.md](docs/CREDITS.md).
 
+## Credits
+
+Pithos stands on other people's work. The board case this box is built around was **designed by [nyacom](https://github.com/nyacom)**. Please [buy the official printed kit on eBay](https://www.ebay.com/itm/236997099720?var=537406080449) to support them, and treat the [Printables page](https://www.printables.com/model/1737913) as the canonical source. This repo keeps an unmodified [backup copy](third_party/nyacom-bc250-case/) so a build can still be finished if that page ever goes away; it is not a replacement for the upstream. The case files are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode), not Apache-2.0.
+
+Full credit, including Project N.O.M.A.D. and other upstream tools: [CREDITS](docs/CREDITS.md).
+
 ## Safety
 
 This project involves mains wiring, high-current 12 V power, lithium batteries and hot electronics. Get help if you aren't qualified. Never run the box with the lid closed. Nothing here is a substitute for real emergency services.
 
 ## License
 
-[Apache License 2.0](LICENSE), the same license as Project N.O.M.A.D. Third-party models, firmware and content keep their own licenses.
+Pithos's own work is under the [Apache License 2.0](LICENSE), the same license as Project N.O.M.A.D. Third-party models, firmware and content keep their own licenses. In particular, [nyacom](https://github.com/nyacom)'s case files in [third_party/nyacom-bc250-case](third_party/nyacom-bc250-case/) are **not** under Apache-2.0; they are [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode).

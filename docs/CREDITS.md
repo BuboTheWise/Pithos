@@ -2,6 +2,15 @@
 
 Pithos is about hardware, portability and power: a box that runs on a solar pack and works with no internet. It does not try to rebuild the knowledge layer. Other people already built that, did it well, and keep improving it.
 
+## nyacom's BC-250 case
+
+Pithos is built around [nyacom](https://github.com/nyacom)'s [AMD BC-250 Industrial Style Case for FlexATX](https://www.printables.com/model/1737913) ([backup copy](../third_party/nyacom-bc250-case/)). We did not design this case, and we do not own it. nyacom did the long work of making a compact, fully printable enclosure that uses the stock heatsink. We are supporting players in that ecosystem.
+
+- **Buy the official printed kit** from [nyacom's eBay listing](https://www.ebay.com/itm/236997099720?var=537406080449) (U.S.). That is the best way to support them.
+- **The canonical source** is [Printables model 1737913](https://www.printables.com/model/1737913). Please download, like, and post makes there. That page is the source of truth.
+- **License:** [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode). Credit nyacom, don't sell prints, and share adaptations under the same license. The case files are **not** covered by this repository's Apache-2.0 license. The full legal code is also in [third_party/nyacom-bc250-case/LICENSE.md](../third_party/nyacom-bc250-case/LICENSE.md).
+- This repo keeps an unmodified [backup copy](../third_party/nyacom-bc250-case/) so a Pithos build can still be finished if the Printables page ever goes away. It is not a replacement for the upstream page. Improvements should go to nyacom first.
+
 ## Project N.O.M.A.D. (the knowledge layer)
 
 [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) ("NOMAD", from Crosstalk Solutions) describes itself as an offline-first knowledge and education server: Wikipedia, books, courses, maps and optional local AI, with no internet needed after install. Its home page is [projectnomad.us](https://www.projectnomad.us). It is licensed under Apache-2.0. At the time of writing its latest release is v1.35.2 (24 November 2026).

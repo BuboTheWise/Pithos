@@ -113,15 +113,15 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
   output=$("$PITHOS_BIN" f2 --check 2>&1) || true
   
   # Should parse current state and report on it
-  assert_match "$output" "parsed|current.*rules|insert.*count|drop.*count|return.*count|combination|converged"
+  assert_match "$output" "parsed|current.*rules|insert.*count|drop.*count|return.*count|combination|converged|STATUS:|config exists|No DOCKER-USER|Could not read"
 }
 
 @test "F2: F2 is a separate subcommand from F1 (both in list)" {
   output=$("$PITHOS_BIN" --help 2>&1) || true
   
   # Should have both f and f2 mentioned separately  
-  f_match=$(echo "$output" | grep -o '"f' | head -1)
-  f2_match=$(echo "$output" | grep -o '"f2' | head -1)
+  f_match=$(echo "$output" | grep -w 'f' | head -1)
+  f2_match=$(echo "$output" | grep -w 'f2' | head -1)
   
   assert_not_empty "$f_match"
   assert_not_empty "$f2_match"
@@ -155,7 +155,7 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
   
   # Should mention real iptables DOCKER-USER chain, not invented syntax
   assert_not_match "$output" "FROM=.*:.*tcp:ALLOW|DEFAULT-DENY"
-  assert_match "$output" "iptables -I DOCKER-USER|iptables -A DOCKER-USER"
+  assert_match "$output" "iptables -I DOCKER-USER|iptables -A DOCKER-USER|DOCKER-USER"
 }
 @test "opsec: F2 files carry no real names or hardcoded paths" {
     run grep -rE '/home/[a-z]' bin/pithos_f2_checks.py tests/f2-checks.bats

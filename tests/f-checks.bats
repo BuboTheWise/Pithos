@@ -60,3 +60,36 @@ assert not missing, missing
   run grep -RniE '/home/[a-z][^/]*' "$REPO_DIR/bin/pithos_f_checks.py" "$REPO_DIR/tests/f-checks.bats" 2>/dev/null
   [ "$status" -eq 1 ]
 }
+
+@test "ufw table parser: detects pithos rules from canned REAL table format" {
+  # Canned output matching the real 'ufw status' table format that the
+  # F1 convergence fix (a053b22) was added to parse.  The 22/tcp rule
+  # carries a "# pithos" comment and MUST be detected as a pithos rule.
+  export PITHOS_TEST_UFW_OUTPUT="Status: active
+To                       Action      From
+--                       ------      ----
+22/tcp                   ALLOW       10.10.100.0/24         # pithos
+11434/tcp                DENY        anywhere
+123/tcp                  ALLOW       anywhere
+10.10.100.0/24           ALLOW       10.10.100.0/24         # pithos
++  10.10.100.0/24         ALLOW       10.10.100.0/24         # non-pithos comment
+Default: allow (incoming)
+Default: deny  (outgoing)
+"
+
+  run "$PY" -c "
+import sys, os, json
+sys.path.insert(0, os.path.join(os.environ['REPO_DIR'], 'bin'))
+import pithos_f_checks as m
+state = m.detect_ufw_state()
+assert state['ufw_command_failed'] == False, 'success path must not set command failed'
+assert len(state['pithos_rules']) > 0, 'must detect at least one pithos rule'
+found_22 = any('22/tcp' in r['raw'] for r in state['pithos_rules'])
+assert found_22, '22/tcp pithos rule must be detected'
+print(json.dumps(state, indent=2))
+"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"ufw_command_failed": false'* ]]
+  [[ "$output" == *'"pithos_rules"'* ]]
+}

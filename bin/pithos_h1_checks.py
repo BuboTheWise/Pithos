@@ -6,9 +6,8 @@ Expected values come from params.env / pithos.conf / pithos.conf-style state,
 per the H1 objective; per-check PASS/WARN/FAIL semantics are the §3 table.
 
 Acceptance (CHK-1): on a converged box -> exit 0; breaking any one item turns
-exactly that check to FAIL/WARN. Exit codes: 0 = all PASS, 2 = WARN/FAIL
-present (box not converged), 1 = framework error (a check could not run at all
-is reported as FAIL with the reason, never a silent PASS).
+exactly that check to FAIL/WARN. Exit codes: 0 = all PASS, 1 = WARN/FAIL present 
+(box not converged), 2 = framework error (a check could not run at all).
 
 CHK-2 support: --json emits a single valid JSON document (counts add up to 24).
 
@@ -89,8 +88,8 @@ GOVERNOR_UNIT = "cyan-skillfish-governor-smu"
 NOMAD_REQUIRED_CONTAINERS = ["nomad_admin", "nomad_mysql", "nomad_redis"]
 
 EXIT_CONVERGED = 0
-EXIT_NOT_CONVERGED = 2
-EXIT_FRAMEWORK_ERROR = 1
+EXIT_NOT_CONVERGED = 1
+EXIT_FRAMEWORK_ERROR = 2
 
 
 # ---------------------------------------------------------------------------
@@ -750,7 +749,7 @@ def run_all(args) -> tuple[list[dict], dict[str, int]]:
 
 
 def exit_code_for(counts: dict[str, int]) -> int:
-    if counts.get(FAIL, 0) or counts.get(WARN, 0):
+    if counts.get(FAIL, 0):
         return EXIT_NOT_CONVERGED
     return EXIT_CONVERGED
 

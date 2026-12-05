@@ -1,6 +1,6 @@
 # Pithos lip plate (fit-test v0.11)
 
-A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. The nyacom BC-250 case stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, an **IEC C14 inlet hole** and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
+A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. [nyacom](https://github.com/nyacom)'s [BC-250 case](../../third_party/nyacom-bc250-case/) stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, an **IEC C14 inlet hole** and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
 **Status:** nothing here is measured. The parts are chosen but not in hand yet. Every value marked **ESTIMATE** is a best guess from a datasheet or a typical spec. Edit the named parameters at the top of [`lip-plate.scad`](lip-plate.scad).
 
@@ -79,7 +79,7 @@ The plate is the same in every mode: the keyboard slot, ports, fans and inlet do
 ## What changed in v0.3
 
 
-- **Open area for the BC-250 case.** A U-shaped notch from the hinge-side edge, 13.5 x 7 in (342.9 x 177.8 mm), centred left to right. It is open to the edge, not an enclosed hole. For reference, the nyacom case measured from its STLs is 339 x 175 mm (length x width) ([repo notes](../../docs/archive/closed-case-apache-nyacom/HARDWARE-SINGLE.md)), so it clears the opening by about 2 mm per side if it lies flat. The opening does not depend on those numbers.
+- **Open area for the BC-250 case.** A U-shaped notch from the hinge-side edge, 13.5 x 7 in (342.9 x 177.8 mm), centred left to right. It is open to the edge, not an enclosed hole. For reference, [nyacom's case](../../third_party/nyacom-bc250-case/), measured from its STLs, is 339 x 175 mm (length x width) ([repo notes](../../docs/archive/closed-case-apache-nyacom/HARDWARE-SINGLE.md)), so it clears the opening by about 2 mm per side if it lies flat. The opening does not depend on those numbers.
 - **Port column rotated 90 degrees** and moved into the upper-left strip (47.6 mm wide). Seven items, evenly spaced 24 mm apart: Ethernet, 2 x USB 3.0, DisplayPort, 2 x USB 2.0, and the power switch.
 - **Power button hole** (16 mm, see Power switch).
 - **Power-cable notch** in the right edge, in the middle of the high-Y half (v0.3 to v0.10; replaced by the C14 inlet in v0.11).
@@ -223,7 +223,7 @@ Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1
 
 **Plate thickness vs thread length:** the plate is 3.175 mm (1/8 in). The nut needs the thread to stand out past the plate by at least the nut thickness. A 16 mm switch thread is typically 12 mm or more (the listing does not give the thread length, so this is an ESTIMATE), so it clears 3.175 mm with room to spare. `sw_nut_relief` stays off. It exists (print only, hex pocket under the plate, `sw_nut_af` = 19 ESTIMATE) in case the thread turns out short.
 
-**Why latching is right:** it replaces the nyacom case's stock switch, which only shorts PS_ON (the green wire on the Apevia ATX connector) to ground. Closing PS_ON to ground turns the supply on, so a latching switch holds the supply on and off.
+**Why latching is right:** it replaces the stock switch on [nyacom's case](../../third_party/nyacom-bc250-case/), which only shorts PS_ON (the green wire on the Apevia ATX connector) to ground. Closing PS_ON to ground turns the supply on, so a latching switch holds the supply on and off.
 
 **Wiring note (do this with the PSU unplugged):**
 - Switch the **green PS_ON wire through the switch to a black ground wire** on the ATX connector. Cut the green wire (or tap it) and put the two ends on the switch's **normally-open (NO)** contact pair, so pressed (latched in) closes the circuit (green to ground) and the supply runs. Released opens it. The switch is 1NO1NC; the NC pair is not used.
@@ -275,7 +275,7 @@ An ATX 24-pin breakout board inside the case could give fused 12 V (and 5 V) out
 
 ## Power inlet (IEC C14, v0.11)
 
-The PSU is the Apevia ITX-PFC500W FlexATX supply inside the nyacom case; its inlet is an IEC C14, so its cord end is a C13 connector. The plate now carries a **panel-mount C14 inlet** (uxcell B0FC5QWD5K, a Schurter 6061-style screw-mount inlet) in the right strip, so the plate has a normal mains socket and a wall cord plugs into it. The cut-out is a closed hole of 27.2 x 19.7 mm with two O3.5 screw holes 40 mm apart (c14_* parameters, position X 414.34, Y 210.14).
+The PSU is the Apevia ITX-PFC500W FlexATX supply inside [nyacom's case](../../third_party/nyacom-bc250-case/); its inlet is an IEC C14, so its cord end is a C13 connector. The plate now carries a **panel-mount C14 inlet** (uxcell B0FC5QWD5K, a Schurter 6061-style screw-mount inlet) in the right strip, so the plate has a normal mains socket and a wall cord plugs into it. The cut-out is a closed hole of 27.2 x 19.7 mm with two O3.5 screw holes 40 mm apart (c14_* parameters, position X 414.34, Y 210.14).
 
 > **MAINS VOLTAGE HAZARD.** This wiring carries 120 / 230 V AC. Only wire it if you are confident working with mains, with the cord unplugged. Insulate every tab, keep the ground connected, and follow your local rules. If in doubt, have a qualified person do it.
 
@@ -357,7 +357,7 @@ The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres
 
 1. Print or cut the plate. Measure it: 438.15 x 295.275 x 3.175 mm.
 2. Drop it on the case lip. It should sit flat without forcing. If it is tight, raise `fit_gap`. Printed parts usually run 0.2 to 0.4 mm large.
-3. Stand the nyacom case in the open area. It should clear the opening, and the hinge-side edge should sit where you expect. Check its power and I/O ends against the left and right strips.
+3. Stand [nyacom's case](../../third_party/nyacom-bc250-case/) in the open area. It should clear the opening, and the hinge-side edge should sit where you expect. Check its power and I/O ends against the left and right strips.
 4. Snap in each keystone jack from the top face. It should click and not rattle. If it will not latch, check the ledge is 1.6 mm. Adjust `ks_ledge`.
 5. Fit each panel part (2 x StarTech USB 2.0, MysRuida DisplayPort), and try the power button. Body holes, screws and nut traps should line up. Adjust `usb2_*`, `dp_*`, `sw_hole_d`, `screw_clr`.
 6. Lay the keyboard on its footprint. The hump should drop in the riser slot and the keyboard should lie flat and not rock over the opening.
@@ -399,7 +399,7 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 
 1. **Which edge is "left"?** This design assumes the left edge as seen by the user sitting at the front. If the plate is viewed from the hinge side, mirror it.
 2. **Do the ports face up through this flat plate**, or do the real ports go in the vertical bezels beside it? In this plate they point straight up, from a 47.6 mm strip.
-3. **Which way does the nyacom case face, and where is its exhaust?** The two fans sit in the right strip near the PSU end. If they should be elsewhere, or bigger than 40 mm, they need a different spot. A 60 mm fan does not fit the strip.
+3. **Which way does [nyacom's case](../../third_party/nyacom-bc250-case/) face, and where is its exhaust?** The two fans sit in the right strip near the PSU end. If they should be elsewhere, or bigger than 40 mm, they need a different spot. A 60 mm fan does not fit the strip.
 4. **Is the right strip strong enough?** It is a long 47.6 mm finger. Keep it, brace it, or narrow the opening.
 5. **Keyboard retention method**, and whether it is acceptable for the keyboard's rear 20.5 mm to overhang the opening.
 6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.

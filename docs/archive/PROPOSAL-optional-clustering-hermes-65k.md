@@ -88,7 +88,7 @@ Recent example: Polygraph self-test #001–#002 completed successfully after ~3 
   - Community docs: https://elektricm.github.io/amd-bc250-docs/
   - Additional: https://github.com/mothenjoyer69/bc250-documentation , https://bc-250.com/wiki?article=hardware%2F01-specifications
   - akandr/bc250 LLM benchmarks: https://github.com/akandr/bc250
-- Case/power: Apache 4800 hard case, Apevia ITX-PFC500W FlexATX PSU, 3D-printed internals (nyacom design Printables 1737913). Runs lid-closed with filtered fans.
+- Case/power: Apache 4800 hard case, Apevia ITX-PFC500W FlexATX PSU, 3D-printed internals ([nyacom](https://github.com/nyacom)'s design, [Printables 1737913](https://www.printables.com/model/1737913); [backup copy](../../third_party/nyacom-bc250-case/)). Runs lid-closed with filtered fans.
 - Inference: Host-native Ollama + llama.cpp (Vulkan), 100% offload where possible, flash-attn, speculative where used.
 - Pithos reference build: https://github.com/BuboTheWise/Pithos (docs/HARDWARE.md, docs/MODELS.md)
 

@@ -349,6 +349,73 @@ docker ps                                            # nomad_* up, no running no
 
 ---
 
+## Uninstall
+
+`pithos uninstall` removes everything the installer created — **packages stay installed**. Run it to undo the full install and return the box to its pre-pithos state.
+
+```fish
+sudo pithos uninstall --dry-run    # print what would be removed, nothing else
+sudo pithos uninstall              # actually remove Pithos ownership
+```
+
+### Prerequisites
+
+- Root access (`sudo`).
+- A running `pithos` installation (the manifest in `/var/lib/pithos/state.json`).
+
+### What it removes
+
+- **AUR build user.** The `pithos-aur` system user and `/var/lib/pithos/aur` (the built packages and the helper itself stay installed).
+- **Ollama drop-in.** `/etc/systemd/system/ollama.service.d/10-pithos.conf`, the warm-up unit (`pithos-ollama-warm.service`), and the params file (`/usr/local/share/pithos/params.env`).
+- **Bootloader edits.** Token-aware removal of the three kernel parameters from Limine, GRUB, or systemd-boot. If the backed-up file differs, only the Pithos tokens are stripped; otherwise the original file is restored.
+- **Initramfs.** The `acpi_override` hook token (and `SSDT-*.aml` tables) from `/etc/initcpio/acpi_override`, followed by a rebuild (`limine-mkinitcpio` or `mkinitcpio -P`). Sets `reboot_required` — exit code **3**.
+- **Modprobe + tmpfiles.d.** `/etc/modprobe.d/ttm-gpu-memory.conf` and `/etc/tmpfiles.d/gpu-ttm-memory.conf`.
+- **Ufw rules.** Pithos-tagged ufw rules and the `DOCKER-USER` block in `/etc/ufw/after.rules`.
+- **Pithos directories.** `/usr/local/share/pithos` and `/etc/pithos` are deleted.
+- **State, log, lock.** All three are cleaned.
+
+### Data retention
+
+Models, N.O.M.A.D. data, and the Hermes profile are **not removed** by default. To purge them, pass the matching flag:
+
+| Flag | Removes |
+|---|---|
+| `--purge-models` | Ollama models (via `ollama rm`) |
+| `--purge-nomad` | N.O.M.A.D. data directory and compose files |
+| `--purge-hermes` | The configured Hermes profile |
+
+### Expected behavior
+
+- The first run removes everything described above and reports `0 changed` on the second run.
+- Re-running `pithos uninstall` on a box where Pithos was already removed prints `0 changed` and exits 0.
+- Packages installed by `pithos install` (e.g., `ollama-vulkan`, Docker, GPU governor) **remain installed** — you must `pacman -Rns` them manually if you want them gone.
+- Exit codes are the same as `pithos install`: **0** (converged), **2** (preflight failed), **3** (reboot required), **4** (lock held), **1** (usage error).
+
+### Before you uninstall
+
+1. If you added a content disk or data disk specifically for Pithos, unmount and remove the corresponding `/etc/fstab` line.
+2. If N.O.M.A.D. hosts content you want to keep, ensure you have a `mysqldump` backup and an external copy of the storage directory.
+3. Verify you have SSH access or physical console ready — after reboot the kernel parameters and initramfs tables are gone, which may affect GPU memory and CPU power states.
+
+### Manual cleanup (optional)
+
+`pithos uninstall` does not uninstall the underlying packages. To fully reverse the install you may want to:
+
+```fish
+# Ollama (if no other use):
+sudo systemctl stop ollama
+sudo pacman -Rns ollama-vulkan ollama
+
+# GPU governor:
+sudo systemctl disable --now cyan-skillfish-governor-smu
+sudo pacman -Rns cyan-skillfish-governor-smu
+
+# Any other AUR or pacman packages the installer pulled:
+sudo pacman -Rns <package-names>
+```
+
+---
+
 ## Gotchas
 
 - The `ttm.pages_limit` value from `/proc/cmdline` is applied before tmpfiles.d runs. If both exist, **tmpfiles.d wins** — always check the live value after boot.

@@ -1,0 +1,60 @@
+name: Uninstall report
+description: Share uninstall results — what worked, what didn't, unexpected changes.
+labels:
+  - uninstall
+body:
+  - type: markdown
+    attributes:
+      value: "Uninstall reports help verify that `pithos uninstall` returns boxes to their pre-Pithos state. Safety: do not post photos showing serial numbers or your location if you would rather keep them private."
+  - type: input
+    id: board
+    attributes:
+      label: Board / machine
+      placeholder: ASRock/AMD BC-250 (or Framework laptop, 3090 desktop, ...)
+    validations:
+      required: true
+  - type: textarea
+    id: prereqs
+    attributes:
+      label: Prerequisites met
+      description: Root access (sudo) and a running pithos installation (manifest at /var/lib/pithos/state.json)
+    validations:
+      required: true
+  - type: dropdown
+    id: flags
+    attributes:
+      label: Flags used
+      description: Any --purge-* flags or --dry-run
+      options:
+        - None
+        - --dry-run
+        - --purge-models
+        - --purge-nomad
+        - --purge-hermes
+        - Multiple purge flags
+  - type: textarea
+    id: removals
+    attributes:
+      label: What was removed
+      description: List the items the uninstall cleaned up (AUR user, Ollama drop-in, bootloader edits, initramfs, modprobe, ufw, pithos dirs, state/log/lock)
+  - type: textarea
+    id: data_retained
+    attributes:
+      label: Data retention verified
+      description: Confirm models, N.O.M.A.D. data, and Hermes profile were kept (or note what was purged with --purge-* flags)
+  - type: textarea
+    id: exit_code
+    attributes:
+      label: Exit code
+      description: Report the exit code returned. 0=converged, 2=preflight failed, 3=reboot required, 4=lock held, 1=usage error
+  - type: textarea
+    id: manual_cleanup
+    attributes:
+      label: Manual cleanup steps
+      description: Any additional manual cleanup you had to do (fstab entries, leftover compose files, etc.)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of pithos uninstall (or --dry-run)
+      render: shell

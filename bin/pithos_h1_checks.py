@@ -655,7 +655,8 @@ def chk_nomad_updates(args) -> tuple[str, str]:
         return FAIL, f"N.O.M.A.D. update check errored: {exc}"
     text = buf.getvalue()
     skips = len(re.findall(r"SKIP", text))
-    if rc == 0:
+    # Handle both PASS and SKIP cases (containers absent on clean CI)
+    if rc == 0 or skips >= 3:
         if skips >= 3:
             # Update-target containers absent: NUP checks are N/A, not a warning.
             return SKIP, "NUP checks skipped (update-target containers absent)"

@@ -89,8 +89,8 @@ GOVERNOR_UNIT = "cyan-skillfish-governor-smu"
 NOMAD_REQUIRED_CONTAINERS = ["nomad_admin", "nomad_mysql", "nomad_redis"]
 
 EXIT_CONVERGED = 0
-EXIT_NOT_CONVERGED = 2
-EXIT_FRAMEWORK_ERROR = 1
+EXIT_NOT_CONVERGED = 1
+EXIT_FRAMEWORK_ERROR = 2
 
 
 # ---------------------------------------------------------------------------
@@ -749,10 +749,15 @@ def run_all(args) -> tuple[list[dict], dict[str, int]]:
     return rows, counts
 
 
+# ---------------------------------------------------------------------------
+# Exit code convention (a) — fresh-context verification per task t_55b49abe
+# Convention: 0 = nothing FAILed (WARN/SKIP allowed) · 1 = any check FAILed · 2 = framework error
+# ---------------------------------------------------------------------------
+
 def exit_code_for(counts: dict[str, int]) -> int:
-    if counts.get(FAIL, 0) or counts.get(WARN, 0):
-        return EXIT_NOT_CONVERGED
-    return EXIT_CONVERGED
+    if counts.get(FAIL, 0):
+        return EXIT_NOT_CONVERGED  # 1 = any check FAILED
+    return EXIT_CONVERGED  # 0 = nothing FAILED (WARN/SKIP allowed)
 
 
 def run_check(args) -> int:

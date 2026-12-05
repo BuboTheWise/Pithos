@@ -48,28 +48,37 @@ from pathlib import Path
 import argparse
 
 
-# State directory and paths - always use Path objects
-STATE_DIR = Path("/var/lib/pithos")
+# State directory and paths - always use Path objects; read from environment if set
+STATE_DIR = Path(os.environ.get("STATE_DIR", "/var/lib/pithos"))
 STATE_JSON_PATH = STATE_DIR / "state.json"
 LOCK_FILE = STATE_DIR / ".install.lock"
 MYSQL_DUMP_PATH = STATE_DIR / "mysql_dump.sql.zst"
 
 
-def run_cmd(cmd, check=True, timeout=30):
-    """Run a shell command and return (returncode, stdout, stderr)."""
+from typing import NamedTuple
+
+def run_cmd(cmd, check=True, timeout=30, env=None):
+    """Run a shell command and return a Result named tuple."""
     result = subprocess.run(
         cmd,
         capture_output=True,
         text=True,
         shell=True,
-        timeout=timeout
+        timeout=timeout,
+        env=env
     )
-    return result.returncode, result.stdout, result.stderr
+    
+    class Result(NamedTuple):
+        stdout: str
+        stderr: str
+        returncode: int
+    
+    return Result(stdout=result.stdout, stderr=result.stderr, returncode=result.returncode)
 
 
 def run_docker_cmd(cmd):
     """Run a docker command and return (returncode, stdout, stderr)."""
-    return run_cmd(f"docker {cmd}")
+    return run_cmd(f"docker {cmd}", env=None)
 
 
 def check_mysql_running():
@@ -414,6 +423,11 @@ def run_e6_check(args=None):
     print("PITHOS E6 CHECKS (N.O.M.A.D. update path verification)")
     print("=" * 70)
     print()
+
+    # If no_nomad is set, skip all E6 N.O.M.A.D. update path verification
+    if getattr(args, 'no_nomad', False):
+        print("[E6] SKIP: --no-nomad flag passed (all E6 NUP checks excluded)")
+        return 0
 
     # Import json here to avoid issues with missing dependency
     import json

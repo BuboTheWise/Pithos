@@ -47,8 +47,64 @@ def run_cmd(cmd, check=True, capture_output=False):
         return -1, "", str(e)
 
 
+def _parse_ufw_table_output(output: str) -> dict:
+    """Parse a canned 'ufw status' table output string.
+
+    Returns the same state_info dict structure as detect_ufw_state().
+    Exposed for unit testing — accepts fixture text instead of running ufw.
+    """
+    state_info = {
+        "active": "Status: active" in output,
+        "default_policy_incoming": None,
+        "existing_rules": [],
+        "pithos_rules": [],
+        "ufw_command_failed": False
+    }
+
+    # Parse default policies
+    for line in output.split("\n"):
+        if "Default:" in line:
+            match = re.search(r"Default:\s*([a-z\-]+)\s*,?\s*([a-z\-]+)", line)
+            if match:
+                state_info["default_policy_incoming"] = match.group(1)
+
+    # Parse existing rules — real UFW table format
+    for line in output.split("\n"):
+        line = line.strip()
+        if not line or line.startswith("+") or line.startswith("-") or "To" in line:
+            continue
+        match = re.search(
+            r"^(\d+)/(tcp|udp)\s+(?:ALLOW|DENY|REJECT)?\s+"
+            r"(any|anywhere|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?:/\d{1,2})?|[a-z0-9_]+)"
+            r"(?:\s*#.*)?\s*$", line
+        )
+        if match:
+            port_proto = f"{match.group(1)}/{match.group(2)}"
+            cidr = match.group(3)
+            raw_line = f"{port_proto} {cidr}"
+            is_pithos = "# pithos" in line.lower()
+            rule = {
+                "raw": raw_line,
+                "is_pithos": is_pithos,
+                "ip_cidr": cidr if cidr not in ("any", "anywhere") else None
+            }
+            state_info["existing_rules"].append(rule)
+            if is_pithos:
+                state_info["pithos_rules"].append(rule)
+
+    return state_info
+
+
 def detect_ufw_state():
-    """Detect current ufw state and return parsed info."""
+    """Detect current ufw state and return parsed info.
+
+    Test hook: set env PITHOS_TEST_UFW_OUTPUT=<table-text> to
+    bypass subprocess and parse canned output directly.
+    """
+    test_output = os.environ.get("PITHOS_TEST_UFW_OUTPUT")
+    if test_output is not None:
+        return _parse_ufw_table_output(test_output)
+
     ret, output, _ = run_cmd("ufw status verbose", capture_output=True)
 
     if ret != 0 or not output:
@@ -60,52 +116,7 @@ def detect_ufw_state():
             "ufw_command_failed": True
         }
 
-    state_info = {
-        "active": False,
-        "default_policy_incoming": None,
-        "existing_rules": [],
-        "pithos_rules": [],
-        "ufw_command_failed": False  # Add default value for dry-run logic
-    }
-
-    if "Status: active" in output:
-        state_info["active"] = True
-
-    # Parse default policies
-    for line in output.split("\n"):
-        if "Default:" in line:
-            match = re.search(r"Default:\s*([a-z\-]+)\s*,?\s*([a-z\-]+)", line)
-            if match:
-                state_info["default_policy_incoming"] = match.group(1)
-
-    # Parse existing rules - filter for pithos-tagged in real UFW table format
-    # Real ufw status table columns are: <port>/proto | ACTION | From/CIDR  [# comment]
-    # Example: "22/tcp                     ALLOW               anywhere     # pithos"
-    # Example: "10.10.100.0/24            ALLOW               10.10.100.0/24      # pithos"
-    for line in output.split("\n"):
-        line = line.strip()
-        # Skip separator lines, header, and empty lines
-        if not line or line.startswith("+") or line.startswith("-") or "To" in line:
-            continue
-        # Match: <port>/proto [ACTION] <CIDR|any|anywhere|NETWORK_NAME> [# comment] format
-        # Accepts both IP subnets AND network names (docker0, project-nomad_default)
-        # Make comment pattern non-greedy and allow trailing whitespace
-        match = re.search(r"^(\d+)/(tcp|udp)\s+(?:ALLOW|DENY|REJECT)?\s+(any|anywhere|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?:/\d{1,2})?|[a-z0-9_]+)(?:\s*#.*)?\s*$", line)
-        if match:
-            port_proto = f"{match.group(1)}/{match.group(2)}"
-            cidr = match.group(3)
-            raw_line = f"{port_proto} {cidr}"  # Preserve original format for display
-            is_pithos = "# pithos" in line.lower()
-            rule = {
-                "raw": raw_line,
-                "is_pithos": is_pithos,
-                "ip_cidr": cidr if cidr != "any" and cidr != "anywhere" else None
-            }
-            state_info["existing_rules"].append(rule)
-            if is_pithos:
-                state_info["pithos_rules"].append(rule)
-
-    return state_info
+    return _parse_ufw_table_output(output)
 
 
 def get_docker_networks():

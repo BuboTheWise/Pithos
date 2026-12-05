@@ -36,6 +36,64 @@ Links and prices were checked on **2026-11-30**. Prices move constantly. Rows ma
 | 6 | NVMe SSD, M.2 2280, 1 TB | 1 | **PLACEHOLDER**, any brand | ~60 [EST] | OS and models. The slot is PCIe 2.0 x2, so a fast drive buys nothing. |
 | 7 | Content disk, 2 TB+ SSD | 1 | **PLACEHOLDER**, any brand | ~100 [EST] | N.O.M.A.D. library, mounted at `/opt/project-nomad/storage`. USB 3 external or internal, whichever fits the layout. |
 
+### nyacom case assembly hardware
+
+This is [nyacom](https://github.com/nyacom)'s required-items list for the [BC-250 Industrial Style Case for FlexATX](https://www.printables.com/model/1737913) (Printables model 1737913). That page is the source of truth. The quantities are the ones nyacom lists. Please [buy the official printed kit on eBay](https://www.ebay.com/itm/236997099720?var=537406080449) when you can; that supports nyacom and the next revision of the case. Buyers of the printed kit should check what the kit includes before ordering these parts again.
+
+The 120 mm fan and the FlexATX PSU are already in the core table (rows 3 and 4). They are pointed at from here and not listed a second time. Where nyacom named a screw or nut and did not give a link, the link is a pack whose page was opened on **2026-12-05** and matched the size. A price is filled in only when that page showed a US dollar figure. These rows are not part of the known-cost total further down.
+
+#### Body
+
+| Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|
+| M3 × 8 mm self-tapping screws | 17 | [Amazon B0BPM8J5F5](https://www.amazon.com/dp/B0BPM8J5F5) | 7.99 | Substitute. nyacom did not link a screw, and notes that a zinc-coated screw is probably easier to drive than stainless. This YOUYIDUN assortment is zinc-plated carbon steel, Phillips, self-tapping, and the page counts **120** of the M3 × 8 mm size. An exact M3 × 8 mm zinc-plated pack also loaded, [uxcell B01FLGT24M](https://www.amazon.com/dp/B01FLGT24M) (100 pcs, Phillips, round head, zinc-plated carbon steel), but it had no featured offer and no dollar price. |
+| 120 × 120 × 25 mm 12 V PWM fan, high static pressure | 1 | Core row 3 | | Not a new row. **ARCTIC P12 Pro PST**, [Amazon B0DJDBV48H](https://www.amazon.com/dp/B0DJDBV48H). nyacom's own link is the P12 Pro PWM, [Amazon B0DJDC74BP](https://www.amazon.com/dp/B0DJDC74BP): 120 mm, 12 V, 4-pin, high static pressure. That page loaded and had no featured offer. Skip a second fan if the printed kit already has one. |
+| #6 self-tapping screws, fan mounting | 4 | [Amazon B0756PLRKF](https://www.amazon.com/dp/B0756PLRKF) | | Substitute. nyacom did not link these and did not give a length. Bolt Dropper, 100 pcs, **#6 × 3/4 in** (19 mm), Phillips pan head, self-tapping, 410 stainless. The fetch showed GBP 7.99, not a dollar price. One field on the page says "UNC", which does not match the title, so confirm the thread before driving them into the printed fan posts. |
+| 8 × 2 mm neodymium magnets | 12 | [Amazon B0CDH2HCV9](https://www.amazon.com/dp/B0CDH2HCV9) | | nyacom's link. TRYMAG, 80 pcs, 8 × 2 mm neodymium discs. The fetch showed GBP 6.17, not a dollar price. |
+
+#### PSU installation
+
+| Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|
+| FlexATX PSU | 1 | Core row 4 | | Not a new row. **Apevia ITX-PFC500W**, [Amazon B0CWN59YCZ](https://www.amazon.com/dp/B0CWN59YCZ), the supply nyacom designed the case around. Same ASIN as nyacom's link. |
+| #6-32 UNC screws | 3 | [Amazon B074886TZR](https://www.amazon.com/dp/B074886TZR) | | Substitute. nyacom did not link a screw and did not give a length. Honbay, 100 pcs, **#6-32 UNC**, black zinc carbon steel, 6 mm of thread (9 mm overall). The same pack covers the BC-250 screw and the optional 3.5 in HDD screws below. The fetch showed GBP 5.40, not a dollar price. |
+
+#### Power button
+
+nyacom gives two ways to switch the PSU.
+
+**Option 1.** Use the FlexATX supply as a plain 12 V source. Set the BC-250 to auto power-on. Then either a 12 mm latched push button or the easy-switch cable shorts PS_ON to ground while the switch is closed, and the supply turns on. Unplug the PSU before wiring that pair. nyacom also mentions a small DPDT switch for a custom button; that link is below.
+
+| Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|
+| 12 mm latched push button | 1 | [Amazon B0C2GHK948](https://www.amazon.com/dp/B0C2GHK948) | 13.99 | nyacom's link. DMWD, 12 mm hole, latching, 1NO, sold as a 5-pack. nyacom's count is one button. This is not the 16 mm lip-plate button in row 28. |
+| Easy-switch cable, ATX 24-pin | 1 | [Amazon B07LGRFMDP](https://www.amazon.com/dp/B07LGRFMDP) | | nyacom's link, the other half of option 1. COMeap 24-pin ATX on/off jumper, about 21.5 in, with a red indicator. The page loaded and had no featured offer. |
+| 8.6 × 8.6 mm DPDT latching switch | | [Amazon B0DYNZSWXG](https://www.amazon.com/dp/B0DYNZSWXG) | | nyacom's unlabeled link, for a custom button in place of the 12 mm switch. The page is an **8.5 × 8.5 mm** 6-pin latching DPDT, and it was unavailable when checked. No same-size substitute was found, and no price was shown. nyacom did not give a count. |
+
+**Option 2.** nyacom's [pika-pcu](https://github.com/nyacom/pika-pcu) board, marked there as a work in progress: a small wake-on-LAN module for switching BC-250 power. It is not a finished part on a store shelf. Follow that repo, and send improvements to nyacom first.
+
+#### BC-250 mounting
+
+| Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|
+| #6-32 UNC mounting screw | 1 | [Amazon B074886TZR](https://www.amazon.com/dp/B074886TZR) | | nyacom's count is one screw. Same substitute pack as the PSU screws above. Length was not specified. |
+
+#### Optional HDD mount
+
+| Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|
+| HDD screws: #6-32 UNC, or M3 for an SSD | 4, or 4 | #6-32: [Amazon B074886TZR](https://www.amazon.com/dp/B074886TZR). M3: [Amazon B0C8HV5C3N](https://www.amazon.com/dp/B0C8HV5C3N) | | nyacom: **#6-32 UNC × 4** for a 3.5 in HDD, **or M3 × 4** for SSDs. The M3 length is not given. The M3 link is a machine-screw assortment (not self-tapping) with short M3 lengths and M3 nuts, black oxide. No dollar price on that page. |
+| M3 × 18 mm screws and M3 nuts, sliding-mount clamp | 2 screws, 2 nuts | [Amazon B0C8HV5C3N](https://www.amazon.com/dp/B0C8HV5C3N) | | Substitute. The page counts 15 of M3 × 18 mm and 220 M3 nuts. Machine screws, black oxide, not the zinc self-tapping screws used on the body. |
+| USB 3.0 SATA adapter with a 12 V power port | | [Amazon B0FRF5M4NY](https://www.amazon.com/dp/B0FRF5M4NY) | 7.99 | nyacom's link. ELFJMZP USB-A 3.0 to SATA, 2.5 in and 3.5 in, with a 12 V DC socket. The captured line on the Printables extract was cut off before a count, so no quantity is copied. |
+| 5.5 × 2.1 mm male DC plug | | [Amazon B0FJ5SPRM9](https://www.amazon.com/dp/B0FJ5SPRM9) and [Amazon B0DGQRY5DK](https://www.amazon.com/dp/B0DGQRY5DK) | 5.80 (first link) | nyacom gives two links and no count, for the adapter's 12 V port. The first is a 10-pair 5.5 × 2.1 mm screw-terminal pack, $5.80. The second is a single 18 AWG 5.5 × 2.1 mm pigtail; that page showed GBP 3.54, and one line on it says 5.5 × 2.5 mm, so check the barrel. |
+
+#### Tools
+
+| Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|
+| Long-reach #2 Phillips screwdriver, about 30–40 cm | | | | nyacom lists the tool and does not link it or give a count. No substitute listing was added. |
+| Quick bar clamp, for pressing the magnets in | | | | nyacom lists the tool and does not link it or give a count. No substitute listing was added. |
+
 ### Display, input and mounting
 
 | # | Part | Qty | Link | Price (USD) | Notes |

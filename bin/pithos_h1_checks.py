@@ -651,7 +651,7 @@ def chk_nomad_updates(args) -> tuple[str, str]:
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            rc = run_e6_check()
+            rc = run_e6_check(args)
     except Exception as exc:  # noqa: BLE001 — check must not crash the framework
         return FAIL, f"N.O.M.A.D. update check errored: {exc}"
     text = buf.getvalue()

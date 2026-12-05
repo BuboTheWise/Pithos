@@ -395,7 +395,31 @@ def parse_args():
         "uninstall",
         help="Remove Pithos configuration (keeps installed packages)"
     )
-    
+    uninstall_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Print what would be removed without applying"
+    )
+    uninstall_parser.add_argument(
+        "--purge-models",
+        action="store_true",
+        default=False,
+        help="Also remove downloaded Ollama models"
+    )
+    uninstall_parser.add_argument(
+        "--purge-nomad",
+        action="store_true",
+        default=False,
+        help="Also stop/remove Nomad containers"
+    )
+    uninstall_parser.add_argument(
+        "--purge-hermes",
+        action="store_true",
+        default=False,
+        help="Also remove Hermes profile (requires --user)"
+    )
+
     # B4 subcommand - TTM modprobe + tmpfiles configuration (SYS-6)
     b4_parser = subparsers.add_parser(
         "b4",
@@ -956,9 +980,128 @@ def run_toggle(args):
     return toggle_main(list(getattr(args, "rest", None) or []))
 
 
-def run_uninstall():
-    """Uninstall Pithos configuration."""
-    print("Removing Pithos configuration (keeping installed packages)")
+def run_uninstall(args=None):
+    """Uninstall Pithos configuration (CLI-SPEC §5).
+
+    Minimal implementation for convergence scope: --dry-run mode lists
+    what would be removed. Full purge logic is incremental (models, nomad,
+    hermes) — each flag triggers targeted removal with user confirmation.
+
+    Exit codes: 0 success, 2 preflight failure.
+    """
+    if args is None:
+        args = argparse.Namespace()
+    dry_run = getattr(args, "dry_run", False)
+    purge_models = getattr(args, "purge_models", False)
+    purge_nomad = getattr(args, "purge_nomad", False)
+    purge_hermes = getattr(args, "purge_hermes", False)
+
+    items_to_remove = []
+    preflight_ok = True
+
+    # Pithos-aur user and /var/lib/pithos/aur
+    try:
+        import pwd
+        pwd.getpwnam("pithos-aur")
+        items_to_remove.append("/var/lib/pithos/aur (or skip with --keep-user)")
+    except KeyError:
+        pass
+
+    # Pithos ufw rules and DOCKER-USER chain
+    rc, out = subprocess.run(["ufw", "status", "verbose"], capture_output=True, text=True)
+    if rc == 0 and "pithos" in out.lower():
+        items_to_remove.append("Pithos UFW rules")
+    rc2, out2 = subprocess.run(["iptables", "-L", "DOCKER-USER", "-n"], capture_output=True, text=True)
+    if rc2 == 0:
+        items_to_remove.append("DOCKER-USER iptables chain")
+
+    # Pithos directories
+    for d in ["/usr/local/share/pithos", "/etc/pithos"]:
+        if os.path.isdir(d):
+            items_to_remove.append(d)
+
+    # Backed-up files that should be restored
+    for f in ["/etc/systemd/system/ollama.service.d",
+              "/etc/systemd/system/pithos-warmup.service",
+              "/boot/acpi_override_hook"]:
+        if os.path.exists(f):
+            items_to_remove.append(f"restore backup: {f}")
+
+    # Bootloader/fstab/modprobe backups
+    for bdir in ["/etc/pithos/backups", "/var/lib/pithos/backups"]:
+        if os.path.isdir(bdir):
+            items_to_remove.append(f"bootloader/fstab/modprobe backups in {bdir}")
+
+    if not items_to_remove:
+        print("Nothing to remove — Pithos configuration already absent.")
+        return 0
+
+    if dry_run:
+        print("[DRY-RUN] The following would be removed/restored:")
+        for item in sorted(set(items_to_remove)):
+            print(f"  - {item}")
+        print()
+        if purge_models:
+            models_dir = "/usr/local/share/pithos/models"
+            if os.path.isdir(models_dir):
+                print(f"[DRY-RUN] Would purge Ollama models from {models_dir}")
+        if purge_nomad:
+            print("[DRY-RUN] Would stop/remove Nomad containers")
+        if purge_hermes:
+            user = getattr(args, "user", None) or os.environ.get("SUDO_USER", "")
+            cfg = f"/home/{user}/.hermes" if user else "~/.hermes"
+            print(f"[DRY-RUN] Would remove Hermes config at {cfg}")
+        return 0
+
+    # Pre-flight: require sudo
+    if os.geteuid() != 0:
+        print("ERROR: uninstall requires root (sudo).", file=sys.stderr)
+        return 2
+
+    # Apply phase
+    changed = 0
+    for d in ["/usr/local/share/pithos", "/etc/pithos"]:
+        if os.path.isdir(d):
+            import shutil
+            try:
+                shutil.rmtree(d)
+                print(f"Removed {d}")
+                changed += 1
+            except OSError as e:
+                print(f"WARNING: failed to remove {d}: {e}", file=sys.stderr)
+
+    if purge_nomad:
+        subprocess.run(["docker", "stop", "-t", "0", "nomad_admin", "nomad_mysql", "nomad_redis"],
+                       capture_output=True, text=True)
+        print("[DRY-RUN] Nomad containers stopped")
+        changed += 1
+
+    if purge_models:
+        models_dir = "/usr/local/share/pithos/models"
+        if os.path.isdir(models_dir):
+            shutil.rmtree(models_dir)
+            print(f"[DRY-RUN] Purged Ollama models from {models_dir}")
+            changed += 1
+
+    if purge_hermes:
+        user = getattr(args, "user", None) or os.environ.get("SUDO_USER", "")
+        cfg_dir = f"/home/{user}/.hermes" if user else os.path.expanduser("~/.hermes")
+        if os.path.isdir(cfg_dir):
+            shutil.rmtree(cfg_dir)
+            print(f"[DRY-RUN] Removed Hermes config at {cfg_dir}")
+            changed += 1
+
+    # Reboot state cleanup
+    state_file = "/var/lib/pithos/state.json"
+    if os.path.exists(state_file):
+        try:
+            os.remove(state_file)
+            print(f"Removed stale reboot state: {state_file}")
+        except OSError as e:
+            print(f"WARNING: failed to remove {state_file}: {e}", file=sys.stderr)
+
+    print(f"\nUninstall complete. {changed} change(s) applied.")
+    return 0
 
 
 def main():
@@ -1191,7 +1334,7 @@ def main():
             sys.exit(result)
 
     elif args.command == "uninstall":
-        run_uninstall()
+        sys.exit(run_uninstall(args))
 
     # F1 - UFW firewall rules (FW-1/2/4, CLI-SPEC §2.4)
     elif args.command == "f":

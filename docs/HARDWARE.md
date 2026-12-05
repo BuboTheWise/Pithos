@@ -42,6 +42,18 @@ This is [nyacom](https://github.com/nyacom)'s required-items list for the [BC-25
 
 The 120 mm fan and the FlexATX PSU are already in the core table (rows 3 and 4). They are pointed at from here and not listed a second time. Where nyacom named a screw or nut and did not give a link, the link is a pack whose page was opened on **2026-12-05** and matched the size. A price is filled in only when that page showed a US dollar figure. These rows are not part of the known-cost total further down.
 
+#### Self-print hardware order (replaces a pre-bundled hardware kit)
+
+This short list is for a case printed from nyacom's STLs, when the fan and the PSU are already on the core list (rows 3 and 4). It is only the small hardware. The printed kit on eBay is still the way to support nyacom; this list does not stand in for that kit. Detail for each part is in the groups below.
+
+| Qty | Item | Link | Note |
+|---|---|---|---|
+| 17 | M3 × 8 mm zinc-plated self-tapping screws | [Amazon B0BPM8J5F5](https://www.amazon.com/dp/B0BPM8J5F5) | Assortment. Includes 120 of the M3 × 8 mm size. nyacom notes zinc drives more easily than stainless. |
+| 12 | 8 × 2 mm neodymium magnets | [Amazon B0CDH2HCV9](https://www.amazon.com/dp/B0CDH2HCV9) | TRYMAG 80-pack. |
+| 2 + 2 | M3 × 18 mm screws and M3 nuts, optional drive mount | [Amazon B0C8HV5C3N](https://www.amazon.com/dp/B0C8HV5C3N) | M3 machine-screw kit. Also covers short M3 screws for an SSD. |
+| optional | #6-32 UNC screws for the PSU, the BC-250 and a 3.5 in drive | [Amazon B074886TZR](https://www.amazon.com/dp/B074886TZR) | |
+| 4 | #6 self-tapping fan screws, if the fan did not include them | [Amazon B0756PLRKF](https://www.amazon.com/dp/B0756PLRKF) | Optional. |
+
 #### Body
 
 | Part | Qty | Link | Price (USD) | Notes |

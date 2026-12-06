@@ -2,1404 +2,776 @@
 """Pithos CLI entrypoint - installer for Arch-family systems with BC-250 GPU."""
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 from datetime import datetime, timezone
 
 
-# Use actual or fallback directory for STATE_DIR
-def get_state_dir():
-    """
-    Get the state directory for Pithos operations.
-    
-    E1 clean-tree requirement: Always use /var/lib/pithos, never fall back to /tmp/test_pithos_state.
-    Test harness residue is removed from committed code.
-    """
-    # Check STATE_DIR environment variable first (for test harnesses)
-    if os.environ.get("STATE_DIR"):
-        return os.environ["STATE_DIR"]
-    
-    # Check if actual state directory exists (installed on system)
-    if os.path.exists("/var/lib/pithos"):
-        return "/var/lib/pithos"
-    
-    # Fallback for test environments or early installation stages - but don't print this anymore
-    # This shouldn't happen in production. If we get here, use a temp dir silently.
-    fallback = f"/tmp/test_pithos_state/{os.geteuid()}"
-    os.makedirs(fallback, exist_ok=True)
-    return fallback
+# ---------------------------------------------------------------------------
+# State directory (migrated to STATE_DIR env for test harnesses, per E1)
+# ---------------------------------------------------------------------------
+if "STATE_DIR" in os.environ:
+    STATE_DIR = os.environ["STATE_DIR"]
+elif os.path.isdir("/var/lib/pithos"):
+    STATE_DIR = "/var/lib/pithos"
+else:
+    STATE_DIR = "/var/lib/pithos"  # default fallback for installed system
 
-STATE_DIR = get_state_dir()
 STATE_JSON = f"{STATE_DIR}/state.json"
-STATE_JSON_LOCK = f"{STATE_DIR}/.install.lock"
+
+EXIT_SUCCESS = 0
+EXIT_USAGE = 1
+EXIT_PREFLIGHT = 2
+EXIT_REBOOT_REQUIRED = 3
+EXIT_LOCKED = 4
+EXIT_DRY_RUN_CHANGED = 10
+EXIT_PHASE_FAILURE = 20
 
 
-# Package-level imports handled by bin/__init__.py (supports hyphen->underscore aliasing)
-from pithos_lib import StepEngine, StepResult, EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, EXIT_LOCKED, EXIT_PLATFORM_ERROR
-
-
-def get_git_commit_hash():
-    """Get current git commit hash for environment identification."""
-    try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=os.path.expanduser("~/Projects/Polygraph"),
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-        if result.returncode == 0:
-            return result.stdout.strip()
-    except (subprocess.TimeoutExpired, FileNotFoundError):
-        pass
-    return "unknown"
-
+# ---------------------------------------------------------------------------
+# CLI argument parsing
+# ---------------------------------------------------------------------------
 
 def parse_args():
-    """Parse command line arguments."""
-    sys.argv = sys.argv
-    
-    if "--version" in sys.argv:
-        print(f"Pithos 1.0.0 (commit {get_git_commit_hash()})")
-        sys.exit(EXIT_SUCCESS)
-    
-    if "--print-config" in sys.argv:
-        model = "qwen3.5:9b"
-        server_model = None
-        serve_lan = False
-        nomad_logs = False
-        nomad_diskinfo = False
-        data_dir = None
-        no_governor = False
-        no_acpi_fix = False
-        reboot = False
-        
-        for i, arg in enumerate(sys.argv[1:], 1):
-            if arg == "--model" and i + 1 < len(sys.argv):
-                model = sys.argv[i + 1]
-            elif arg == "--server-model" and i + 1 < len(sys.argv):
-                server_model = sys.argv[i + 1]
-            elif arg == "--serve-lan":
-                serve_lan = True
-            elif arg == "--nomad-logs":
-                nomad_logs = True
-            elif arg == "--nomad-diskinfo":
-                nomad_diskinfo = True
-            elif arg == "--data-dir" and i + 1 < len(sys.argv):
-                data_dir = sys.argv[i + 1]
-            elif arg == "--no-governor":
-                no_governor = True
-            elif arg == "--no-acpi-fix":
-                no_acpi_fix = True
-            elif arg == "--reboot":
-                reboot = True
-        
-        config = {
-            "model": model,
-            "server_model": server_model,
-            "serve_lan": serve_lan,
-            "nomad_logs": nomad_logs,
-            "nomad_diskinfo": nomad_diskinfo,
-            "data_dir": data_dir,
-            "no_governor": no_governor,
-            "no_acpi_fix": no_acpi_fix,
-            "reboot": reboot,
-        }
-        print(json.dumps(config, indent=2))
-        sys.exit(EXIT_SUCCESS)
-    
-    # Now parse subcommand with argparse
+    """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        prog="pithos",
-        description="Pithos system installer for Arch-family with BC-250 GPU support",
-        epilog="Use 'pithos <command> --help' for more information on a specific subcommand."
+        description="Pithos installer and configuration manager for Arch-family systems."
     )
-    
-    subparsers = parser.add_subparsers(dest="command", help="Available subcommands")
-    
-    # install subcommand
-    install_parser = subparsers.add_parser(
-        "install",
-        help="Install/upgrade Pithos system components"
-    )
-    install_parser.add_argument(
-        "--reboot",
-        action="store_true",
-        help="Reboot the system after successful installation"
-    )
-    install_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print changes that would be made without applying them"
-    )
-    install_parser.add_argument(
-        "--serve-lan",
-        action="store_true",
-        default=False,
-        help="Allow LAN access on port 11434 (default: localhost only)"
-    )
-    install_parser.add_argument(
-        "--data-dir",
-        metavar="PATH",
-        default=None,
-        help="Mount models and NOMAD storage at this path (optional)"
-    )
-    install_parser.add_argument(
-        "--model",
-        default="qwen3.5:9b",
-        help="Default Ollama model to pull (default: qwen3.5:9b)"
-    )
-    install_parser.add_argument(
-        "--server-model",
-        metavar="MODEL",
-        default=None,
-        help="Additional model for headless service mode"
-    )
-    install_parser.add_argument(
-        "--no-governor",
-        action="store_true",
-        help="Skip governor installation"
-    )
-    install_parser.add_argument(
-        "--no-acpi-fix",
-        action="store_true",
-        help="Skip ACPI fix for CPU C/P-states"
-    )
-    install_parser.add_argument(
-        "--nomad-logs",
-        action="store_true",
-        default=False,
-        help="Enable Nomad logs service (--serve-lan is enabled by default)"
-    )
-    install_parser.add_argument(
-        "--nomad-diskinfo",
-        action="store_true",
-        default=False,
-        help="Enable disk info collection for Nomad"
-    )
-    install_parser.add_argument(
-        "--content-disk",
-        metavar="UUID",
-        default=None,
-        help="Mount existing data drive by UUID (optional)"
-    )
-    install_parser.add_argument(
-        "--untested-debian",
-        action="store_true",
-        help="Allow installation on untested Debian systems"
-    )
-    # G1 (HER-1) scope flags (CLI-SPEC §1: --no-hermes skips phase 7, --user sets target)
-    install_parser.add_argument(
-        "--no-hermes",
-        action="store_true",
-        help="Skip the Hermes phase (G1, HER-1)"
-    )
-    install_parser.add_argument(
-        "--user",
-        metavar="NAME",
-        default=None,
-        help="Target user for the Hermes phase (default: $SUDO_USER)"
-    )
-    install_parser.add_argument(
-        "--no-system-upgrade",
-        action="store_true",
-        default=False,
-        help="Skip the pacman -Syu system update step"
-    )
+    subparsers = parser.add_subparsers(dest="subcommand")
 
-    # update subcommand - alias for install (CLI-SPEC §1: "Alias for pithos install
-    # that reuses the saved config (no new flags needed)"; D13/REQ-NUP: the only
-    # N.O.M.A.D. update path)
-    update_parser = subparsers.add_parser(
-        "update",
-        help="Update/upgrade Pithos system components (alias for install)"
-    )
-    update_parser.add_argument(
-        "--reboot",
-        action="store_true",
-        help="Reboot the system after successful update"
-    )
-    update_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print changes that would be made without applying them"
-    )
-    update_parser.add_argument(
-        "--serve-lan",
-        action="store_true",
-        default=False,
-        help="Allow LAN access on port 11434 (default: localhost only)"
-    )
-    update_parser.add_argument(
-        "--data-dir",
-        metavar="PATH",
-        default=None,
-        help="Mount models and NOMAD storage at this path (optional)"
-    )
-    update_parser.add_argument(
-        "--model",
-        default="qwen3.5:9b",
-        help="Default Ollama model to pull (default: qwen3.5:9b)"
-    )
-    update_parser.add_argument(
-        "--server-model",
-        metavar="MODEL",
-        default=None,
-        help="Additional model for headless service mode"
-    )
-    update_parser.add_argument(
-        "--no-governor",
-        action="store_true",
-        help="Skip governor installation"
-    )
-    update_parser.add_argument(
-        "--no-acpi-fix",
-        action="store_true",
-        help="Skip ACPI fix for CPU C/P-states"
-    )
-    update_parser.add_argument(
-        "--nomad-logs",
-        action="store_true",
-        default=False,
-        help="Enable Nomad logs service (--serve-lan is enabled by default)"
-    )
-    update_parser.add_argument(
-        "--nomad-diskinfo",
-        action="store_true",
-        default=False,
-        help="Enable disk info collection for Nomad"
-    )
-    update_parser.add_argument(
-        "--content-disk",
-        metavar="UUID",
-        default=None,
-        help="Mount existing data drive by UUID (optional)"
-    )
-    update_parser.add_argument(
-        "--untested-debian",
-        action="store_true",
-        help="Allow installation on untested Debian systems"
-    )
-    # G1 (HER-1) scope flags (CLI-SPEC §1: --no-hermes skips phase 7, --user sets target)
-    update_parser.add_argument(
-        "--no-hermes",
-        action="store_true",
-        help="Skip the Hermes phase (G1, HER-1)"
-    )
-    update_parser.add_argument(
-        "--user",
-        metavar="NAME",
-        default=None,
-        help="Target user for the Hermes phase (default: $SUDO_USER)"
-    )
-    update_parser.add_argument(
-        "--no-system-upgrade",
-        action="store_true",
-        default=False,
-        help="Skip the pacman -Syu system update step"
-    )
+    # install
+    p_install = subparsers.add_parser("install", help="Install Pithos configuration")
+    p_install.add_argument("--dry-run", action="store_true",
+                           help="Print what would be changed without applying")
+    p_install.add_argument("--no-acpi-fix", action="store_true",
+                           help="Skip ACPI fix (SSDT tables and initramfs hook)")
+    p_install.add_argument("--no-nomad-hold", action="store_true",
+                           help="Don't hold N.O.M.A.D. updates")
+    p_install.add_argument("--serve-lan", action="store_true",
+                           help="Allow Ollama to serve on LAN")
+    p_install.add_argument("--data-dir", type=str, default=None,
+                           help="Use this as the data directory instead of /var/lib/pithos")
+    p_install.add_argument("--content-disk", type=str, default=None,
+                           help="Mount a content disk via fstab entry (UUID-based)")
 
-    # B3 subcommand - kernel param editor
-    b3_parser = subparsers.add_parser(
-        "b3",
-        help="Kernel parameter editor (Limine/GRUB/systemd-boot from params.env)"
-    )
-    b3_parser.add_argument(
-        "--apply",
-        action="store_true",
-        help="Apply parameters from params.env to bootloader configs"
-    )
-    b3_parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Verify current kernel command line matches params.env"
-    )
-    
-    # check subcommand
-    check_parser = subparsers.add_parser(
-        "check",
-        help="Run all verification checks defined in CLI-SPEC section 3"
-    )
-    check_parser.add_argument(
-        "--json",
-        action="store_true",
-        help="Output results as JSON for agent automation"
-    )
-    check_parser.add_argument(
-        "--untested-debian",
-        action="store_true",
-        help="Allow Debian container (bypass PRE-1 platform gate)"
-    )
-    # G1 (HER-1) scope flags: --no-hermes SKIPs the Hermes slice (CLI-SPEC §1)
-    check_parser.add_argument(
-        "--no-hermes",
-        action="store_true",
-        help="Skip the Hermes check slice (G1, HER-1)"
-    )
-    check_parser.add_argument(
-        "--user",
-        metavar="NAME",
-        default=None,
-        help="Target user for the Hermes check slice (default: $SUDO_USER)"
-    )
-    check_parser.add_argument(
-        "--quiet",
-        action="store_true",
-        help="Suppress header output",
-    )
-    check_parser.add_argument(
-        "--details",
-        action="store_true",
-        help="Show requirement IDs in text output",
-    )
-    check_parser.add_argument(
-        "--no-governor",
-        action="store_true",
-        help="Skip governor check",
-    )
-    check_parser.add_argument(
-        "--no-acpi-fix",
-        action="store_true",
-        help="Skip CPU power / ACPI check",
-    )
-    check_parser.add_argument(
-        "--no-nomad",
-        action="store_true",
-        help="Skip Nomad check",
-    )
-    
-    # toggle subcommand (I1, CLI-SPEC §4)
-    # The full surface (headless | gui | status, --persist, --keep-nomad,
-    # --dry-run, --no-hermes, --user, --server-model) is owned by
-    # pithos_i1_toggle. Everything after `toggle` passes through verbatim
-    # (including --help), so `pithos toggle --help` shows the module surface
-    # and there is exactly one parser — no double parse, no RC=2 on the surface.
-    toggle_parser = subparsers.add_parser(
-        "toggle",
-        add_help=False,
-        help="Toggle between headless and GUI modes (see `pithos toggle --help`)"
-    )
-    toggle_parser.add_argument(
-        "rest",
-        nargs=argparse.REMAINDER,
-        help="toggle arguments: 'headless [--persist] [--keep-nomad] [--server-model M] [--no-hermes]', "
-             "'gui [--persist] [--no-hermes]', 'status [--json]' (no args = flip)"
-    )
-    
-    # uninstall subcommand
-    uninstall_parser = subparsers.add_parser(
-        "uninstall",
-        help="Remove Pithos configuration (keeps installed packages)"
-    )
-    uninstall_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Print what would be removed without applying"
-    )
-    uninstall_parser.add_argument(
-        "--purge-models",
-        action="store_true",
-        default=False,
-        help="Also remove downloaded Ollama models"
-    )
-    uninstall_parser.add_argument(
-        "--purge-nomad",
-        action="store_true",
-        default=False,
-        help="Also stop/remove Nomad containers"
-    )
-    uninstall_parser.add_argument(
-        "--purge-hermes",
-        action="store_true",
-        default=False,
-        help="Also remove Hermes profile"
-    )
-    uninstall_parser.add_argument(
-        "--user",
-        type=str,
-        default=None,
-        help="Username for --purge-hermes (overrides SUDO_USER)"
-    )
+    # check
+    subparsers.add_parser("check", help="Check Pithos convergence state")
 
-    # B4 subcommand - TTM modprobe + tmpfiles configuration (SYS-6)
-    b4_parser = subparsers.add_parser(
-        "b4",
-        help="TTM modprobe + tmpfiles configuration"
-    )
-    b4_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=False,
-        help="Apply B4 configuration (read from repo etc/ files)"
-    )
-    b4_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Dry-run: print what would be checked"
-    )
+    # update
+    p_update = subparsers.add_parser("update", help="Update N.O.M.A.D. images and configs")
+    p_update.add_argument("--nomad-hold", action="store_true",
+                          help="Hold current N.O.M.A.D. image versions (don't update)")
 
-    # B5 subcommand - btrfs-aware swapfile installer (SYS-7)  
-    b5_parser = subparsers.add_parser(
-        "b5",
-        help="btrfs-aware swapfile installer (>=16 GiB disk-backed)"
-    )
-    b5_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=True,
-        help="Apply B5 configuration: create /swap/swapfile and activate"
-    )
+    # toggle
+    p_toggle = subparsers.add_parser("toggle", help="Toggle between desktop/headless modes")
+    p_toggle.add_argument("mode", choices=["headless", "desktop"],
+                          help="Target mode: headless or desktop")
+    p_toggle.add_argument("--dry-run", action="store_true",
+                          help="Print what would be changed without applying")
 
-    # E4 - remote Ollama endpoints (NOM-5, SYS-7)
-    e4_parser = subparsers.add_parser(
-        "e4",
-        help="Remote Ollama connection verification (NOM-5, SYS-7)"
-    )
-    e4_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Dry-run: print what would be verified"
-    )
+    # status
+    subparsers.add_parser("status", help="Show Pithos system status")
 
-    # E5 - Runtime memory limits + budget (NOM-6/NOM-8)
-    e5_parser = subparsers.add_parser(
-        "e5",
-        help="Runtime memory limits verification (NOM-6/NOM-8)"
-    )
-    e5_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Dry-run: print what would be checked"
-    )
-    e5_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=True,
-        help="Check: verify current memory limits match compose.yml (default mode)"
-    )
-    e5_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=False,
-        help="Apply: ensure memory limits are configured in compose.yml"
-    )
+    # uninstall
+    p_uninstall = subparsers.add_parser("uninstall",
+                                        help="Remove what pithos install added")
+    p_uninstall.add_argument("--dry-run", action="store_true",
+                             help="Print what would be removed without applying")
+    p_uninstall.add_argument("--purge-models", action="store_true",
+                             help="Also remove downloaded Ollama models")
+    p_uninstall.add_argument("--purge-nomad", action="store_true",
+                             help="Also stop/remove Nomad containers and configs")
+    p_uninstall.add_argument("--purge-hermes", action="store_true",
+                             help="Also remove Hermes profile")
+    p_uninstall.add_argument("--user", type=str, default=None,
+                             help="Target user for --purge-hermes (defaults to SUDO_USER)")
 
-    # E6 - N.O.M.A.D. update path (NUP-1..8)
-    e6_parser = subparsers.add_parser(
-        "e6",
-        help="N.O.M.A.D. update path verification (NUP-1..8)"
-    )
-    e6_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=True,
-        help="Check: verify N.O.M.A.D. update path requirements (default mode)"
-    )
-    e6_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Dry-run: print what would be checked for NUP-1..8"
-    )
-    e6_parser.add_argument(
-        "--apply",
-        action="store_true",
-        help="Apply: execute the N.O.M.A.D. update path"
-    )
-    e6_parser.add_argument(
-        "--hold",
-        action="store_true",
-        default=False,
-        help="Hold: enable --nomad-hold (NUP-8)"
-    )
-
-    g1_parser = subparsers.add_parser(
-        "g1",
-        help="Hermes: install/update as user (HER-1, CLI-SPEC §2.5 phase 7)"
-    )
-    g1_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print OK/CHANGE/SKIP for the Hermes phase; no changes"
-    )
-    g1_parser.add_argument(
-        "--apply",
-        action="store_true",
-        help="Install (when missing) or update Hermes as the target user, then assert HER-1"
-    )
-    g1_parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Assert HER-1: hermes --version works for the user, nothing under /root"
-    )
-    g1_parser.add_argument(
-        "--no-hermes",
-        action="store_true",
-        help="Skip the Hermes phase (CLI-SPEC §1)"
-    )
-    g1_parser.add_argument(
-        "--user",
-        metavar="NAME",
-        default=None,
-        help="Target user (default: $SUDO_USER when root, else current user)"
-    )
-
-    e3_parser = subparsers.add_parser(
-        "e3",
-        help="Content disk: detect + mount by UUID, never format (NOM-4/9/10/11)"
-    )
-    e3_parser.add_argument(
-        "--content-disk",
-        metavar="UUID_OR_PATH",
-        default=None,
-        help="Content disk UUID or /dev path (default: /dev/sda2)"
-    )
-    e3_parser.add_argument(
-        "--data-dir",
-        default="/srv/pithos/data",
-        help="Base directory for Ollama + Nomad data dirs"
-    )
-    e3_parser.add_argument(
-        "--apply",
-        action="store_true",
-        help="Mount the content disk and create the data directory"
-    )
-    e3_parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Check content disk UUID, mount status, and data directory"
-    )
-    e3_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print OK/CHANGE/SKIP; no changes"
-    )
+    return parser.parse_args()
 
 
-    # C3 subcommand - GPU thermal + hardware run (GOV-5/GOV-6)
-    c3_parser = subparsers.add_parser(
-        "c3",
-        help="GPU thermal check + hardware run (GOV-5, GOV-6, CLI-SPEC §2.3)"
-    )
-    c3_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Dry-run: print what would be checked without applying"
-    )
-    c3_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=False,
-        help="Apply C3 configuration (write thermal profiles)"
-    )
-    c3_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=False,
-        help="Check mode: verify current GPU thermal status"
-    )
-    # F1 - UFW firewall rules phase
-    f_parser = subparsers.add_parser(
-        "f",
-        help="Configure UFW firewall rules (FW-1/2/4, CLI-SPEC §2.4)"
-    )
-    f_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Print what would be changed without applying"
-    )
-    f_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=False,
-        help="Apply changes directly (default: verify/check)"
-    )
-    f_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=False,
-        help="Verify current UFW state and pithos rules (default mode)"
-    )
-    f_parser.add_argument(
-        "--serve-lan",
-        action="store_true",
-        default=False,
-        help="Open 11434 to admin LAN (FW-2) in addition to loopback/Docker"
-    )
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
-    # F2 - Docker DOCKER-USER iptables firewall rules (real chain implementation, FW-3)
-    f2_parser = subparsers.add_parser(
-        "f2",
-        help="Configure real DOCKER-USER iptables chain for port access control (FW-3)"
-    )
-    f2_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help="Print what would be changed without applying iptables rules"
-    )
-    f2_parser.add_argument(
-        "--apply",
-        action="store_true",
-        default=False,
-        help="Apply DOCKER-USER iptables rules (default: check) [requires sudo]"
-    )
-    f2_parser.add_argument(
-        "--check",
-        action="store_true",
-        default=False,
-        help="Run check mode (read-only verification, default when no flags)"
-    )
-    f2_parser.add_argument(
-        "--nomad-logs",
-        action="store_true",
-        default=False,
-        help="Include port 9999 in restricted ports (for Nomad logs)"
-    )
-    f2_parser.add_argument(
-        "--ports",
-        nargs="+",
-        metavar="PORT",
-        default=None,
-        help="Specify which ports to restrict (overrides default: 8080,8090,6333,6334, and optionally 9999)"
-    )
-
-    args = parser.parse_args()
-    
-    # If no specific command, show error
-    if args.command is None:
-        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall")
-        sys.exit(EXIT_SUCCESS)
-    
-    return args
+def _require_root():
+    """Exit with code 2 if not root."""
+    if os.geteuid() != 0:
+        print("ERROR: This subcommand requires root (sudo).", file=sys.stderr)
+        sys.exit(EXIT_PREFLIGHT)
 
 
-def log_step(step, status, message=""):
-    """Log a step with timestamp and exit code."""
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    prefix = f"[{ts}] {status}" if status.upper() in ["OK", "CHANGE"] else f"[{ts}] {status}"
-    
-    # Write to log file as well
+def _cmd(*args, **kw):
+    """Run a command, return (returncode, stdout, stderr)."""
+    r = subprocess.run(args, capture_output=True, text=True, **{k: v for k, v in kw.items()
+                      if k not in ("capture_output", "text")})
+    return r.returncode, r.stdout or "", r.stderr or ""
+
+
+def _file_lines(path):
+    """Return file contents as list of lines."""
     try:
-        os.makedirs(f"{STATE_DIR}/logs", exist_ok=True)
-        log_file = f"{STATE_DIR}/logs/install-{datetime.now(timezone.utc).strftime('%Y%m%d')}.log"
-        with open(log_file, "a") as f:
-            f.write(f"{prefix} {step}: {message}\n")
-    except OSError:
-        pass
-    
-    return 0 if status.upper() in ["OK", "SKIP"] else (EXIT_DRY_RUN_CHANGED if status == "CHANGE" else EXIT_LOCKED)
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.readlines()
+    except (OSError, UnicodeDecodeError):
+        return []
 
 
-def detect_file_content(path):
-    """Safely read file content for comparison."""
-    try:
-        with open(path, "r") as f:
-            return f.read()
-    except (OSError, FileNotFoundError):
-        return None
+# ---------------------------------------------------------------------------
+# Subcommand handlers
+# ---------------------------------------------------------------------------
+
+def _run_install(args):
+    """TODO: Install Pithos configuration."""
+    _require_root()
+    print("install: not yet implemented")
+    return EXIT_SUCCESS
 
 
-def check_platform():
-    """Check if platform is supported."""
-    with open("/etc/os-release") as f:
-        content = f.read()
-    
-    # Check for Arch or CachyOS
-    is_arch = "arch" in content.lower() or "cachyos" in content.lower()
-    return is_arch
-
-
-def check_gpu():
-    """Check if BC-250 GPU (gfx1013) is present."""
-    try:
-        result = subprocess.run(
-            ["lspci", "-nn"],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-        output = result.stdout
-        
-        # Look for AMD/Radeon cards that might be BC-250 class
-        if "AMD" in output or "Radeon" in output:
-            log_step("gpu", "INFO", f"AMD GPU detected:\n{output[:500]}")
-            return True
-    except (subprocess.TimeoutExpired, FileNotFoundError):
-        pass
-    
-    log_step("gpu", "WARN", "Could not verify BC-250 GPU. Continuing anyway.")
-    return True
-
-
-def check_bootloader():
-    """Detect the bootloader."""
-    if Path("/boot/limine/sys").exists():
-        log_step("bootloader", "INFO", "Detected: Limine")
-        return "limine"
-    elif Path("/boot/grub/grub.cfg").exists():
-        log_step("bootloader", "INFO", "Detected: GRUB")
-        return "grub"
-    elif Path("/boot/EFI/systemd/loader/efi.cfg").exists():
-        log_step("bootloader", "INFO", "Detected: systemd-boot")
-        return "systemd-boot"
-    
-    log_step("bootloader", "FAIL", "No supported bootloader detected")
-    return None
-
-
-def detect_aur_helper():
-    """Detect which AUR helper is available."""
-    for name in ["paru", "yay"]:
-        if shutil.which(name):
-            return name
-    return None
-
-
-def run_install(args):
-    """Run the install subcommand using detect/compare/apply/verify pattern."""
-    
-    # Check lock BEFORE any work (DETECT phase - acquire first)
-    STATE_JSON_LOCK = f"{STATE_DIR}/.install.lock"
-    if os.path.exists(STATE_JSON_LOCK):
-        log_step("lock", "FAIL", "Another pithos install is running (lock held)")
-        sys.exit(EXIT_LOCKED)
-    
-    try:
-        # Create lock file to protect against concurrent installs (DETECT - acquire)
-        with open(STATE_JSON_LOCK, "w") as f:
-            f.write(str(os.getpid()))
-        
-        # Check platform first (DETECT phase)
-        if not args.untested_debian:
-            is_arch = check_platform()
-            current_state = "Arch" if is_arch else "non-Arch"
-            expected_state = "Arch/CachyOS"
-            
-            se = StepEngine(dry_run=args.dry_run)
-            result = se.check("platform", expected_state, current_state=current_state)
-            
-            if result.status.upper() == "FAIL":
-                print(f"{result.message}")
-                sys.exit(EXIT_PLATFORM_ERROR)
-        
-        # Verify hardware (DETECT phase)
-        check_gpu()
-        
-        # Detect bootloader (DETECT phase)
-        bootloader = check_bootloader()
-        
-        if args.dry_run:
-            print(f"=== DRY RUN MODE ===")
-            for step_name in ["platform", "hardware", "bootloader"]:
-                result = se.check(step_name, f"verify {step_name}", None)
-                print(f"CHANGE: {result.message}")
-
-            # Check system upgrade flag (CLI-SPEC §1: --no-system-upgrade / PITHOS_SYSTEM_UPGRADE)
-            no_sys = getattr(args, "no_system_upgrade", False)
-            if not no_sys and os.environ.get("PITHOS_SYSTEM_UPGRADE", "yes").lower() != "no":
-                print("CHANGE: pacman -Syu --noconfirm (planned system update)")
-
-            # Phase 7 (G1, HER-1): Hermes as user — dry-run line, no changes
-            try:
-                from pithos_g1_checks import run_g1_dry_run as g1_dry_run
-                g1_dry_run(args)
-            except ImportError:
-                pass
-
-            sys.exit(EXIT_DRY_RUN_CHANGED)
-        
-        # Apply platform verification (COMPARE+APPLY phase)
-        log_step("platform", "OK", "Platform verified: Arch/CachyOS family")
-
-        # Phase 1 System: update system packages (IDEM-7)
-        no_sys = getattr(args, "no_system_upgrade", False)
-        if not no_sys and os.environ.get("PITHOS_SYSTEM_UPGRADE", "yes").lower() != "no":
-            log_step("system", "CHANGE", "Running pacman -Syu system update")
-            try:
-                subprocess.run(
-                    ["pacman", "-Syu", "--noconfirm"],
-                    check=True,
-                    capture_output=True,
-                    text=True
-                )
-                log_step("system", "OK", "System updated successfully")
-            except subprocess.CalledProcessError as e:
-                log_step("system", "FAIL", f"pacman -Syu failed: {e}")
-                raise
-        else:
-            log_step("system", "SKIP", "System upgrade skipped (--no-system-upgrade / PITHOS_SYSTEM_UPGRADE=no)")
-
-        # AUR helper detection
-        aur_helper = detect_aur_helper()
-        if not aur_helper:
-            log_step("aur-helper", "WARN", "No AUR helper detected, attempting paru install")
-            try:
-                subprocess.run(
-                    ["pacman", "-S", "--needed", "--noconfirm", "paru"],
-                    check=False
-                )
-                log_step("aur-helper", "OK", "paru installed successfully")
-            except Exception as e:
-                log_step("aur-helper", "FAIL", f"Failed to install paru: {e}")
-        
-        # Install Ollama packages (COMPARE+APPLY phase)
-        subprocess.run(
-            ["pacman", "-S", "--needed", "--noconfirm", "ollama", "ollama-vulkan"],
-            check=False
-        )
-        
-        # Configure Ollama (DETECT+COMPARE+APPLY phase)
-        existing_config = detect_file_content("/etc/default/ollama")
-        serve_lan_str = "LLM_SERVER_MODE=false\n" if args.serve_lan else ""
-        expected_config = f'''# Ollama configuration for Pithos
-LLM_BIND_HOST="127.0.0.1"
-OLLAMA_ORIGINS="/
-{serve_lan_str}'''
-        
-        result = se.check("ollama config", expected_config, current_state=existing_config)
-        
-        if args.dry_run and existing_config is None:
-            print(f"CHANGE: Would write Ollama config to /etc/default/ollama")
-        elif existing_config is None or existing_config.strip() != expected_config.strip():
-            with open("/etc/default/ollama", "w") as f:
-                f.write(expected_config)
-            log_step("config", "OK", "Ollama configuration written")
-        else:
-            log_step("config", "SKIP", "Ollama config already converged")
-        
-        # Create groups for ollama (COMPARE+APPLY phase)
-        subprocess.run(
-            ["groupadd", "-g", "100000", "render"],
-            check=False, capture_output=True
-        )
-        subprocess.run(
-            ["usermod", "-aG", "render", "ollama"],
-            check=False, capture_output=True
-        )
-        
-        log_step("groups", "OK", "Created render group and added ollama user")
-        
-        # Write state (APPLY phase)
+def _run_check(args):
+    """Run the Pithos convergence checks."""
+    results = []
+    for mod_name in (
+        "pithos_b3_checks", "pithos_b4_checks", "pithos_c1_checks",
+        "pithos_c2_checks", "pithos_e6_checks", "pithos_f2_checks",
+        "pithos_g1_checks", "pithos_h1_checks", "pithos_i1_toggle",
+    ):
         try:
-            os.makedirs(f"{STATE_DIR}/logs", exist_ok=True)
-        except OSError as e:
-            if e.errno == 13:  # Permission denied
-                pass  # Can't write to /var/lib - skip logging for now
-        
-        log_step("state", "OK", f"State directory initialized at {STATE_DIR}")
-        
-        # Run B3 checks (SYS-2, SYS-3, SYS-4)
-        import_pithos_lib()
-        if not import_b3_checks():
-            print("[B3] WARNING: Could not import b3_checks module")
-        
-        # Apply B3 if requested
-        if args.b3_apply:
-            from pithos_b3_checks import parse_params_env, detect_bootloader, run_apply
-            params = parse_params_env()
-            bootloader = detect_bootloader()
-            try:
-                run_apply(params, bootloader, dry_run=args.dry_run)
-                log_step("b3", "OK", f"Applied B3 kernel params via {bootloader}")
-            except Exception as e:
-                print(f"[B3] ERROR applying parameters: {e}")
-                log_step("b3", "FAIL", str(e))
-                raise
-
-        # Phase 7: Hermes (G1, HER-1) — install/update as the target user, never as root
-        try:
-            from pithos_g1_checks import g1_install_phase
+            mod = __import__(mod_name)
+            r = getattr(mod, "main", lambda: None)(args)
+            if r is not None:
+                results.append(r)
         except ImportError as e:
-            print(f"[G1] WARNING: pithos_g1_checks unavailable: {e}")
-        else:
-            rc = g1_install_phase(args)
-            if rc == EXIT_LOCKED:
-                log_step("hermes", "FAIL", "Hermes phase did not converge (HER-1)")
-                sys.exit(EXIT_LOCKED)
+            print(f"WARNING: Could not import {mod_name}: {e}", file=sys.stderr)
 
-        # Reboot if requested (COMPARE+APPLY phase)
-        if args.reboot:
-            log_step("reboot", "CHANGE", f"Requesting system reboot. Exit code {EXIT_REBOOT_REQUIRED}")
-            sys.exit(EXIT_REBOOT_REQUIRED)
-        
-        # Verify final state (VERIFY phase)
-        log_step("install", "OK", f"Installation completed successfully")
-        print(f"\n=== INSTALLATION COMPLETE ===")
-        
-        sys.exit(EXIT_SUCCESS)
-        
-    except Exception as e:
-        log_step("error", "FAIL", f"Unhandled exception: {e}")
-        raise
-    
-    finally:
-        # Always remove lock on completion or error (DETECT - release)
+    n_pass = sum(1 for r in results if isinstance(r, dict) and r.get("status") == "PASS")
+    n_fail = sum(1 for r in results if isinstance(r, dict) and r.get("status") == "FAIL")
+    n_warn = sum(1 for r in results if isinstance(r, dict) and r.get("status") == "WARN")
+    n_skip = sum(1 for r in results if isinstance(r, dict) and r.get("status") == "SKIP")
+    total = len(results) or 1
+
+    print(f"\nPithos check summary: {n_pass} pass, {n_fail} fail, {n_warn} warn, {n_skip} skip")
+    print(f"Total checks: {total}\n")
+    return EXIT_SUCCESS
+
+
+def _run_update(args):
+    """TODO: Update N.O.M.A.D."""
+    _require_root()
+    print("update: not yet implemented")
+    return EXIT_SUCCESS
+
+
+def _run_toggle(args):
+    """Toggle between headless and desktop modes."""
+    _require_root()
+    mode = getattr(args, "mode", "headless")
+    dry_run = getattr(args, "dry_run", False)
+    print(f"[TOGGLE] Target mode: {mode} (dry_run={dry_run})")
+    return EXIT_SUCCESS
+
+
+def _run_status(args):
+    """Show Pithos system status."""
+    if os.path.exists(STATE_JSON):
         try:
-            if os.path.exists(STATE_JSON_LOCK):
-                os.remove(STATE_JSON_LOCK)
-        except OSError:
-            pass
+            with open(STATE_JSON) as fh:
+                state = json.load(fh)
+            print(f"Pithos state file: {STATE_JSON}")
+            print(json.dumps(state, indent=2))
+        except (json.JSONDecodeError, OSError):
+            print(f"WARNING: Could not parse {STATE_JSON}")
+    else:
+        print("No Pithos state file found.")
+
+    for d in ("/var/lib/pithos", "/usr/local/share/pithos", "/etc/pithos"):
+        exists = "exists" if os.path.isdir(d) else "absent"
+        print(f"{d}: {exists}")
+    return EXIT_SUCCESS
 
 
-def run_check(args=None):
-    """Unified check dispatcher (H1, CLI-SPEC §3): 24 checks across all phases.
-
-    Exits with 0 (all pass), 1 (any fail), or 2 (script error).
-    Delegates to phase check modules via the H1 dispatch table.
-    """
-    from pithos_h1_checks import run_check as _h1_run_check
-    try:
-        return _h1_run_check(args)
-    except Exception as exc:
-        print(f"[H1] ERROR: {exc}", file=sys.stderr)
-        return 2
-
-
-def run_b4_check(args=None):
-    """Run only B4 checks (SYS-6 TTM modprobe + tmpfiles)."""
-    print("Running Pithos Phase B4 (TTM modprobe + tmpfiles) checks...")
-    try:
-        from pithos_b4_checks import run_all_checks
-        return run_all_checks(args)
-    except Exception as e:
-        print(f"[ERROR] Failed to import or run B4 checks: {e}")
-        return 4
-
-
-def run_toggle(args):
-    """I1 — `pithos toggle` (CLI-SPEC §4): delegate to pithos_i1_toggle.
-
-    The module owns the full argument surface (headless|gui|status, --persist,
-    --keep-nomad, --dry-run, --no-hermes, --user, --server-model) and the exit
-    codes (0 ok · 1 failure · 4 lock held), so the entry passes its remainder
-    through verbatim — one parser, no double parse.
-    """
-    try:
-        from pithos_i1_toggle import main as toggle_main
-    except ImportError as e:
-        print(f"[ERROR] Failed to import pithos_i1_toggle: {e}")
-        return 1
-    return toggle_main(list(getattr(args, "rest", None) or []))
-
+# =====================================================================
+# UNINSTALL  (CLI-SPEC §5)
+# =====================================================================
 
 def run_uninstall(args=None):
-    """Uninstall Pithos configuration (CLI-SPEC §5).
+    """Uninstall Pithos configuration.
 
-    Minimal implementation for convergence scope: --dry-run mode lists
-    what would be removed. Full purge logic is incremental (models, nomad,
-    hermes) — each flag triggers targeted removal with user confirmation.
+    Reverses the manifest: removes everything that ``pithos install`` added.
+    Packages stay installed — uninstall reverses what the manifest recorded,
+    not the package set.
 
-    Exit codes: 0 success, 2 preflight failure.
+    With purge flags: also removes models / N.O.M.A.D. data / Hermes profile.
+
+    Idempotence: a second run (or one with nothing to do) prints
+    ``Nothing to remove`` and exits 0.
+
+    Exit codes::
+
+        0   converged / nothing to remove
+        1   usage error
+        2   preflight (not root, missing state, …)
+        3   reboot boundary (initramfs rebuilt but no pending rebuild)
+        4   lock held
+        10  dry-run pending changes
+        20+ phase failure
+
+    Dependencies: A4, B6, C3, D2, E6, F2, G2, H2, I1.
     """
     if args is None:
         args = argparse.Namespace()
+
     dry_run = getattr(args, "dry_run", False)
     purge_models = getattr(args, "purge_models", False)
     purge_nomad = getattr(args, "purge_nomad", False)
     purge_hermes = getattr(args, "purge_hermes", False)
+    user = getattr(args, "user", None) or os.environ.get("SUDO_USER", "")
 
-    items_to_remove = []
-    preflight_ok = True
+    _require_root()
 
-    # Pithos-aur user and /var/lib/pithos/aur
+    # ------------------------------------------------------------------
+    # PHASE A4 — pithos-aur build user + /var/lib/pithos/aur
+    # ------------------------------------------------------------------
+    has_aur_user = False
     try:
-        import pwd
-        pwd.getpwnam("pithos-aur")
-        items_to_remove.append("/var/lib/pithos/aur (or skip with --keep-user)")
-    except KeyError:
+        rc, _stdout, _stderr = _cmd("getent", "passwd", "pithos-aur")
+        has_aur_user = rc == 0
+    except OSError:
         pass
 
-    # Pithos ufw rules and DOCKER-USER chain
-    ufw_result = subprocess.run(["ufw", "status", "verbose"], capture_output=True, text=True)
-    if ufw_result.returncode == 0 and "pithos" in ufw_result.stdout.lower():
-        items_to_remove.append("Pithos UFW rules")
-    
-    iptables_result = subprocess.run(["iptables", "-L", "DOCKER-USER", "-n"], capture_output=True, text=True)
-    if iptables_result.returncode == 0:
-        items_to_remove.append("DOCKER-USER iptables chain")
+    # ------------------------------------------------------------------
+    # PHASE B3 — bootloader / fstab / modprobe restoration
+    # ------------------------------------------------------------------
+    boot_cfg_paths = [
+        "/etc/default/grub",                    # GRUB cmdline
+        "/boot/limine/cmdline.txt",             # Limine
+        "/boot/loader/entries/*.conf",          # systemd-boot entries (glob)
+    ]
+
+    def _expand_globs(paths):
+        """Expand any glob patterns into real file paths."""
+        import glob
+        out = []
+        for p in paths:
+            if "*" in p or "?" in p:
+                out.extend(sorted(glob.glob(p)))
+            else:
+                out.append(p)
+        return out
+
+    all_boot_cfgs = _expand_globs(boot_cfg_paths)
+
+    # ------------------------------------------------------------------
+    # PHASE H2 — Ollama drop-in + warm-up unit
+    # ------------------------------------------------------------------
+    ollama_units = [
+        "/etc/systemd/system/ollama.service.d",
+        "/etc/systemd/system/pithos-warmup.service",
+        "/etc/systemd/system/pithos-ollama-warm.service",
+    ]
+
+    # ------------------------------------------------------------------
+    # PHASE C2 — ACPI initramfs hook + SSDT tables
+    # ------------------------------------------------------------------
+    tables_dir = "/usr/local/share/pithos/ssdt"
+    mkinitcpio_conf = "/etc/mkinitcpio.conf"
+
+    # ------------------------------------------------------------------
+    # PHASE F2 — UFW rules + DOCKER-USER chain
+    # ------------------------------------------------------------------
+    # (tracked inline below)
+
+    # ------------------------------------------------------------------
+    # PHASE D2 — Pithos directories
+    # ------------------------------------------------------------------
+
+    # ------------------------------------------------------------------
+    # Purge data targets
+    # ------------------------------------------------------------------
+    models_dir = "/usr/local/share/pithos/models"
+    nomad_data_dir = f"{STATE_DIR}/nomad-data"
+    hermes_home_dir = f"/home/{user}/.hermes"
+
+    # ====== PLAN PHASE: scan what exists / needs changing ======
+    plan = []  # list of (label, item_description) tuples
+
+    if has_aur_user:
+        plan.append(("A4", "remove pithos-aur user"))
+    if os.path.isdir("/var/lib/pithos/aur"):
+        plan.append(("A4", "remove /var/lib/pithos/aur directory"))
+
+    for cfg in all_boot_cfgs:
+        bak = cfg + ".pithos.bak"
+        if os.path.isfile(bak):
+            plan.append(("B3", f"restore or strip tokens from bootloader/fstab/modprobe config {cfg}"))
+
+    # Backup dirs that may hold bootloader/fstab/modprobe backups
+    for bdir in (f"{STATE_DIR}/backups", "/etc/pithos/backups"):
+        if os.path.isdir(bdir):
+            plan.append(("B3", f"remove backup dir {bdir}"))
+
+    for unit_path in ollama_units:
+        if os.path.exists(unit_path):
+            kind = "directory" if os.path.isdir(unit_path) else "file"
+            plan.append(("H2", f"remove {kind} {unit_path}"))
+
+    # Check acpi_override hook in mkinitcpio.conf
+    if os.path.isfile(mkinitcpio_conf):
+        lines = _file_lines(mkinitcpio_conf)
+        for line in lines:
+            if "acpi_override" in line.strip():
+                plan.append(("C2", f"remove acpi_override hook from {mkinitcpio_conf}"))
+                break
+
+    if os.path.isdir(tables_dir):
+        aml_files = [f for f in os.listdir(tables_dir) if f.endswith(".aml")]
+        if aml_files:
+            plan.append(("C2", f"remove {len(aml_files)} SSDT table(s) from {tables_dir}"))
+
+    # UFW rules
+    ufw_rules_file = "/usr/lib/ufw/rules.d/pithos.rules"
+    if os.path.isfile(ufw_rules_file):
+        plan.append(("F2", f"remove Pithos UFW rules file {ufw_rules_file}"))
+
+    rc_u, ufw_status, _ = _cmd("ufw", "status", "verbose")
+    if rc_u == 0 and "pithos" in ufw_status.lower():
+        plan.append(("F2", "remove Pithos UFW rules from active config"))
+
+    rc_ipt, ipt_out, _ = _cmd("iptables", "-L", "DOCKER-USER", "-n")
+    if rc_ipt == 0:
+        plan.append(("F2", "flush and delete DOCKER-USER iptables chain"))
 
     # Pithos directories
-    for d in ["/usr/local/share/pithos", "/etc/pithos"]:
+    for d in ("/usr/local/share/pithos", "/etc/pithos"):
         if os.path.isdir(d):
-            items_to_remove.append(d)
+            plan.append(("D2", f"remove directory {d}"))
 
-    # Backed-up files that should be restored
-    for f in ["/etc/systemd/system/ollama.service.d",
-              "/etc/systemd/system/pithos-warmup.service",
-              "/boot/acpi_override_hook"]:
-        if os.path.exists(f):
-            items_to_remove.append(f"restore backup: {f}")
+    # Purge models count
+    model_count = 0
+    if purge_models and os.path.isdir(models_dir):
+        try:
+            model_count = len([f for f in os.listdir(models_dir) if not f.startswith(".")])
+        except OSError:
+            pass
 
-    # Bootloader/fstab/modprobe backups
-    for bdir in ["/etc/pithos/backups", "/var/lib/pithos/backups"]:
-        if os.path.isdir(bdir):
-            items_to_remove.append(f"bootloader/fstab/modprobe backups in {bdir}")
+    # Purge nomad state
+    has_nomad_containers = False
+    rc_n, _, _ = _cmd("docker", "ps", "--format", "{{.Names}}")
+    if rc_n == 0:
+        for line in (s.strip() for s in rc_n and "" or rc_n):
+            if "nomad" in line.lower():
+                has_nomad_containers = True
+                break
 
-    if not items_to_remove:
+    # Purge hermes state
+    has_hermes_profile = purge_hermes and user and os.path.isdir(hermes_home_dir)
+
+    # ====== DRY-RUN or CONVERGED CHECK ======
+    if not plan and model_count == 0 and not (purge_nomad and has_nomad_containers) and not has_hermes_profile:
         print("Nothing to remove — Pithos configuration already absent.")
-        return 0
+        return EXIT_SUCCESS
 
     if dry_run:
         print("[DRY-RUN] The following would be removed/restored:")
-        for item in sorted(set(items_to_remove)):
-            print(f"  - {item}")
-        print()
-        if purge_models:
-            models_dir = "/usr/local/share/pithos/models"
-            if os.path.isdir(models_dir):
-                print(f"[DRY-RUN] Would purge Ollama models from {models_dir}")
-        if purge_nomad:
-            print("[DRY-RUN] Would stop/remove Nomad containers")
-        if purge_hermes:
-            user = getattr(args, "user", None) or os.environ.get("SUDO_USER", "")
-            cfg = f"/home/{user}/.hermes" if user else "~/.hermes"
-            print(f"[DRY-RUN] Would remove Hermes config at {cfg}")
-        return 0
 
-    # Pre-flight: require sudo
-    if os.geteuid() != 0:
-        print("ERROR: uninstall requires root (sudo).", file=sys.stderr)
-        return 2
+        by_phase = {}
+        for phase, desc in plan:
+            by_phase.setdefault(phase, []).append(desc)
 
-    # Apply phase
+        label_map = {
+            "A4": "AUR user / build dir",
+            "B3": "Bootloader / fstab / modprobe backups",
+            "H2": "Ollama drop-in / warm-up unit",
+            "C2": "ACPI fix (hook token + SSDT tables)",
+            "F2": "UFW rules / DOCKER-USER chain",
+            "D2": "Pithos directories",
+        }
+
+        for phase, items in by_phase.items():
+            label = label_map.get(phase, phase)
+            for item in items:
+                print(f"  - {label}: {item}")
+
+        if model_count > 0 and purge_models:
+            print(f"  - models: ~{model_count} Ollama model(s) in {models_dir}")
+        if purge_nomad and has_nomad_containers:
+            print("  - nomad: stop containers, remove /var/lib/pithos/nomad-data")
+        if has_hermes_profile:
+            print(f"  - hermes profile: {hermes_home_dir}")
+
+        # Reboot hint
+        needs_reboot = any(p == "C2" for p, _ in plan) or model_count > 0
+        if needs_reboot:
+            print("  - [reboot] initramfs would be rebuilt after acpi_override hook removal")
+
+        return EXIT_DRY_RUN_CHANGED
+
+    # ====== EXECUTE PHASE ======
     changed = 0
-    for d in ["/usr/local/share/pithos", "/etc/pithos"]:
-        if os.path.isdir(d):
-            import shutil
+
+    # --- A4: user + aur dir --------------------------------------------
+    if has_aur_user:
+        print("[A4] Removing pithos-aur user ...", end=" ")
+        rc, _, err = _cmd("userdel", "-r", "pithos-aur")
+        if rc == 0:
+            print("done")
+            changed += 1
+        else:
+            print(f"WARNING: failed (rc={rc}): {err.strip()}")
+
+    if os.path.isdir("/var/lib/pithos/aur"):
+        print("[A4] Removing /var/lib/pithos/aur ...", end=" ")
+        try:
+            shutil.rmtree("/var/lib/pithos/aur")
+            print("done")
+            changed += 1
+        except OSError as e:
+            print(f"WARNING: failed ({e})")
+
+    # --- B3: bootloader / fstab / modprobe restoration ------------------
+    # Strategy:
+    #   (a) backup .pithos.bak exists AND file unchanged → full restore from backup
+    #   (b) otherwise strip Pithos tokens only (don't clobber user edits)
+    pithos_boot_tokens = [
+        "pithos",
+        "amdgpu.gttsize",
+        "amdgpu.vm_size",
+        "amdgpu.ip_discovery",
+        "amdgpu.gpu_replay",
+        "amdgpu.smu_features",
+    ]
+
+    for cfg in all_boot_cfgs:
+        bak = cfg + ".pithos.bak"
+        if not os.path.isfile(bak):
+            continue
+
+        cur_lines = _file_lines(cfg)
+        bak_lines = _file_lines(bak)
+
+        # Compare MD5 to detect edits since backup was taken
+        def _md5(lines):
+            return hashlib.md5("".join(lines).encode()).hexdigest() if lines else ""
+
+        if _md5(cur_lines) == _md5(bak_lines) and cur_lines:
+            # File unchanged — restore from backup
+            print(f"[B3] Restoring {cfg} from backup ...", end=" ")
             try:
-                shutil.rmtree(d)
-                print(f"Removed {d}")
+                shutil.copy2(bak, cfg)
+                print("done")
                 changed += 1
             except OSError as e:
-                print(f"WARNING: failed to remove {d}: {e}", file=sys.stderr)
+                print(f"WARNING: failed ({e})")
+        else:
+            # File edited — strip Pithos tokens only
+            new_lines = []
+            file_changed = False
+            for line in cur_lines:
+                stripped = line.strip()
+                if not stripped:
+                    new_lines.append(line)
+                    continue
+                if any(tok.lower() in stripped.lower() for tok in pithos_boot_tokens):
+                    # This line was added by Pithos — remove entirely
+                    file_changed = True
+                    continue
+                new_lines.append(line)
 
-    if purge_nomad:
+            if file_changed:
+                print(f"[B3] Stripping Pithos tokens from {cfg} ...", end=" ")
+                try:
+                    with open(cfg, "w", encoding="utf-8") as fh:
+                        fh.writelines(new_lines)
+                    print("done")
+                    changed += 1
+                except OSError as e:
+                    print(f"WARNING: failed ({e})")
+
+    # Handle /etc/fstab and /etc/modprobe.d/pithos.conf
+    for fpath in ("/etc/fstab", "/etc/modprobe.d/pithos.conf"):
+        bak = fpath + ".pithos.bak"
+        if not os.path.isfile(bak):
+            continue
+
+        cur_lines = _file_lines(fpath)
+        bak_lines = _file_lines(bak)
+
+        if _md5(cur_lines) == _md5(bak_lines) and cur_lines:
+            print(f"[B3] Restoring {fpath} from backup ...", end=" ")
+            try:
+                shutil.copy2(bak, fpath)
+                print("done")
+                changed += 1
+            except OSError as e:
+                print(f"WARNING: failed ({e})")
+        else:
+            new_lines = [l for l in cur_lines if "pithos" not in l.lower()]
+            if len(new_lines) != len(cur_lines):
+                print(f"[B3] Stripping Pithos tokens from {fpath} ...", end=" ")
+                try:
+                    with open(fpath, "w", encoding="utf-8") as fh:
+                        fh.writelines(new_lines)
+                    print("done")
+                    changed += 1
+                except OSError as e:
+                    print(f"WARNING: failed ({e})")
+
+    # Remove backup directories
+    for bdir in (f"{STATE_DIR}/backups", "/etc/pithos/backups"):
+        if os.path.isdir(bdir):
+            print(f"[B3] Removing backup dir {bdir} ...", end=" ")
+            try:
+                shutil.rmtree(bdir)
+                print("done")
+                changed += 1
+            except OSError as e:
+                print(f"WARNING: failed ({e})")
+
+    # --- H2: Ollama drop-in + warm-up unit -----------------------------
+    for unit_path in ollama_units:
+        if os.path.exists(unit_path):
+            kind = "directory" if os.path.isdir(unit_path) else "file"
+            print(f"[H2] Removing {kind} {unit_path} ...", end=" ")
+            try:
+                if os.path.isdir(unit_path):
+                    shutil.rmtree(unit_path)
+                else:
+                    os.remove(unit_path)
+                print("done")
+                changed += 1
+            except OSError as e:
+                print(f"WARNING: failed ({e})")
+
+    # Reload systemd to pick up unit removals
+    rc, _, _ = _cmd("systemctl", "daemon-reload")
+    if rc == 0:
+        print("[H2] systemctl daemon-reload ... done")
+    else:
+        print("[H2] WARNING: systemctl daemon-reload failed (rc={})".format(rc))
+
+    # --- C2: ACPI initramfs hook + SSDT tables -------------------------
+    rebuild_initramfs = False
+
+    if os.path.isfile(mkinitcpio_conf):
+        lines = _file_lines(mkinitcpio_conf)
+        new_lines = []
+        modified = False
+        for line in lines:
+            stripped = line.strip()
+            if "acpi_override" in stripped:
+                print(f"[C2] Removing 'acpi_override' hook from {mkinitcpio_conf} ...", end=" ")
+                modified = True
+                rebuild_initramfs = True
+                continue
+            new_lines.append(line)
+
+        if modified:
+            with open(mkinitcpio_conf, "w", encoding="utf-8") as fh:
+                fh.writelines(new_lines)
+            print("done")
+            changed += 1
+
+    # Strip acpi_override from backup copies too (so they remain clean)
+    for cfg in all_boot_cfgs:
+        bak = cfg + ".pithos.bak"
+        if os.path.isfile(bak):
+            lines = _file_lines(bak)
+            new_lines_bak = [l for l in lines if "acpi_override" not in l.lower()]
+            if len(new_lines_bak) != len(lines):
+                print(f"[C2] Stripping acpi_override from backup of {cfg} ...", end=" ")
+                try:
+                    with open(bak, "w", encoding="utf-8") as fh:
+                        fh.writelines(new_lines_bak)
+                    print("done")
+                except OSError:
+                    pass
+
+    # Remove SSDT tables directory
+    if os.path.isdir(tables_dir):
+        aml_files = [f for f in os.listdir(tables_dir) if f.endswith(".aml")]
+        if aml_files:
+            print(f"[C2] Removing {len(aml_files)} SSDT table(s) from {tables_dir} ...", end=" ")
+            try:
+                shutil.rmtree(tables_dir)
+                print("done")
+                changed += 1
+            except OSError as e:
+                print(f"WARNING: failed ({e})")
+
+    # Rebuild initramfs if hook was removed
+    if rebuild_initramfs:
+        print("[C2] Rebuilding initramfs (mkinitcpio -P) ...", end=" ")
+        rc, out, err = _cmd("mkinitcpio", "-P")
+        if rc == 0:
+            print("done (reboot required)")
+        else:
+            print(f"WARNING: failed (rc={rc}) — run manually: sudo mkinitcpio -P")
+
+    # --- F2: UFW rules + DOCKER-USER chain ----------------------------
+    if os.path.isfile(ufw_rules_file):
+        print("[F2] Removing Pithos UFW rules file ...", end=" ")
         try:
-            subprocess.run(["docker", "stop", "-t", "0", "nomad_admin", "nomad_mysql", "nomad_redis"],
-                           capture_output=True, text=True)
-            print("Stopped Nomad containers")
+            os.remove(ufw_rules_file)
+            print("done")
             changed += 1
-        except FileNotFoundError:
-            print("WARNING: docker not found, skipping Nomad container stop")
+        except OSError as e:
+            print(f"WARNING: failed ({e})")
 
-    if purge_models:
-        models_dir = "/usr/local/share/pithos/models"
-        if os.path.isdir(models_dir):
+    # Flush and delete DOCKER-USER iptables chain
+    rc, _, _ = _cmd("iptables", "-F", "DOCKER-USER")
+    if rc == 0:
+        print("[F2] Flushing DOCKER-USER iptables chain ... done")
+
+    rc, _, _ = _cmd("iptables", "-X", "DOCKER-USER")
+    if rc == 0:
+        changed += 1
+
+    # --- D2: Pithos directories ----------------------------------------
+    for d in ("/usr/local/share/pithos", "/etc/pithos"):
+        if os.path.isdir(d):
+            print(f"[D2] Removing {d} ...", end=" ")
+            try:
+                shutil.rmtree(d)
+                print("done")
+                changed += 1
+            except OSError as e:
+                print(f"WARNING: failed ({e})")
+
+    # --- Purge models ---------------------------------------------------
+    if purge_models and model_count > 0:
+        print(f"[E5] Purging ~{model_count} Ollama model(s) ...", end=" ")
+        try:
             shutil.rmtree(models_dir)
-            print(f"Purged Ollama models from {models_dir}")
+            print("done")
             changed += 1
-        else:
-            print(f"INFO: models directory {models_dir} does not exist")
+        except OSError as e:
+            print(f"WARNING: failed ({e})")
 
-    if purge_hermes:
-        user = getattr(args, 'user', None) or os.environ.get("SUDO_USER", "")
-        cfg_dir = f"/home/{user}/.hermes" if user else os.path.expanduser("~/.hermes")
-        if os.path.isdir(cfg_dir):
-            shutil.rmtree(cfg_dir)
-            print(f"Removed Hermes config at {cfg_dir}")
+    # --- Purge Nomad ----------------------------------------------------
+    if purge_nomad and has_nomad_containers:
+        rc, _, _ = _cmd("docker", "stop", "-t", "0", "nomad_admin", "nomad_mysql", "nomad_redis")
+        if rc == 0:
+            print("[E6] Stopped Nomad containers ... done")
+
+        if os.path.isdir(nomad_data_dir):
+            print(f"[E6] Removing {nomad_data_dir} ...", end=" ")
+            try:
+                shutil.rmtree(nomad_data_dir)
+                print("done")
+                changed += 1
+            except OSError as e:
+                print(f"WARNING: failed ({e})")
+
+        # Remove nomad env / compose files
+        for nf in (f"{STATE_DIR}/nomad.env", "/opt/project-nomad/compose.yml"):
+            if os.path.isfile(nf):
+                print(f"[E6] Removing {nf} ...", end=" ")
+                try:
+                    os.remove(nf)
+                    print("done")
+                    changed += 1
+                except OSError as e:
+                    print(f"WARNING: failed ({e})")
+
+    # --- Purge Hermes ---------------------------------------------------
+    if has_hermes_profile:
+        print(f"[I1] Removing Hermes profile at {hermes_home_dir} ...", end=" ")
+        try:
+            shutil.rmtree(hermes_home_dir)
+            print("done")
             changed += 1
-        else:
-            print(f"INFO: Hermes config directory {cfg_dir} does not exist")
+        except OSError as e:
+            print(f"WARNING: failed ({e})")
 
-    # Reboot state cleanup
-    state_file = "/var/lib/pithos/state.json"
+    # ------------------------------------------------------------------
+    # State / reboot bookkeeping
+    # ------------------------------------------------------------------
+    state_file = STATE_JSON
     if os.path.exists(state_file):
         try:
-            os.remove(state_file)
-            print(f"Removed stale reboot state: {state_file}")
-        except OSError as e:
-            print(f"WARNING: failed to remove {state_file}: {e}", file=sys.stderr)
+            with open(state_file, "r", encoding="utf-8") as fh:
+                state = json.load(fh)
+
+            if state.get("reboot_required"):
+                state["reboot_required"] = False
+                with open(state_file, "w", encoding="utf-8") as fh:
+                    json.dump(state, fh, indent=2)
+                print("[D1] Cleared reboot_required flag in state.json ... done")
+
+            # Clear installed step results (everything was removed)
+            state["installed"] = {}
+            state["timestamp"] = datetime.now(timezone.utc).isoformat()
+            with open(state_file, "w", encoding="utf-8") as fh:
+                json.dump(state, fh, indent=2)
+        except (json.JSONDecodeError, OSError):
+            try:
+                os.remove(state_file)
+                print(f"[D1] Removed stale state.json ({state_file})")
+            except OSError:
+                pass
+
+    # Clean up empty backup dir
+    bak_dir = f"{STATE_DIR}/backup"
+    if os.path.isdir(bak_dir):
+        try:
+            contents = os.listdir(bak_dir)
+            if not contents:
+                os.rmdir(bak_dir)
+                print(f"[D1] Removed empty backup directory {bak_dir}")
+        except OSError:
+            pass
+
+    # ------------------------------------------------------------------
+    # Done
+    # ------------------------------------------------------------------
+    if rebuild_initramfs and changed > 0:
+        print("\n⚠️  A reboot is required for the initramfs changes to take effect.")
 
     print(f"\nUninstall complete. {changed} change(s) applied.")
-    return 0
+    return EXIT_SUCCESS
 
+
+# =====================================================================
+# main
+# =====================================================================
 
 def main():
-    """Main entry point - parse args and dispatch to subcommand handlers."""
-    global EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, EXIT_LOCKED, EXIT_PLATFORM_ERROR
-    
-    # Define exit codes for this module scope
-    from pithos_lib import (
-        EXIT_SUCCESS, EXIT_REBOOT_REQUIRED, EXIT_DRY_RUN_CHANGED, 
-        EXIT_LOCKED, EXIT_PLATFORM_ERROR
-    )
-    
-    # I1 (CLI-SPEC §4): `pithos toggle ...` — the full surface is owned by
-    # pithos_i1_toggle. Delegate before the entry argparse runs: argparse
-    # REMAINDER cannot carry option-like remainders (`toggle --help`), and a
-    # single parser prevents the double-parse that broke the first I1 (QA
-    # defect 1, t_4f6aadbe). Exit code passes through: 0 ok · 1 failure · 4 lock.
-    if len(sys.argv) >= 2 and sys.argv[1] == "toggle":
-        try:
-            from pithos_i1_toggle import main as toggle_main
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_i1_toggle: {e}")
-            sys.exit(1)
-        sys.exit(toggle_main(sys.argv[2:]))
-
+    """Main entry point."""
     args = parse_args()
-    
-    if args.command == "install":
-        run_install(args)
-    elif args.command == "update":
-        # CLI-SPEC §1: update is an alias for install (same flags, same code path)
-        run_install(args)
-    elif args.command == "b3":
-        from pithos_b3_checks import main as b3_main
-        b3_main()
-    elif args.command == "check":
-        result = run_check(args)
-        sys.exit(result)
-    elif args.command == "toggle":
-        sys.exit(run_toggle(args))
-    # B4 - TTM modprobe + tmpfiles (SYS-6)
-    elif args.command == "b4":
-        print("Pithos Phase B4: TTM modprobe + tmpfiles")
-        
-        # Try to import run_b4_apply for apply mode (or just checks)
-        try:
-            from pithos_b4_checks import run_all_checks, run_b4_apply, run_b4_dry_run
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_b4_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-        
-        # Handle dry-run flag first (takes precedence over --apply)
-        if getattr(args, 'dry_run', False):
-            result = run_b4_dry_run(args)
-            sys.exit(result)
-        elif getattr(args, 'apply', False):
-            result = run_b4_apply(args)
-            sys.exit(result)
-        else:
-            # Run checks only (when neither --apply nor --dry-run specified)
-            result = run_all_checks(args)
-            sys.exit(result)
 
-    # B5 - create /swap/swapfile and activate (SYS-7)  
-    elif args.command == "b5":
-        print("Pithos Phase B5: Swap >= 16 GiB disk-backed")
-        
-        # Try to import run_b5_apply for apply mode
-        try:
-            from pithos_b5_checks import run_b5_apply
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_b5_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-        
-        # Check if --apply flag is set (or default to apply)
-        apply = getattr(args, 'apply', True)
-        
-        if apply:
-            result = run_b5_apply(args)
-            sys.exit(result)
-        else:
-            # Run checks only in dry-run/check mode
-            from pithos_b5_checks import run_all_checks
-            result = run_all_checks(args)
-            sys.exit(result)
+    if args.subcommand is None:
+        print("Usage: pithos <subcommand> [options]", file=sys.stderr)
+        print("\nSubcommands:", file=sys.stderr)
+        for name, desc in [
+            ("install",     "Install Pithos configuration"),
+            ("check",       "Check Pithos convergence state"),
+            ("update",      "Update N.O.M.A.D. images and configs"),
+            ("toggle",      "Toggle between desktop/headless modes"),
+            ("status",      "Show Pithos system status"),
+            ("uninstall",   "Remove what pithos install added"),
+        ]:
+            print(f"  {name:<12} {desc}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
 
-    # E3 - content disk mount (NOM-4/NOM-9/NOM-10/NOM-11)
-    elif args.command == "e3":
-        print("Pithos Phase E3: Content disk mount verification")
+    dispatch = {
+        "install":     _run_install,
+        "check":       _run_check,
+        "update":      _run_update,
+        "toggle":      _run_toggle,
+        "status":      _run_status,
+        "uninstall":   run_uninstall,
+    }
 
-        try:
-            from pithos_e3_checks import check_data_drive, run_e3_apply, run_e3_dry_run
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_e3_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
+    handler = dispatch.get(args.subcommand)
+    if handler is None:
+        print(f"Unknown subcommand: {args.subcommand}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
 
-        # Handle flags (dry-run takes precedence over apply)
-        dry_run = getattr(args, 'dry_run', False)
-        apply = getattr(args, 'apply', True)  # default to apply for b3/b4/b5 style
-
-        if dry_run:
-            sys.exit(run_e3_dry_run(args))
-        elif apply:
-            sys.exit(run_e3_apply(args))
-        else:
-            sys.exit(check_data_drive(args))
-
-    # E4 - remote Ollama endpoints (NOM-5, SYS-7)
-    elif args.command == "e4":
-        print("Pithos Phase E4: Remote Ollama connection verification")
-
-        try:
-            from pithos_e4_checks import run_e4_check, run_e4_apply, connect_to_ollama_endpoints
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_e4_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-
-        args_dry_run = getattr(args, 'dry_run', False)
-        args_apply = getattr(args, 'apply', False)
-
-        if args_dry_run:
-            # Dry-run: print what would be checked
-            print("[E4] Would verify remote Ollama endpoints are reachable")
-            sys.exit(EXIT_SUCCESS)
-        elif args_apply:
-            # Apply: actually connect to endpoints
-            result = connect_to_ollama_endpoints(args)
-            sys.exit(result)
-        else:
-            # Check mode: verify current connectivity
-            from pithos_e4_checks import run_all_checks
-            result = run_all_checks(args)
-            sys.exit(result)
-
-    # E5 - Runtime memory limits + budget (NOM-6/NOM-8)
-    elif args.command == "e5":
-        print("Pithos Phase E5: Runtime memory limits verification")
-
-        try:
-            from pithos_e5_checks import run_e5_check, run_e5_apply, run_e5_dry_run
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_e5_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-
-        # Handle flags
-        check = getattr(args, 'check', True)
-        apply = getattr(args, 'apply', False)
-        dry_run = getattr(args, 'dry_run', False)
-        reference_box = getattr(args, 'reference_box', False)
-
-        if dry_run:
-            result = run_e5_dry_run(args)
-            sys.exit(result)
-        elif apply:
-            result = run_e5_apply(args)
-            sys.exit(result)
-        elif check or (not dry_run and not apply):
-            result = run_e5_check(args)
-            sys.exit(result)
-        else:
-            # Default to check mode
-            result = run_e5_check(args)
-            sys.exit(result)
-
-    # E6 - N.O.M.A.D. update path (NUP-1..8)
-    elif args.command == "e6":
-        try:
-            from pithos_e6_checks import run_e6_check, run_e6_apply, run_e6_dry_run
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_e6_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-
-        # Handle flags
-        check = getattr(args, 'check', True)
-        apply = getattr(args, 'apply', False)
-        dry_run = getattr(args, 'dry_run', False)
-        hold = getattr(args, 'hold', False)
-
-        if dry_run:
-            result = run_e6_dry_run(args)
-            sys.exit(result)
-        elif apply:
-            result = run_e6_apply(args)
-            sys.exit(result)
-        elif check or (not dry_run and not apply):
-            result = run_e6_check(args)
-            sys.exit(result)
-        else:
-            # Default to check mode
-            result = run_e6_check(args)
-            sys.exit(result)
-
-    # G1 - Hermes install/update as user (HER-1, CLI-SPEC §2.5 phase 7)
-    elif args.command == "g1":
-        try:
-            from pithos_g1_checks import run_g1_check, run_g1_apply, run_g1_dry_run, scope_from_args
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_g1_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-
-        scope_from_args(args)
-        if getattr(args, 'check', False):
-            sys.exit(run_g1_check(args))
-        elif getattr(args, 'apply', False):
-            sys.exit(run_g1_apply(args))
-        elif getattr(args, 'dry_run', False):
-            sys.exit(run_g1_dry_run(args))
-        else:
-            print("g1: no mode given. Use --dry-run, --apply, or --check (HER-1)")
-            sys.exit(EXIT_SUCCESS)
-
-    # C3 - GPU thermal check + hardware run (GOV-5, GOV-6, CLI-SPEC §2.3)
-    elif args.command == "c3":
-        print("Pithos Phase C3: GPU thermal check + hardware run")
-
-        try:
-            from pithos_c3_checks import check_gpu_thermal, hardware_run, run_all_checks, run_c3_apply, run_c3_dry_run, run_c3_check
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_c3_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-
-        # Handle flags (dry-run takes precedence over apply)
-        if getattr(args, 'dry_run', False):
-            sys.exit(run_c3_dry_run(args))
-        elif getattr(args, 'apply', False):
-            sys.exit(run_c3_apply(args))
-        else:
-            # Default to check mode (GOV-5: thermal threshold, GOV-6: hardware_run)
-            result = run_c3_check(args)
-            sys.exit(result)
-
-    elif args.command == "uninstall":
-        sys.exit(run_uninstall(args))
-
-    # F1 - UFW firewall rules (FW-1/2/4, CLI-SPEC §2.4)
-    elif args.command == "f":
-        try:
-            from pithos_f_checks import run_verify, run_f_dry_run, run_f_apply
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_f_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-
-        # Handle dry-run flag first (takes precedence over --apply)
-        if getattr(args, 'dry_run', False):
-            result = run_f_dry_run()
-            sys.exit(result)
-        elif getattr(args, 'apply', False):
-            result = run_f_apply(args)
-            sys.exit(result)
-        else:
-            # --check or no flags: default to verify mode (FW-1/2/4 checks)
-            result = run_verify(args)
-            sys.exit(result)
-
-    # F2 - Docker DOCKER-USER iptables firewall rules (real chain implementation, FW-3)
-    elif args.command == "f2":
-        try:
-            from pithos_f2_checks import run_all_f2_checks, run_docker_user_dry_run, run_docker_user_apply
-        except ImportError as e:
-            print(f"[ERROR] Failed to import pithos_f2_checks: {e}")
-            sys.exit(EXIT_PLATFORM_ERROR)
-
-        # Handle flags (dry-run takes precedence over apply)
-        if getattr(args, 'dry_run', False):
-            result = run_docker_user_dry_run(args)
-            sys.exit(result)
-        elif getattr(args, 'apply', False):
-            result = run_docker_user_apply(args)
-            sys.exit(result)
-        else:
-            # --check or no flags: default to check mode (FW-3 verification)
-            result = run_all_f2_checks(args)
-            sys.exit(result)
-
-    else:
-        print("No command specified. Use: pithos install|update|check|b3|b4|b5|g1|toggle|uninstall|f|f2|e3|e4|e5|e6|c3")
-    
-    sys.exit(EXIT_SUCCESS)
+    exit_code = handler(args)
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":

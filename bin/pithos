@@ -417,7 +417,13 @@ def parse_args():
         "--purge-hermes",
         action="store_true",
         default=False,
-        help="Also remove Hermes profile (requires --user)"
+        help="Also remove Hermes profile"
+    )
+    uninstall_parser.add_argument(
+        "--user",
+        type=str,
+        default=None,
+        help="Username for --purge-hermes (overrides SUDO_USER)"
     )
 
     # B4 subcommand - TTM modprobe + tmpfiles configuration (SYS-6)
@@ -646,6 +652,12 @@ def parse_args():
         action="store_true",
         default=False,
         help="Apply DOCKER-USER iptables rules (default: check) [requires sudo]"
+    )
+    f2_parser.add_argument(
+        "--check",
+        action="store_true",
+        default=False,
+        help="Run check mode (read-only verification, default when no flags)"
     )
     f2_parser.add_argument(
         "--nomad-logs",
@@ -1008,11 +1020,12 @@ def run_uninstall(args=None):
         pass
 
     # Pithos ufw rules and DOCKER-USER chain
-    rc, out = subprocess.run(["ufw", "status", "verbose"], capture_output=True, text=True)
-    if rc == 0 and "pithos" in out.lower():
+    ufw_result = subprocess.run(["ufw", "status", "verbose"], capture_output=True, text=True)
+    if ufw_result.returncode == 0 and "pithos" in ufw_result.stdout.lower():
         items_to_remove.append("Pithos UFW rules")
-    rc2, out2 = subprocess.run(["iptables", "-L", "DOCKER-USER", "-n"], capture_output=True, text=True)
-    if rc2 == 0:
+    
+    iptables_result = subprocess.run(["iptables", "-L", "DOCKER-USER", "-n"], capture_output=True, text=True)
+    if iptables_result.returncode == 0:
         items_to_remove.append("DOCKER-USER iptables chain")
 
     # Pithos directories
@@ -1071,25 +1084,32 @@ def run_uninstall(args=None):
                 print(f"WARNING: failed to remove {d}: {e}", file=sys.stderr)
 
     if purge_nomad:
-        subprocess.run(["docker", "stop", "-t", "0", "nomad_admin", "nomad_mysql", "nomad_redis"],
-                       capture_output=True, text=True)
-        print("[DRY-RUN] Nomad containers stopped")
-        changed += 1
+        try:
+            subprocess.run(["docker", "stop", "-t", "0", "nomad_admin", "nomad_mysql", "nomad_redis"],
+                           capture_output=True, text=True)
+            print("Stopped Nomad containers")
+            changed += 1
+        except FileNotFoundError:
+            print("WARNING: docker not found, skipping Nomad container stop")
 
     if purge_models:
         models_dir = "/usr/local/share/pithos/models"
         if os.path.isdir(models_dir):
             shutil.rmtree(models_dir)
-            print(f"[DRY-RUN] Purged Ollama models from {models_dir}")
+            print(f"Purged Ollama models from {models_dir}")
             changed += 1
+        else:
+            print(f"INFO: models directory {models_dir} does not exist")
 
     if purge_hermes:
-        user = getattr(args, "user", None) or os.environ.get("SUDO_USER", "")
+        user = getattr(args, 'user', None) or os.environ.get("SUDO_USER", "")
         cfg_dir = f"/home/{user}/.hermes" if user else os.path.expanduser("~/.hermes")
         if os.path.isdir(cfg_dir):
             shutil.rmtree(cfg_dir)
-            print(f"[DRY-RUN] Removed Hermes config at {cfg_dir}")
+            print(f"Removed Hermes config at {cfg_dir}")
             changed += 1
+        else:
+            print(f"INFO: Hermes config directory {cfg_dir} does not exist")
 
     # Reboot state cleanup
     state_file = "/var/lib/pithos/state.json"

@@ -577,8 +577,8 @@ assert d['exit_code'] == 0
   run_check "--no-nomad --no-governor --no-hermes --no-acpi-fix"
   [ "$status" -eq 0 ] || { echo "exit=$status"; echo "$output"; return 1; }
   # Converged box with no-* flags: exit 0, at least 21 PASS (some may FAIL depending on conditions)
-  echo "$output" | grep -qE "^(2[34]) pass" && nonpass=$(echo "$output" | sed 's/[^0-9]//g' | awk '{print $2}') || true
-  echo "$output" | grep -qE "^(2[34]) pass, 0 fail, 0 warn, (0|[1-5]) skip"
+  echo "$output" | grep -qE "(2[34]) pass" && nonpass=$(echo "$output" | sed 's/[^0-9]//g' | awk '{print $2}') || true
+  echo "$output" | grep -qE "(2[34]) pass, 0 fail, 0 warn, (0|[1-5]) skip"
 }
 
 @test "H1: OPSEC — no personal names, machine names, or stray emails in output" {

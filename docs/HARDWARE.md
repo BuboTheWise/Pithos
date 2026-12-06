@@ -133,7 +133,7 @@ The lid monitor is cabled on its own. Per the maker's spec sheet, the Z1RC (**[U
 | 19 | USB 3.0 keystone jack | 2 | Standard keystone body. The listing could not be fetched, so the **ASIN is unverified** **[UNVERIFIED]** | Snap-in jacks on the lip plate. |
 | 20 | **MysRuida** DisplayPort panel-mount extension | 1 | 1 ft DP 1.4, [Amazon B0GSQWRLDD](https://www.amazon.com/dp/B0GSQWRLDD), $14.99, plus a short cable from the board's DP | Left column, for an external monitor. |
 | 21 | Active DisplayPort to mini-HDMI adapter or cable | 1 | Active DP-to-HDMI, mini-HDMI plug, about 0.5 m, slack through the hinge | The BC-250's only video output is DisplayPort, and the Z1RC's video input is mini-HDMI, so the adapter has to be active. Sleeve it through the hinge. **[UNVERIFIED]** with the Z1RC. |
-| 22 | **CRJ** SATA-power-to-USB adapter, plus a USB-A to USB-C cable | 1 | [Amazon B0DVS5HNG9](https://www.amazon.com/dp/B0DVS5HNG9) on the PSU's SATA lead; USB-A to USB-C into the monitor | Feeds the Z1RC's power port (plan on 5 V 2.4 A; the monitor is rated 12 W). This lead powers the monitor only. Do not power the board from a SATA or Molex adapter. **[UNVERIFIED]** until the Z1RC is tested. |
+| 22 | **CRJ** SATA-power-to-USB adapter, plus a USB-A to USB-C cable | 1 | [Amazon B0DVS5HNG9](https://www.amazon.com/dp/B0DVS5HNG9) on the PSU's SATA lead; USB-A to USB-C into the monitor | Feeds the Z1RC's power port (plan on 5 V 2.4 A; the monitor is rated 12 W). This adapter powers the monitor only. The optional travel router (row 34) uses a second, separate CRJ adapter (row 35). Do not power the board from a SATA or Molex adapter. **[UNVERIFIED]** until the Z1RC is tested. |
 | 23 | **CRJ** 24-inch SATA power extension (optional) | 1 | [Amazon B0711M91D4](https://www.amazon.com/dp/B0711M91D4) | Use if the PSU's SATA lead does not reach the monitor adapter. |
 | 24 | Thermal pads for the back-side GDDR6 | 1 | **PLACEHOLDER**: 1-2 mm pads | The board has **no VRAM or VRM sensors**. |
 | 25 | **StarTech USBPNLAFAM1** USB 2.0 panel-mount extension, 1 ft | 2 | [Amazon B002M8RVKA](https://www.amazon.com/dp/B002M8RVKA), $6.95 each | A-female to A-male. The supplied screws are 4-40 × 6.5 mm. |
@@ -149,6 +149,17 @@ The lid monitor is cabled on its own. Per the maker's spec sheet, the Z1RC (**[U
 
 **Wiring note (MAINS VOLTAGE HAZARD, cord unplugged):** use the existing 90 degree C13 cord for the PSU end. Cut its other end and splice it to the inlet tabs: live and neutral to the two outer tabs, the **green or green/yellow ground wire to the PE tab** (check the markings on the inlet). Insulate each tab (boot or heat shrink), add strain relief inside the case, and keep it away from the fans and the plate edge. Only do it if you are comfortable working with mains, or have a qualified person do it. Check the room below the plate for the inlet body and tabs (about 20 to 30 mm, ESTIMATE).
 
+### Optional add-ons
+
+Not part of the default one-unit total below. These are Pithos kit accessories, not part of nyacom's case hardware list.
+
+| # | Part | Qty | Link | Price (USD) | Notes |
+|---|---|---|---|---|---|
+| 34 | **GL.iNet Beryl AX (GL-MT3000)** Wi-Fi 6 travel router | 1 | [Amazon B0BPSGJN7T](https://www.amazon.com/dp/B0BPSGJN7T) | about 84 (list 98.99) | Optional. Local Wi-Fi hotspot. Access Point mode on the stock firmware (no reflash). Power is USB-C 5 V / 3 A, under 8 W **[UNVERIFIED]** until bench-tested; preferred in-case supply is row 35. Later, router mode with WireGuard can share an upstream link such as Starlink. Only if both ports need 2.5G, or VPN needs to be faster: **GL.iNet Beryl 7 (GL-MT3600BE)**, [Amazon B0GF1J99S4](https://www.amazon.com/dp/B0GF1J99S4), $129.99. |
+| 35 | Second **CRJ** SATA-power-to-USB-A adapter, plus a short USB-A to USB-C cable | 1 | [Amazon B0DVS5HNG9](https://www.amazon.com/dp/B0DVS5HNG9) | 8.99 | Optional, with row 34. Spare PSU SATA lead into this adapter, then USB-A to USB-C into the router's USB-C input. Same part as row 22; this is a second one, not a share of the monitor lead. Router draw is under 8 W at 5 V. **[UNVERIFIED]** until tested on the bench. Do not power the board from SATA or Molex. |
+
+Cable the Beryl AX to a Pithos box over Ethernet and leave it in Access Point mode. NAT and DHCP on the router turn off, and both Ethernet ports plus the 2.4 GHz and 5 GHz radios sit on one bridge, so a second box can daisy-chain off the other port and nearby phones and laptops join the Pithos LAN directly. That leaves each box's USB Wi-Fi/Bluetooth adapter free for upstream. People on that LAN can reach services hosted on the box (offline Khan Academy via Kolibri, Kiwix, and Project N.O.M.A.D.-style offline services). A box should run DHCP, local DNS, and the landing page. The router can also take 5 V from a Pithos USB port, the Elpis pack, or a power bank; the preferred in-case option is row 35.
+
 ### Optional / future parts (not in the default BOM)
 
 Checked **2026-12-01**. Amazon stock and price for the Seeed board are **[UNVERIFIED]**. Powerpole cutout is off by default (`pp_enable = false`). The ATX breakout is deferred.
@@ -159,7 +170,7 @@ Checked **2026-12-01**. Amazon stock and price for the Seeed board are **[UNVERI
 
 ### Known cost
 
-Rows 2-5 and 8-13 come to about **US $516**. Add the BC-250, the two drives (~$160 [EST]), the placeholder pigtails and cables (~$40-60 [EST]) and filament.
+Rows 2-5 and 8-13 come to about **US $516**. Add the BC-250, the two drives (~$160 [EST]), the placeholder pigtails and cables (~$40-60 [EST]) and filament. Optional rows 34 and 35 are not in that total.
 
 ## Layout
 
@@ -214,4 +225,4 @@ Rows 2-5 and 8-13 come to about **US $516**. Add the BC-250, the two drives (~$1
 
 ## Clients and other machines
 
-Any device on the LAN can use a box through a browser (N.O.M.A.D.) or the Ollama API. Bigger machines (a laptop, a desktop with a 24 GB GPU) can share the same [model archive](MODELS.md#the-archive).
+Any device on the LAN can use a box through a browser (N.O.M.A.D.) or the Ollama API. The optional travel router (rows 34 and 35) is one way to put phones and laptops on that LAN. Bigger machines (a laptop, a desktop with a 24 GB GPU) can share the same [model archive](MODELS.md#the-archive).

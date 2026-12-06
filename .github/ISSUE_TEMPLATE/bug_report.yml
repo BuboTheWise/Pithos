@@ -12,13 +12,13 @@ body:
   - type: input
     id: step
     attributes:
-      label: Doc / step / script
+      label: Doc / step / subcommand
       placeholder: e.g. docs/INSTALL.md step 5, or pithos install
   - type: dropdown
     id: mode
     attributes:
       label: Mode
-      options: [Install / setup, Desktop, Server, Cluster, Not applicable]
+      options: [Install / setup, GUI, Headless, Docs, Not applicable]
   - type: textarea
     id: versions
     attributes:
@@ -26,9 +26,9 @@ body:
       description: Paste the output of the commands below.
       value: |
         uname -r:
-        apt policy mesa-vulkan-drivers | head -3:
+        pithos --version:
+        pacman -Q ollama-vulkan 2>/dev/null || echo 'not installed':
         ollama --version:
-        N.O.M.A.D. version:
         cat /etc/os-release | head -2:
   - type: textarea
     id: logs

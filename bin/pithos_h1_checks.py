@@ -6,8 +6,7 @@ Expected values come from params.env / pithos.conf / pithos.conf-style state,
 per the H1 objective; per-check PASS/WARN/FAIL semantics are the §3 table.
 
 Acceptance (CHK-1): on a converged box -> exit 0; breaking any one item turns
-exactly that check to FAIL/WARN. Exit codes: 0 = all PASS, 1 = WARN/FAIL present 
-(box not converged), 2 = framework error (a check could not run at all).
+exactly that check to FAIL/WARN.
 
 CHK-2 support: --json emits a single valid JSON document (counts add up to 24).
 

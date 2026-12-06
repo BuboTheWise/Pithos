@@ -245,13 +245,18 @@ def run_docker_user_apply(args):
     # Apply rules via iptables-restore from file (safest way)
     docker_user_path = Path(DOCKER_USER_PATH)
     
-    # Create rules file
-    with open(docker_user_path, "w") as f:
-        for rule in rule_lines:
-            if rule:
-                f.write(rule + "\n")
-    
-    print(f"\nWrote rules to {DOCKER_USER_PATH}")
+    print("\nPersistence: boot persistence via netfilter-persistent (Debian/Ubuntu) or init script")
+
+    # Create rules file (best-effort; requires root for /etc/docker/)
+    try:
+        docker_user_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(docker_user_path, "w") as f:
+            for rule in rule_lines:
+                if rule:
+                    f.write(rule + "\n")
+        print(f"Wrote rules to {DOCKER_USER_PATH}")
+    except (FileNotFoundError, PermissionError, OSError) as e:
+        print(f"NOTE: Could not persist rules to {DOCKER_USER_PATH} ({e}) — run with elevated privileges for boot persistence")
     
     # Check if netfilter-persistent is available (Debian/Ubuntu)
     try:

@@ -141,11 +141,20 @@ def _run_check(args):
     ):
         try:
             mod = __import__(mod_name)
-            r = getattr(mod, "main", lambda: None)(args)
+            main_fn = getattr(mod, "main", lambda: None)
+            try:
+                r = main_fn(args)
+            except TypeError:
+                r = main_fn()  # module's main() takes no arguments
             if r is not None:
                 results.append(r)
         except ImportError as e:
             print(f"WARNING: Could not import {mod_name}: {e}", file=sys.stderr)
+        except SystemExit as e:
+            # A module's main() called sys.exit() in-process (e.g. b4, b3).
+            # Record its exit code and continue with the remaining checks
+            # instead of letting it terminate the whole `pithos check`.
+            results.append(e.code if e.code is not None else 0)
 
     n_pass = sum(1 for r in results if isinstance(r, dict) and r.get("status") == "PASS")
     n_fail = sum(1 for r in results if isinstance(r, dict) and r.get("status") == "FAIL")

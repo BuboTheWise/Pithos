@@ -43,7 +43,7 @@ Full list with links and prices: **[docs/HARDWARE.md, Bill of materials](docs/HA
 | Board case | [nyacom](https://github.com/nyacom)'s BC-250 FlexATX printed case ([buy the official kit on eBay](https://www.ebay.com/itm/236997099720?var=537406080449); [Printables 1737913](https://www.printables.com/model/1737913); [backup copy](third_party/nyacom-bc250-case/)), with the **Apevia ITX-PFC500W** PSU inside |
 | Clamshell | **Koah Weatherproof Hard Case 18×14×7** |
 | Display | **ARZOPA Z1RC 16"** 2.5K portable monitor, magnet-mounted in the lid |
-| Keyboard | **Logitech MX Keys Mini** |
+| Keyboard | **Logitech MX Keys Mini for Business** (Logi Bolt receiver in the box) |
 | Power entry | One fused IEC C14 inlet. Grid, a power station's AC outlet, or Elpis |
 
 The listed parts come to about **US $450** plus the board, drives, cables and filament (late-2026 prices).

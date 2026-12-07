@@ -410,7 +410,8 @@ def _detect_state(step_engine, nomad_hold=False):
         needs_ollama = len(needed_models) > 0
         
         # Check Hermes state
-        hermes_profile_dir = f"/home/{os.environ.get('SUDO_USER') or 'stefan'}/.hermes"
+        _hermes_user = os.environ.get('SUDO_USER') or os.environ.get('USER') or 'root'
+        hermes_profile_dir = f"/home/{_hermes_user}/.hermes"
         if not os.path.isdir(hermes_profile_dir):
             needs_hermes = True
         

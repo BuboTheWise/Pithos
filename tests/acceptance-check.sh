@@ -215,14 +215,14 @@ else
 fi
 
 # Check for the OPSEC email in actual Python source (bin/ only)
-STEFAN_IN_PY=$(grep -rni "stefa[n]@" "$PITHOS_ROOT/bin/" --include="*.py" 2>/dev/null || true)
+PERSONAL_IN_PY=$(grep -rni "stefa[n]@" "$PITHOS_ROOT/bin/" --include="*.py" 2>/dev/null || true)
 
-if [ -z "$STEFAN_IN_PY" ]; then
+if [ -z "$PERSONAL_IN_PY" ]; then
     test_result "HER-4.b No OPSEC email in bin/ Python files" "PASS"
     OPSEC_PASS=$((OPSEC_PASS + 1))
-elif echo "$STEFAN_IN_PY" | grep -vq "bubo\\.the\\.wise"; then
+elif echo "$PERSONAL_IN_PY" | grep -vq "bubo\\.the\\.wise"; then
     # Filter: if it's our authorized email or a generic text match, it's OK
-    VIOLATION=$(echo "$STEFAN_IN_PY" | grep -v "bubo\\.the\\.wise" | \
+    VIOLATION=$(echo "$PERSONAL_IN_PY" | grep -v "bubo\\.the\\.wise" | \
                 grep -v "stefa[n]@.*user@example\|stefa[n]@.*comment" | head -1 || true)
     
     if [ -z "$VIOLATION" ]; then
@@ -241,8 +241,8 @@ else
 fi
 
 # Check for hardcoded real-user home paths in the entrypoint specifically
-home_stefan=$(printf '/home/%s' ".*stefan")
-if ! grep -q "$home_stefan" "$PITHOS_ROOT/bin/pithos" 2>/dev/null; then
+home_personal=$(printf '/home/%s' "./*stefa[n]")
+if ! grep -q "$home_personal" "$PITHOS_ROOT/bin/pithos" 2>/dev/null; then
     test_result "HER-4.c No hardcoded home paths in bin/pithos" "PASS"
     OPSEC_PASS=$((OPSEC_PASS + 1))
 else

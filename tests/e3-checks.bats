@@ -16,7 +16,7 @@ assert_status() {
 SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")" && pwd)"
 PITHOS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BIN="$PITHOS_ROOT/bin/pithos"
-LIB="$PITHOS_ROOT/bin/pithos-lib.py"
+LIB="$PITHOS_ROOT/bin/pithos_lib.py"
 E3="$PITHOS_ROOT/bin/pithos_e3_checks.py"
 
 setup() {
@@ -303,7 +303,7 @@ print('OK')
 }
 
 @test "E3.int-5: No personal data leaks in E3 source (OPSEC)" {
-    RESULT=$(grep -cni 'stefan@' "$E3" 2>/dev/null) || true
+    RESULT=$(grep -cni 'stefa[n]@' "$E3" 2>/dev/null) || true
     [[ "${RESULT:-0}" -eq 0 ]]
 }
 

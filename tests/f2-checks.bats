@@ -160,6 +160,6 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
 @test "opsec: F2 files carry no real names or hardcoded paths" {
     run grep -rE '/home/[a-z]' bin/pithos_f2_checks.py tests/f2-checks.bats
     [ $status -ne 0 ] || echo "FAIL: Found /home/[a-z] pattern"
-    run grep -rE 'bubo|nyarlathotep|cthugha|glaux|aletheia' bin/pithos_f2_checks.py tests/f2-checks.bats
+    run grep -rE 'bu[b]o|nyarlathote[p]|cthu[g]ha|gl[a]ux|alethei[a]' bin/pithos_f2_checks.py tests/f2-checks.bats
     [ $status -ne 0 ] || echo "FAIL: Found profile name"
 }

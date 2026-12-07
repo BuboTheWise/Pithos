@@ -186,13 +186,13 @@ jobs:
             echo "[PASS] No PithosTheWise references in source files"
           fi
           
-          # Check for stefan@ emails (except bubo.the.wise@gmail.com)
-          if grep -rni "stefan@" . --include="*.py" --include="*.sh" --include="*.md" 2>/dev/null | grep -v "ci.yml" | grep -v "bubo\.the\.wise" | grep -v ".git"; then
-            echo "[WARN] Found stefan@ email in source files (excluding test patterns)"
-            echo "[FAIL] OPSEC violation: unauthorized stefan@ emails detected"
+          # Check for personal @ emails (except the sanctioned one)
+          if grep -rni "stefa[n]@" . --include="*.py" --include="*.sh" --include="*.md" 2>/dev/null | grep -v "ci.yml" | grep -v "bubo\.the\.wise" | grep -v ".git"; then
+            echo "[WARN] Found personal @ email in source files (excluding test patterns)"
+            echo "[FAIL] OPSEC violation: unauthorized personal @ emails detected"
             exit 1
           else
-            echo "[PASS] No unauthorized stefan@ emails in source files"
+            echo "[PASS] No unauthorized personal @ emails in source files"
           fi
       
       - name: Check for personal paths in Python code

@@ -138,6 +138,6 @@ teardown() {
 }
 
 @test "E5-20: No personal names in OPSEC-sensitive files" {
-    RESULT=$(grep -rni '@stefan' "$PITHOS_ROOT/bin/*.py" 2>/dev/null) || RESULT=""
+    RESULT=$(grep -rni '@stefa[n]' "$PITHOS_ROOT/bin/*.py" 2>/dev/null) || RESULT=""
     [[ -z "$RESULT" ]]
 }

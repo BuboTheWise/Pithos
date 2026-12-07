@@ -25,7 +25,7 @@ Speeds on a Pithos unit have not been recorded yet. Run [`tools/ollama-bench.sh`
 
 ### Archive a GGUF and load it into Ollama
 
-[`tools/gguf-ollama.sh`](../tools/gguf-ollama.sh) is `ollama pull` for Hugging Face. It keeps the published files on disk so a later load does not need the registry, and so a machine that cannot run the quant can still carry it to one that can.
+[`tools/gguf-ollama.sh`](../tools/gguf-ollama.sh) is `ollama pull` for Hugging Face. It keeps the published files on disk so a later load does not need the registry, and so a machine that cannot run the quant can still carry it to one that can. Spec: [Model install (with built-in archive)](specs/model-install.md).
 
 The archive root defaults to `~/models/archive` (`PITHOS_MODEL_ARCHIVE` or `--archive` to put it on another disk). Layout is `<org>/<repo>/` with the files as published, `SHA256SUMS`, and a `Modelfile`. A copied folder is enough: from that directory, `ollama create <name> -f Modelfile` needs no script and no network. The Modelfile uses a relative `FROM ./<file>.gguf`. Split quants are merged with `llama-gguf-split` when that tool is installed; otherwise the Modelfile says the shards still have to be merged. Qwen4 gets `RENDERER qwen4` and `PARSER qwen4`. Other families keep Ollama's defaults. `num_ctx` defaults to 65536.
 

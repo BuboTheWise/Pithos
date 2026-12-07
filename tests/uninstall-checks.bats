@@ -4,7 +4,7 @@
 
 set -uo pipefail
 
-PITHOS_BIN="$BATS_TEST_DIRNAME:-/home/stefan/Projects/Pithos/bin/pithos"
+PITHOS_BIN="$(cd "$(dirname "$0")" && cd "${BATS_TEST_DIRNAME:-.}" && pwd)/../bin/pithos"
 
 # Stub assertion functions (bash equivalents)
 assert() {

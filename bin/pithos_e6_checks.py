@@ -68,12 +68,17 @@ def run_cmd(cmd, check=True, timeout=30, env=None):
         env=env
     )
     
+    # Field order is (returncode, stdout, stderr) — the documented contract of
+    # run_cmd / run_docker_cmd (see run_docker_cmd docstring). Call sites unpack
+    # as `code, stdout, _ = ...` / `code, _, stderr = ...`, so returncode must be
+    # first. (Was previously (stdout, stderr, returncode), which made
+    # check_mysql_running() see an empty string and always report "not running".)
     class Result(NamedTuple):
+        returncode: int
         stdout: str
         stderr: str
-        returncode: int
-    
-    return Result(stdout=result.stdout, stderr=result.stderr, returncode=result.returncode)
+
+    return Result(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr)
 
 
 def run_docker_cmd(cmd):
@@ -139,13 +144,17 @@ def check_image_changes(before_images, after_images):
         if img not in after:
             removed.append(name)
     
+    # ``before``/``after`` above are image→name; the params ``before_images``/
+    # ``after_images`` are name→image, so map changed containers to their old/new
+    # image ids straight from the params (avoids a KeyError on the inverted map).
+    changed_set = set(changed)
     return {
         "changed": changed,
         "unchanged": unchanged,
         "added": added,
         "removed": removed,
-        "old_image_ids": {name: before.get(img) for name, img in after.items() if before.get(img) != after[img]},
-        "new_image_ids": {name: after[name] for name, img in after.items() if before.get(img) != after[img]}
+        "old_image_ids": {n: before_images[n] for n in changed_set if n in before_images},
+        "new_image_ids": {n: after_images[n] for n in changed_set if n in after_images}
     }
 
 

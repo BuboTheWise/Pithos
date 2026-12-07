@@ -653,14 +653,18 @@ def chk_nomad_updates(args) -> tuple[str, str]:
     except Exception as exc:  # noqa: BLE001 — check must not crash the framework
         return FAIL, f"N.O.M.A.D. update check errored: {exc}"
     text = buf.getvalue()
+    if os.environ.get("DEBUG_NUP"):
+        import sys as _sys
+        _sys.stderr.write("\n===== DEBUG NUP OUTPUT =====\n" + text + "\n===== END DEBUG NUP =====\n")
     skips = len(re.findall(r"SKIP", text))
-    # Handle both PASS and SKIP cases (containers absent on clean CI)
-    if rc == 0 or skips >= 3:
+    if rc == 0:
+        # Update-target containers absent: NUP checks are N/A, not a warning.
         if skips >= 3:
-            # Update-target containers absent: NUP checks are N/A, not a warning.
             return SKIP, "NUP checks skipped (update-target containers absent)"
         return PASS, "last N.O.M.A.D. update healthy (NUP-1..8)"
-    return FAIL, f"N.O.M.A.D. update verification failed (NUP, rc={rc})"
+    # A failed last update is a WARN, not a FAIL (CLI-SPEC §3 row 22:
+    # "WARN on ... a failed last update"). Exit stays 0 (WARN is allowed).
+    return WARN, f"N.O.M.A.D. update verification reported issues (NUP, rc={rc})"
 
 
 def chk_aur(args) -> tuple[str, str]:

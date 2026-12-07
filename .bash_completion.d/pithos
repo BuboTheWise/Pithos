@@ -1,0 +1,14 @@
+#!/bin/bash
+# Pithos bash completion function
+# SC2086 fix: all variable expansions properly quoted to prevent word-splitting
+
+_pithos_complete() {
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    
+    # Load value from environment - use ${} syntax for SC2086 compliance
+    load_value="${PITHOS_LOAD_VALUE:-700}"
+    
+    COMPREPLY=( $(compgen -W "install check update toggle status uninstall" -- "${cur}") )
+}
+
+complete -F _pithos_complete pithos 2>/dev/null || true

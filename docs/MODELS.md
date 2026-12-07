@@ -23,39 +23,37 @@ Reliable on single tool calls and simple tasks. On long multi-step tool chains a
 
 Speeds on a Pithos unit have not been recorded yet. Run [`tools/ollama-bench.sh`](../tools/ollama-bench.sh) and post the numbers in a [hardware report](../.github/ISSUE_TEMPLATE/hardware_report.yml).
 
-### Archive a tested GGUF
+### Archive a GGUF and load it into Ollama
 
-Download the GGUF from Hugging Face and keep a copy so you are not dependent on Ollama's registry. Fish examples:
+[`tools/gguf-ollama.sh`](../tools/gguf-ollama.sh) is `ollama pull` for Hugging Face. It keeps the published files on disk so a later load does not need the registry, and so a machine that cannot run the quant can still carry it to one that can.
 
-```fish
-# Qwen3.5 9B Q4_K_M (matches Ollama's qwen3.5:9b weights)
-mkdir -p archive/models/unsloth/Qwen3.5-9B-GGUF
-cd archive/models/unsloth/Qwen3.5-9B-GGUF
-curl -L -O https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf
-# or: hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf --local-dir .
+The archive root defaults to `~/models/archive` (`PITHOS_MODEL_ARCHIVE` or `--archive` to put it on another disk). Layout is `<org>/<repo>/` with the files as published, `SHA256SUMS`, and a `Modelfile`. A copied folder is enough: from that directory, `ollama create <name> -f Modelfile` needs no script and no network. The Modelfile uses a relative `FROM ./<file>.gguf`. Split quants are merged with `llama-gguf-split` when that tool is installed; otherwise the Modelfile says the shards still have to be merged. Qwen4 gets `RENDERER qwen4` and `PARSER qwen4`. Other families keep Ollama's defaults. `num_ctx` defaults to 65536.
 
-# Qwen3.6 35B-A3B UD-IQ2_M
-mkdir -p archive/models/unsloth/Qwen3.6-35B-A3B-GGUF
-cd archive/models/unsloth/Qwen3.6-35B-A3B-GGUF
-curl -L -O https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-IQ2_M.gguf
-# or: hf download unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-IQ2_M.gguf --local-dir .
+Sharing is copying the folder (rsync or a USB disk). The recipient runs `sha256sum -c SHA256SUMS`. Re-distribution has to follow the model's license. Most GGUFs here are Apache-2.0 or MIT. Some are not. The script saves `README.md` and `LICENSE` when `hf download` can fetch them, so the terms sit next to the weights.
+
+`archive` never refuses a model for being too big for a BC-250. `pull` and `load` only warn. A quant over about 13 GiB is kept anyway so a larger offline machine (for example a 24 GB GPU box) can load it with no internet.
+
+```bash
+# Single file. This is the tested headless quant.
+tools/gguf-ollama.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
+
+# Split shards. Qwen4 on a BC-250 is untested.
+# UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf is 11,876,524,128 bytes.
+# UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf is 11,520,258,240 bytes.
+tools/gguf-ollama.sh pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
+
+# Download only. The same folder can be copied to another machine.
+tools/gguf-ollama.sh archive hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
+
+# Offline, from the copied folder (or: tools/gguf-ollama.sh load <that-directory>)
+cd ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
+sha256sum -c SHA256SUMS
+ollama create qwen3.6-35b-a3b-gguf:ud-iq2_m -f Modelfile
 ```
 
-Import into Ollama from the local file (fish):
+A hand-written Modelfile still works for one file: `FROM ./<file>.gguf`, then `ollama create <name> -f Modelfile`. Qwen4 needs Ollama >= 0.40.21. After create, `ollama ps` shows the CPU/GPU split. On Qwen4, a CPU slice that is only the n-gram/engram lookup table (about 10.7 GiB) is expected; that figure is not a Pithos measurement. Compute layers on the CPU are not.
 
-```fish
-# 9B (matches Ollama's qwen3.5:9b weights, without the vision projector)
-printf 'FROM ./Qwen3.5-9B-Q4_K_M.gguf\n' > Modelfile
-ollama create qwen3.5-9b-q4km -f Modelfile
-ollama run qwen3.5-9b-q4km
-
-# 35B-A3B IQ2_M
-printf 'FROM ./Qwen3.6-35B-A3B-UD-IQ2_M.gguf\n' > Modelfile
-ollama create qwen3.6-35b-a3b-iq2 -f Modelfile
-ollama run qwen3.6-35b-a3b-iq2
-```
-
-Layout and hashing rules are in [The archive](#the-archive).
+The `hf` command comes from `sudo pacman -S python-huggingface-hub` or `pipx install huggingface_hub`. Split files need `llama-gguf-split` from the official llama.cpp GitHub release (the ubuntu-vulkan-x64 tarball) or the Arch llama.cpp package.
 
 ### How a model gets onto the tested list
 
@@ -142,23 +140,24 @@ These models analyze output from Suricata, Zeek, CrowdSec, Wazuh, nmap and OpenV
 
 Models get pulled, gated, relicensed or renamed. Hosting sites change their terms. A Pithos box should keep working, and keep its ability to **re-share**, even if the original download disappears.
 
+A Pithos unit is a library and a courier, not only a runner. Archive models the box cannot run (a Q4 or Q6 35B, or anything larger) so a stronger offline machine can load them later with no internet. [`tools/gguf-ollama.sh`](../tools/gguf-ollama.sh) stores each repo as plain files under `~/models/archive/<org>/<repo>/` (or any directory you pass). Copy that folder to share it.
+
 **For each archived model, keep:**
 
 ```
-archive/models/<publisher>/<repo>/
-  <file>.gguf            # every quant you might want, not only the one you run
-  README.md              # the model card, as downloaded
-  LICENSE                # the license text, as downloaded
-  SOURCE.txt             # source URL, commit/revision hash, download date, base model, quantizer
-  SHA256SUMS             # sha256sum of every file
+~/models/archive/<org>/<repo>/
+  <file>.gguf            # as published, including split shards
+  <merged>.gguf          # one file when the quant was split and llama-gguf-split was available
+  Modelfile              # relative FROM, num_ctx, and family renderer/parser when known
+  SHA256SUMS             # sha256sum of the GGUF files
+  README.md              # model card, when the repo published one
+  LICENSE                # license text, when the repo published one
 ```
 
 **Rules of thumb:**
 
-- **Two copies on two different disks**, preferably in two different boxes. The cluster switch makes copying between boxes easy.
-- **Keep every quant on the archive drive.** The running box only needs one, but a neighbor with different hardware may need another.
-- **Check hashes** after copying, and periodically (bit rot).
-- **Respect licenses.** Archiving for local use is one thing. Re-distribution must follow each model's license. Keep the license text next to the weights so whoever inherits the drive knows the terms.
+- **Two copies on two different disks**, preferably in two different boxes. Copy the folder. The cluster switch makes copying between boxes easy.
+- **Keep quants the local box will never run.** A neighbor with a 24 GB GPU may need them.
+- **Check hashes** after copying (`sha256sum -c SHA256SUMS`), and periodically (bit rot).
+- **Respect licenses.** Archiving for local use is one thing. Re-distribution must follow each model's license. Most weights used here are Apache-2.0 or MIT. Some are not. The stored LICENSE and model card are what a recipient has when there is no internet.
 - The same approach covers knowledge content (N.O.M.A.D. ZIM files, maps): keep the source, date and hash.
-
-Archive tooling (a `pithos archive` helper to fetch, hash and record provenance) is on the [roadmap](ROADMAP.md) and [backlog](BACKLOG.md).

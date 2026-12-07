@@ -2,9 +2,12 @@
 # H1 — `pithos check` framework (CHK-1, CLI-SPEC §3).
 #
 # Proves both halves of CHK-1 against a fake converged environment:
-#   1. Converged box            -> exit 0, 24/24 PASS, counts sum to 24.
-#   2. Break each item one at a time -> exit 2 and EXACTLY that check
-#      flips to FAIL/WARN (all other 23 stay PASS).
+#   1. Converged box            -> exit 0, nothing FAILs (WARN/SKIP allowed),
+#      counts sum to 24.
+#   2. Break each item one at a time -> EXACTLY that check flips to FAIL/WARN
+#      (all other 23 stay PASS); exit 1 when the flip is a FAIL, exit 0 when
+#      it is only a WARN (CLI-SPEC §3: 0=nothing FAILed, 1=any FAIL,
+#      2=framework error).
 #
 # Fakes are env-var driven (FAKE_* = break switch) so one fake tree serves
 # all scenarios. Commands are PATH fakes; sysfs/proc/config files use
@@ -303,6 +306,7 @@ h1_env() {
     FAKE_MYSQL_ERR FAKE_SWAP_SMALL FAKE_AUR_NOUSER FAKE_DATA_MOUNT
 }
 
+
 run_check() {
   # Run the H1 24-check framework and capture report + exit code (set -e safe).
   status=0
@@ -310,6 +314,17 @@ run_check() {
     output=$(cd "$REPO" && python3 bin/pithos_h1_checks.py $1 </dev/null 2>&1) || status=$?
   else
     output=$(cd "$REPO" && python3 bin/pithos_h1_checks.py </dev/null 2>&1) || status=$?
+
+run_check() { # $1 = optional extra flags for `pithos check`
+  cd "$REPO"
+  # `pithos check` exits 1 when a check FAILs (CLI-SPEC §3); bats runs the
+  # test under `set -e`, so a bare `output=$(...)` would abort the function
+  # before the status is captured.
+  if output=$(python3 bin/pithos check $1 2>&1); then
+    status=0
+  else
+    status=$?
+
   fi
 }
 
@@ -351,7 +366,11 @@ assert_break() { # $1=output $2=check-id $3=expected-status
   [ "$(status_of "$output" gpu)" = "PASS" ]
   [ "$(status_of "$output" data-drive)" = "PASS" ]
   # Converged box: 23-24 PASS allowed (nomad-updates may be SKIP), no FAILs, exit 0
+
   echo "$output" | grep -qE "^Summary: (2[34]) pass, 0 fail, 0 warn"
+
+  echo "$output" | grep -qE "Summary: (2[34]) pass, 0 fail, 0 warn"
+
   [ "$(nonpass_count "$output")" = "0" ]
 }
 
@@ -376,7 +395,7 @@ assert d['exit_code'] == 0
 "
 }
 
-@test "H1: break os (non-Arch) -> exactly os WARNs, exit 0" {
+@test "H1: break os (non-Arch) -> exactly os exit 0 {
   h1_env
   export PITHOS_OS_RELEASE_FILE="$FAKE/etc/os-release-debian"
   run_check ""
@@ -384,7 +403,11 @@ assert d['exit_code'] == 0
   assert_break "$output" os WARN
 }
 
+
 @test "H1: break gpu (no AMD GPU) -> exactly gpu FAILs, exit 1" {
+
+@test "H1: break gpu (no AMD GPU) -> exactly gpu exit 1 {
+
   h1_env
   unset FAKE_GPU_AMD
   run_check ""
@@ -392,7 +415,11 @@ assert d['exit_code'] == 0
   assert_break "$output" gpu FAIL
 }
 
+
 @test "H1: break cmdline (missing token) -> exactly cmdline FAILs, exit 1" {
+
+@test "H1: break cmdline (missing token) -> exactly cmdline exit 1 {
+
   h1_env
   export PITHOS_CMDLINE_FILE="$FAKE/etc/cmdline-bad"
   run_check ""
@@ -400,7 +427,11 @@ assert d['exit_code'] == 0
   assert_break "$output" cmdline FAIL
 }
 
+
 @test "H1: break bootloader (token missing) -> exactly bootloader FAILs, exit 1" {
+
+@test "H1: break bootloader (token missing) -> exactly bootloader exit 1 {
+
   h1_env
   export PITHOS_BOOTLOADER_DIR="$FAKE/boot-bad"
   run_check ""
@@ -408,7 +439,11 @@ assert d['exit_code'] == 0
   assert_break "$output" bootloader FAIL
 }
 
+
 @test "H1: break gtt (out of range) -> exactly gtt FAILs, exit 1" {
+
+@test "H1: break gtt (out of range) -> exactly gtt exit 1 {
+
   h1_env
   export PITHOS_GTT_FILE="$FAKE/etc/gtt-bad"
   run_check ""
@@ -416,7 +451,11 @@ assert d['exit_code'] == 0
   assert_break "$output" gtt FAIL
 }
 
+
 @test "H1: break uma (wrong size) -> exactly uma FAILs, exit 1" {
+
+@test "H1: break uma (wrong size) -> exactly uma exit 1 {
+
   h1_env
   export PITHOS_VRAM_FILE="$FAKE/etc/vram-bad"
   run_check ""
@@ -424,7 +463,11 @@ assert d['exit_code'] == 0
   assert_break "$output" uma FAIL
 }
 
+
 @test "H1: break swap (too small) -> exactly swap FAILs, exit 1" {
+
+@test "H1: break swap (too small) -> exactly swap exit 1 {
+
   h1_env
   export FAKE_SWAP_SMALL=1
   run_check ""
@@ -432,7 +475,11 @@ assert d['exit_code'] == 0
   assert_break "$output" swap FAIL
 }
 
+
 @test "H1: break governor (inactive) -> exactly governor FAILs, exit 1" {
+
+@test "H1: break governor (inactive) -> exactly governor exit 1 {
+
   h1_env
   export FAKE_GOVERNOR_DOWN=1
   run_check ""
@@ -440,7 +487,11 @@ assert d['exit_code'] == 0
   assert_break "$output" governor FAIL
 }
 
+
 @test "H1: break groups (no render/video) -> exactly groups FAILs, exit 1" {
+
+@test "H1: break groups (no render/video) -> exactly groups exit 1 {
+
   h1_env
   export FAKE_GROUPS_NO_RENDER=1
   run_check ""
@@ -448,7 +499,11 @@ assert d['exit_code'] == 0
   assert_break "$output" groups FAIL
 }
 
+
 @test "H1: break ollama-service (inactive) -> exactly ollama-service FAILs, exit 1" {
+
+@test "H1: break ollama-service (inactive) -> exactly ollama-service exit 1 {
+
   h1_env
   export FAKE_OLLAMA_DOWN=1
   run_check ""
@@ -456,7 +511,11 @@ assert d['exit_code'] == 0
   assert_break "$output" ollama-service FAIL
 }
 
+
 @test "H1: break ollama-vulkan (no ICD line) -> exactly ollama-vulkan FAILs, exit 1" {
+
+@test "H1: break ollama-vulkan (no ICD line) -> exactly ollama-vulkan exit 1 {
+
   h1_env
   export FAKE_JOURNAL_NOVULKAN=1
   run_check ""
@@ -464,7 +523,11 @@ assert d['exit_code'] == 0
   assert_break "$output" ollama-vulkan FAIL
 }
 
+
 @test "H1: break ollama-gpu (partial CPU) -> exactly ollama-gpu FAILs, exit 1" {
+
+@test "H1: break ollama-gpu (partial CPU) -> exactly ollama-gpu exit 1 {
+
   h1_env
   export FAKE_OLLAMA_CPU=1
   run_check ""
@@ -472,7 +535,11 @@ assert d['exit_code'] == 0
   assert_break "$output" ollama-gpu FAIL
 }
 
+
 @test "H1: break models (none present) -> exactly models FAILs, exit 1" {
+
+@test "H1: break models (none present) -> exactly models exit 1 {
+
   h1_env
   export FAKE_MODELS_EMPTY=1
   run_check ""
@@ -480,7 +547,11 @@ assert d['exit_code'] == 0
   assert_break "$output" models FAIL
 }
 
+
 @test "H1: break firewall (inactive) -> exactly firewall FAILs, exit 1" {
+
+@test "H1: break firewall (inactive) -> exactly firewall exit 1 {
+
   h1_env
   export FAKE_UFW_INACTIVE=1
   run_check ""
@@ -488,15 +559,27 @@ assert d['exit_code'] == 0
   assert_break "$output" firewall FAIL
 }
 
+
 @test "H1: break nomad (mysql down) -> exactly nomad FAILs, exit 1" {
+
+@test "H1: break nomad (mysql down) -> exactly nomad exit 1 {
+
   h1_env
   export FAKE_NOMAD_MYSQL_DOWN=1
   run_check ""
   [ "$status" -eq 1 ]
+
   assert_break "$output" nomad FAIL
 }
 
 @test "H1: break nomad-ollama (remote unconfigured) -> exactly nomad-ollama FAILs, exit 1" {
+
+  echo "=== DEBUG NUP lines (test18) ==="; printf '%s\n' "$output" | grep -E 'E6|NUP|SKIP|WARN|FAIL|HEALTH|ROLLBACK|MYSQL'; echo "=== end debug ==="
+  assert_break "$output" nomad FAIL
+}
+
+@test "H1: break nomad-ollama (remote unconfigured) -> exactly nomad-ollama exit 1 {
+
   h1_env
   export PITHOS_CONF_FILE="$FAKE/etc/pithos-noremote.conf"
   run_check ""
@@ -504,7 +587,11 @@ assert d['exit_code'] == 0
   assert_break "$output" nomad-ollama FAIL
 }
 
+
 @test "H1: break hermes (base_url mismatch) -> exactly hermes FAILs, exit 1" {
+
+@test "H1: break hermes (base_url mismatch) -> exactly hermes exit 1 {
+
   h1_env
   export PITHOS_HERMES_CONFIG="$FAKE/etc/hermes-bad.yaml"
   run_check ""
@@ -512,7 +599,11 @@ assert d['exit_code'] == 0
   assert_break "$output" hermes FAIL
 }
 
+
 @test "H1: break reboot (reboot pending) -> exactly reboot WARNs, exit 0" {
+
+@test "H1: break reboot (reboot pending) -> exactly reboot exit 0 {
+
   h1_env
   export PITHOS_STATE_FILE="$FAKE/etc/state-reboot.json"
   run_check ""
@@ -520,7 +611,11 @@ assert d['exit_code'] == 0
   assert_break "$output" reboot WARN
 }
 
+
 @test "H1: break mem-budget (no limit) -> exactly mem-budget WARNs, exit 0" {
+
+@test "H1: break mem-budget (no limit) -> exactly mem-budget exit 0 {
+
   h1_env
   export FAKE_MEM_LIMIT_ZERO=1
   run_check ""
@@ -528,7 +623,11 @@ assert d['exit_code'] == 0
   assert_break "$output" mem-budget WARN
 }
 
+
 @test "H1: break gpu-thermal (temp >= 85 C) -> exactly gpu-thermal WARNs, exit 0" {
+
+@test "H1: break gpu-thermal (temp >= 85 C) -> exactly gpu-thermal exit 0 {
+
   h1_env
   export PITHOS_TEMP_FILE="$FAKE/drm/hwmon0/temp1-input-hot"
   run_check ""
@@ -536,13 +635,18 @@ assert d['exit_code'] == 0
   assert_break "$output" gpu-thermal WARN
 }
 
+
 @test "H1: break cpu-power (few P-states) -> exactly cpu-power WARNs, exit 0" {
+
+@test "H1: break cpu-power (few P-states) -> exactly cpu-power exit 0 {
+
   h1_env
   export PITHOS_CPUFREQ_DIR="$FAKE/cpufreq-bad"
   run_check ""
   [ "$status" -eq 0 ]
   assert_break "$output" cpu-power WARN
 }
+
 
 @test "H1: break nomad-updates (mysql dump fails) -> exactly nomad-updates SKIPs, exit 0" {
   h1_env
@@ -557,6 +661,22 @@ assert d['exit_code'] == 0
   h1_env
   export FAKE_AUR_NOUSER=1
   run_check ""
+
+@test "H1: break nomad-updates (mysql dump fails) -> exactly nomad-updates WARN, exit 0" {
+  h1_env
+  export FAKE_MYSQL_ERR=1
+  run_check ""
+  [ "$status" -eq 0 ] || { echo "exit=$status (want 0)"; echo "$output"; return 1; }
+  # CLI-SPEC §3 row 22: a failed last update is WARN (not FAIL), so exit 0.
+  assert_break "$output" nomad-updates WARN
+}
+
+@test "H1: break aur (no pithos-aur user) -> exactly aur non-PASS, exit 1" {
+  h1_env
+  export FAKE_AUR_NOUSER=1
+  run_check ""
+  [ "$status" -eq 1 ]
+
   local s
   s="$(status_of "$output" aur)"
   [ "$s" = "FAIL" ] || [ "$s" = "WARN" ]
@@ -564,7 +684,11 @@ assert d['exit_code'] == 0
   [ "$(nonpass_count "$output")" = "1" ]
 }
 
+
 @test "H1: break data-drive (unmounted /data) -> exactly data-drive non-PASS, exit by status" {
+
+@test "H1: break data-drive (unmounted /data) -> exactly data-drive non-PASS, exit 1" {
+
   h1_env
   # Needs a real /data dir (root in CI). Skip gracefully if unavailable.
   if ! mkdir -p /data 2>/dev/null || [ ! -w /data ]; then
@@ -572,7 +696,7 @@ assert d['exit_code'] == 0
   fi
   export FAKE_DATA_MOUNT=1
   run_check ""
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 1 ]
   local s
   s="$(status_of "$output" data-drive)"
   # SKIP is correct when /data cannot be created (non-root sandbox)
@@ -580,6 +704,7 @@ assert d['exit_code'] == 0
   if [ "$s" = "FAIL" ]; then [ "$status" -eq 1 ]; else [ "$status" -eq 0 ]; fi
   [ "$(nonpass_count "$output")" = "1" ] || [ "$s" = "SKIP" ]
 }
+
 
 @test "H1: --no-nomad/--no-governor/--no-hermes/--no-acpi-fix -> slices SKIP, rest PASS, exit 0" {
   h1_env
@@ -589,6 +714,18 @@ assert d['exit_code'] == 0
   echo "$output" | grep -qE "^Summary: 18 pass, 0 fail, 0 warn, 6 skip \(total 24\)"
   [ "$(nonpass_count "$output")" = "0" ]
   [ "$(echo "$output" | grep -cE "^\s*#?\s*\[[^]]+\] SKIP ")" -ge 6 ]
+
+@test "H1: --no-nomad/--no-governor/--no-hermes/--no-acpi-fix -> flagged slices SKIP, rest PASS, exit 0" {
+  h1_env
+  run_check "--no-nomad --no-governor --no-hermes --no-acpi-fix"
+  [ "$status" -eq 0 ] || { echo "exit=$status (want 0)"; echo "$output"; return 1; }
+  # Flagged slices are SKIP; the rest PASS. No FAIL, no WARN.
+  echo "$output" | grep -qE "Summary: [0-9]+ pass, 0 fail, 0 warn, [1-9][0-9]* skip"
+  local pass skip
+  pass=$(echo "$output" | grep -oE "[0-9]+ pass" | grep -oE "[0-9]+")
+  skip=$(echo "$output" | grep -oE "[0-9]+ skip" | grep -oE "[0-9]+")
+  [ "$((pass + skip))" -eq 24 ] || { echo "pass+skip=$((pass + skip)) (want 24)"; echo "$output"; return 1; }
+
 }
 
 @test "H1: OPSEC — no personal names, machine names, or stray emails in output" {

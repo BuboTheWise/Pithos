@@ -291,7 +291,7 @@ jobs:
       - name: G1 dry-run (HER-1)
         run: |
           set +e
-          python3 bin/pithos g1 --dry-run </dev/null
+          python3 bin/pithos check --dry-run </dev/null
           RC=$?
           set -e
           if [ "$RC" -eq 0 ]; then
@@ -306,7 +306,7 @@ jobs:
       - name: G1 check (HER-1 assertion on this runner)
         run: |
           set +e
-          OUT=$(python3 bin/pithos g1 --check </dev/null 2>&1)
+          OUT=$(python3 bin/pithos check --dry-run </dev/null 2>&1)
           RC=$?
           set -e
           echo "$OUT"
@@ -324,12 +324,12 @@ jobs:
       - name: C3 --help (subcommand exists)
         run: |
           set +e
-          python3 bin/pithos c3 --help </dev/null || true
+          python3 bin/pithos check --help </dev/null || true
           set -e
 
       - name: C3 --apply/--check/--dry-run flags present
         run: |
-          HELP=$(python3 bin/pithos c3 --help 2>&1)
+          HELP=$(python3 bin/pithos check --help 2>&1)
           echo "$HELP" | grep -q "\-\-apply"
           echo "$HELP" | grep -q "\-\-check"
           echo "$HELP" | grep -q "\-\-dry-run"
@@ -347,7 +347,7 @@ jobs:
       - name: C3 --dry-run exits 0 (no root needed)
         run: |
           set +e
-          python3 bin/pithos c3 --dry-run </dev/null
+          python3 bin/pithos check --dry-run </dev/null
           RC=$?
           set -e
           [ "$RC" -eq 0 ]

@@ -24,6 +24,8 @@ A Pithos unit is also a **library and a courier**. The archive, built in and als
 - No `export`, `list`, `verify` or other subcommands. Use `ls`, `du`, `rsync` and `sha256sum -c`.
 - No web UI, daemon, scheduler or background service.
 - No checking whether a model fits the local machine before archiving it.
+- No automatic model search.
+- No hardware fit recommender. File-size fit math is unreliable on the BC-250's 16 GB shared memory and on models like Qwen4 whose lookup table runs from SSD. The one-line size warning on `pull` and `load` stays a warning. It is not a recommendation.
 - No model-quality testing (see the tested list in `docs/MODELS.md`).
 - No committing model weights to the repo.
 
@@ -48,9 +50,9 @@ Target script: `tools/model-install.sh`. Milestone 1 renames the v1 script `tool
 ```
 
 ```fish
-<tool> pull    <ref> [--name <name>] [--num-ctx <n>] [--archive <dir>] [--dry-run]
+<tool> pull    <ref> [--name <name>] [--num-ctx <n>] [--profile headless|gui] [--test] [--note <text>] [--archive <dir>] [--dry-run]
 <tool> archive <ref> [--name <name>] [--num-ctx <n>] [--archive <dir>] [--dry-run]
-<tool> load    <directory-or-ref> [--name <name>] [--archive <dir>] [--dry-run]
+<tool> load    <directory-or-ref> [--name <name>] [--profile headless|gui] [--test] [--note <text>] [--archive <dir>] [--dry-run]
 ```
 
 ### Reference format
@@ -116,10 +118,26 @@ ollama create <name> -f Modelfile
 | Option | Meaning |
 |---|---|
 | `--name <name>` | Ollama model name. Default: repo name plus tag, lowercased, e.g. `qwen3.6-35b-a3b-gguf:ud-iq2_m` |
-| `--num-ctx <n>` | `PARAMETER num_ctx` written to the Modelfile. Default `65536` |
+| `--num-ctx <n>` | `PARAMETER num_ctx` written to the Modelfile. Default `65536`. Overrides the profile preset when both are set |
+| `--profile headless\|gui` | On `pull` and `load` only. Writes that profile's preset lines into the Modelfile. With no `--profile`, the Modelfile keeps today's behavior |
+| `--test` | On `pull` and `load` only, after the model is created. Runs the built-in metrics test and writes a results file. Not a new subcommand |
+| `--note <text>` | Short label recorded by `--test` (other load present, or not). No hostname, username, or path |
 | `--archive <dir>` | Archive root. Overrides `$PITHOS_MODEL_ARCHIVE`. Default `~/models/archive` |
-| `--dry-run` | Print the plan (files to download, merge, Modelfile, create). Write nothing |
+| `--dry-run` | Print the plan (files to download, merge, Modelfile, create, test). Write nothing |
 | `--renderer`, `--parser` | Override the family lines in the Modelfile |
+
+### Profiles
+
+`--profile` is optional. The presets live inside the single script, so a standalone copy has the same lines. They only change the generated Modelfile. They do not search for a model and they do not decide whether a quant fits.
+
+| Profile | Matches | Preset lines | Note in the Modelfile |
+|---|---|---|---|
+| `headless` | Headless profile (Glaux): no desktop | `PARAMETER num_ctx 65536` | `# profile: headless` |
+| `gui` | Desktop profile (Bubo): GUI plus model | `PARAMETER num_ctx 65536` | `# profile: gui` and `# shares memory with the desktop` |
+
+Both presets use the same context. The gui line is a reminder that the desktop is using the same 16 GB, not a different context size. `--num-ctx` replaces `num_ctx` when it is also passed. Family `RENDERER` and `PARSER` lines are unchanged.
+
+With no `--profile`, the Modelfile is what it is today: `PARAMETER num_ctx 65536` unless `--num-ctx` is set, and no profile comment.
 
 ### Archive root
 
@@ -155,6 +173,7 @@ Notes:
 - The merged file is named after the first shard with `-00001-of-0000N` removed, and sits in the same folder as the shards.
 - **Sharing = copying the folder** (USB, `rsync`, over the cluster link). The recipient runs `sha256sum -c SHA256SUMS`.
 - **Multiple quants in one repo:** the folder holds all of them, but there is one `Modelfile`, pointing at the last quant pulled or archived. See open questions.
+- **`--test` writes** `results/<YYYY-MM-DD>-<profile>.md` in that same folder. It is a plain text file, not a database.
 
 ## Modelfile
 
@@ -164,6 +183,7 @@ Rules:
 - `PARAMETER num_ctx 65536` by default.
 - Family-specific lines when known. Qwen4 gets `RENDERER qwen4` and `PARSER qwen4` (needs Ollama >= 0.40.21). Other families keep Ollama's defaults.
 - One comment line, `# ollama name: <name>`, so `load` knows the default name. Ollama ignores comments.
+- With `--profile`, also write the preset lines from the table above, including the `# profile:` comment. Without `--profile`, do not write a profile comment.
 
 Single file (Qwen3.6, the tested headless-profile model):
 
@@ -203,6 +223,67 @@ PARSER qwen4
 - Re-running `pull` on an archived model re-runs `ollama create`, which is harmless.
 - Interrupted downloads: partial files are kept as `<file>.part` and resumed on re-run. They are never recorded in `SHA256SUMS`.
 
+## Metrics test
+
+`--test` is a flag on `pull` and `load`, not a new subcommand. It runs after `ollama create` succeeds. `archive` does not accept it. `--dry-run` prints that a test would run and writes nothing.
+
+The prompts and the field list live in the script, next to the profile presets. Timing comes from Ollama's local HTTP API, not from scraping `ollama run --verbose` text, which can change between versions. The computed rates are the same numbers that `ollama run --verbose` prints.
+
+1. `POST http://localhost:11434/api/generate` with `stream` false and the fixed prompt `How now brown cow? Unique New York!`. `POST /api/chat` is fine instead, if it returns the same timing fields. Read `total_duration`, `load_duration`, `prompt_eval_count`, `prompt_eval_duration`, `eval_count`, and `eval_duration`. Durations are nanoseconds.
+2. Compute `prompt_eval_rate_tok_s` as `prompt_eval_count / (prompt_eval_duration / 1e9)` and `eval_rate_tok_s` as `eval_count / (eval_duration / 1e9)`. `load_duration_ms` is `load_duration / 1e6`.
+3. Optionally send a second fixed prompt, a short sentence repeated until it is a large fraction of `num_ctx`. Record its rates separately. The first prompt is the one the results file must contain.
+4. Processor split and size come from `ollama ps`, or from `GET http://localhost:11434/api/ps`. Also record `ollama --version`.
+
+`curl` does the HTTP call. It is already how the tool can download files, so `--test` adds no dependency. Parse the JSON with plain bash and `sed`. `jq` may be used when it is already on `PATH`, as an optional fast path. `jq` and `python3` are not required. Do not write the request URL into the results file.
+
+The results file is `results/<YYYY-MM-DD>-<profile>.md` inside the model's archive folder (UTC date). With no `--profile`, the name uses `unset`. If that file already exists, add `-2`, `-3`, and so on. One file holds a short markdown table for a person and a `key=value` block for a machine. No second file.
+
+Required keys:
+
+| Key | Source |
+|---|---|
+| `profile` | `headless`, `gui`, or `unset` |
+| `model_ref` | The ref that was pulled or loaded, or the Ollama name |
+| `quant` | The tag or quant folder |
+| `file_sha256` | SHA256 of the GGUF `FROM` points at |
+| `ollama_version` | `ollama --version` |
+| `context` | `num_ctx` from the Modelfile |
+| `eval_rate_tok_s` | `eval_count / (eval_duration / 1e9)` from the generate JSON. Same figure `ollama run --verbose` prints as eval rate |
+| `prompt_eval_rate_tok_s` | `prompt_eval_count / (prompt_eval_duration / 1e9)`. Same figure `--verbose` prints as prompt eval rate |
+| `load_duration_ms` | `load_duration / 1e6` from the generate JSON. Same load time `--verbose` prints |
+| `processor` | PROCESSOR from `ollama ps`, or the processor field from `/api/ps` |
+| `size` | SIZE from `ollama ps`, or the size field from `/api/ps` |
+| `note` | `--note` text, or empty |
+
+Do not write a hostname, a username, a home directory, or any other path. `file_sha256` is the hash, not the path of the file. `--note` is a short label such as `ollama only` or `desktop and browser`. Reject a note that contains `/` or `@`.
+
+```
+# model-install test
+
+profile=headless
+model_ref=hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
+quant=UD-IQ2_XXS
+file_sha256=<64 hex chars>
+ollama_version=0.40.21
+context=65536
+eval_rate_tok_s=12.4
+prompt_eval_rate_tok_s=40.1
+load_duration_ms=3200
+processor=100% GPU
+size=12 GB
+note=ollama only
+```
+
+## Publishing results
+
+A results file has no hostname, username, or path, so it can be committed.
+
+1. Copy `results/<date>-<profile>.md` from the archive folder into the repo at `docs/results/<model>/<date>-<profile>.md`.
+2. Open a pull request with that file. Do not commit weights.
+3. `docs/MODELS.md` keeps a tested-models table per reference profile, built from those files. Desktop/gui is Bubo. Headless is Glaux.
+
+The tool does not push to the repo. Publishing is a copy and a pull request.
+
 ## Standalone tool
 
 The script is its own portable, self-contained tool. It stays in the Pithos repo, but anyone must be able to download just that one file and run it.
@@ -216,7 +297,7 @@ The script is its own portable, self-contained tool. It stays in the Pithos repo
   https://raw.githubusercontent.com/BuboTheWise/Pithos/main/tools/model-install.sh
   ```
 
-- **`--help` and `--version`** work standalone. `--help` lists the three subcommands, the reference format, the options, the archive root, the dependencies and the download URL.
+- **`--help` and `--version`** work standalone. `--help` lists the three subcommands, the reference format, the options (including `--profile` and `--test`), the archive root, the dependencies and the download URL.
 - **Version string** inside the script (for example `VERSION="1.1.0"`), bumped when behavior changes, so a downloaded copy can say what it is.
 - **Optional published SHA256** so a download can be checked: `tools/model-install.sh.sha256` next to the script in the repo, or the hash listed in `docs/MODELS.md`. Proposed: the `.sha256` file next to the script, updated in the same commit as the script.
 - **Same behavior inside the repo and standalone.** Covered by a test (acceptance test 14).
@@ -321,8 +402,8 @@ sha256sum -c model-install.sh.sha256
 # 3. Archive the two shards (download only, about 23.4 GB)
 ./model-install.sh archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
 
-# 4. Install: merge the shards, write the Modelfile, ollama create
-./model-install.sh pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --name qwen4-35b-a3b-iq2xxs
+# 4. Install: merge the shards, write the Modelfile, ollama create, record a headless result
+./model-install.sh pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --name qwen4-35b-a3b-iq2xxs --profile headless --test --note "ollama only"
 
 # 5. Check the archive
 cd ~/models/archive/unsloth/Qwen4-35B-A3B-GGUF
@@ -356,7 +437,8 @@ Step 4 skips the downloads from step 3 and goes straight to the merge. Running o
 4. `ollama ps` shows the Qwen4 model loaded.
 5. The test prompt gets a coherent answer.
 6. With networking disabled, `load` from the archive succeeds and the model answers a prompt.
-7. Record for the open question on Qwen4 memory: the PROCESSOR split in `ollama ps`, memory in use, and prompt and generation speed from `ollama run --verbose`. These are observations, not pass/fail.
+7. Record for the open question on Qwen4 memory: the PROCESSOR split, memory in use, and prompt and generation tok/s in the results file. Those tok/s match what `ollama run --verbose` prints. These are observations, not pass/fail.
+8. `--profile headless --test` writes `results/<YYYY-MM-DD>-headless.md` in the model folder. The file has every required key, `profile=headless`, and no hostname, username, or path. That file is the first one to publish under `docs/results/`.
 
 **Disk note:** if Glaux does not have about 47 GB free, `--delete-shards` is not the answer, because it removes the archival copy. Free space, or use another disk as the archive root (`--archive` or `$PITHOS_MODEL_ARCHIVE`).
 
@@ -407,12 +489,16 @@ ollama create qwen4-35b-a3b-gguf:ud-iq2_xxs -f Modelfile
 | Not enough disk space for shards plus merged file (split ~2x) | Stop before merging with a clear message (check free space first) |
 | Model likely too big for this machine | `archive`: no warning. `pull`/`load`: one-line warning, continue |
 | `load` folder has no Modelfile | Stop. Say the folder is not an archive folder |
+| `--profile` is not `headless` or `gui` | Stop. List the two names |
+| `--test` on `archive` | Stop. `--test` is only for `pull` and `load`, after a model exists |
+| `--note` contains `/` or `@` | Stop. Ask for a short label with no path, hostname, or username |
+| `--test` and the generate request fails | Keep the archive. Stop and say the metrics test failed |
 
 ## Acceptance criteria and tests
 
 Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file listings (v1: `tests/gguf-ollama-mock.sh`). Real-file tests run by hand on a Linux box with Ollama.
 
-1. **First use case (Glaux, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-glaux-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto Glaux, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows the model; `ollama ps` shows it loaded; a test prompt answers; an offline re-run loads from the archive.
+1. **First use case (Glaux, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-glaux-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto Glaux, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` with `--profile headless --test`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows the model; `ollama ps` shows it loaded; a test prompt answers; an offline re-run loads from the archive; `results/<date>-headless.md` has the required keys and no hostname, username, or path.
 2. **Ref parsing:** `hf.co/org/repo:TAG`, `org/repo:TAG`, and a `huggingface.co` URL all resolve to the same files.
 3. **Tag resolution:** a quant tag, a quant subfolder and an exact `.gguf` name each select the right file or split set. Ambiguous and unknown tags stop and list candidates.
 4. **Single-file archive:** `archive unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` creates `unsloth/Qwen3.6-35B-A3B-GGUF/` with the GGUF, `SHA256SUMS`, `Modelfile`, and does not call `ollama create`. `sha256sum -c SHA256SUMS` passes.
@@ -427,6 +513,8 @@ Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file
 13. **OPSEC:** no personal names, usernames, home paths (use `~` or `/home/<user>`), hostnames or emails in code, docs or tests.
 14. **Standalone copy:** copy only `tools/model-install.sh` into an empty temp directory outside the repo and run the mock suite against that copy. Every test passes with the same results as the in-repo copy. `--help` and `--version` work there.
 15. **No repo ties:** `rg` on the script finds no `source`/`.` of other repo files and no repo-relative paths. Once the plain-HTTPS download work is done, it also runs with `python3` and `hf` absent from `PATH`.
+16. **Profile preset:** `pull` or `load` with `--profile headless` writes `PARAMETER num_ctx 65536` and `# profile: headless`. `--profile gui` writes the same `num_ctx` plus `# profile: gui` and `# shares memory with the desktop`. With no `--profile`, the Modelfile has no profile comment and keeps today's `num_ctx` behavior. `--num-ctx` overrides the preset number.
+17. **Metrics test:** `--test` writes `results/<date>-<profile>.md` containing `profile`, `model_ref`, `quant`, `file_sha256`, `ollama_version`, `context`, `eval_rate_tok_s`, `prompt_eval_rate_tok_s`, `load_duration_ms`, `processor`, `size`, and `note`. Rates and load time are computed from the `/api/generate` (or `/api/chat`) JSON fields, not from `ollama run --verbose` text, and they match what `--verbose` prints. Processor and size come from `ollama ps` or `/api/ps`. The file contains no hostname, username, or path. `--note` text is stored. A note containing `/` or `@` is rejected. The test uses `curl` and bash/`sed` only. `jq` is optional.
 
 ## v1 gaps to review (as of `main` at `6324d40`)
 
@@ -439,6 +527,7 @@ Found by reading the v1 code and mock test, not by running it on hardware:
 - `resolve_files` needs the network to read the file listing, so re-running `pull` on an already archived model still needs internet. Offline re-pulls should fall back to the files already in the folder.
 - **Standalone:** the raw URL for `tools/model-install.sh` is the target. On v1, the raw URL for `tools/gguf-ollama.sh` works (checked 2026-12-07) and `--help` runs from an empty directory. `--version` does not exist yet (`unknown option: --version`). The header comment shows `tools/gguf-ollama.sh` in its examples, which is fine as a comment but should also show `./model-install.sh` after the rename (and `./gguf-ollama.sh` until then).
 - **Dependencies:** v1 reads the file listing with `curl` and `python3`, and downloads with `hf`. To be portable, move listing and downloads to `curl` or `wget` over plain HTTPS and drop the `python3` and `hf` requirements.
+- **`--profile` and `--test`:** specified here, not implemented in v1 at `6324d40`. Presets and the metrics test stay inside the one script when they are added.
 
 ## Open questions
 

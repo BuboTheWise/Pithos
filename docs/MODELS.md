@@ -61,6 +61,15 @@ The `hf` command comes from `sudo pacman -S python-huggingface-hub` or `pipx ins
 2. It completes a multi-step agent task (several correct tool calls in a row, none malformed).
 3. Someone records the pull command, mode, context and `tools/ollama-bench.sh` output in a hardware report.
 
+### Results by reference profile
+
+Speed and `ollama ps` numbers for the two reference profiles come from result files under `docs/results/<model>/`, produced by `--test` on the [model install tool](specs/model-install.md) and added by pull request. Desktop/gui is Bubo. Headless is Glaux. Copy the result file in. Do not commit weights.
+
+| Profile | Who | Published result |
+|---|---|---|
+| `gui` (desktop) | Bubo | none yet |
+| `headless` | Glaux | none yet |
+
 ## Untested
 
 > **NOT TESTED by Pithos: community-reported or unverified. Use at your own risk.**

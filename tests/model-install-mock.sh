@@ -4,7 +4,9 @@ set -euo pipefail
 
 unset MODEL_INSTALL_FIXTURE_DIR
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$ROOT/tools/model-install.sh"
+# MI-8: override lets the standalone acceptance pass (and ad-hoc runs)
+# point the suite at a copy of the script outside the repo.
+SCRIPT="${MODEL_INSTALL_SCRIPT:-$ROOT/tools/model-install.sh}"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -980,4 +982,24 @@ assert_file "$TMP/m7f/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf
 [[ ! -e "$TMP/m7f/unsloth/Qwen3.6-35B-A3B-GGUF/results" ]] || fail "MI7f: no results file when eval_count=0"
 printf 'MI7(f) ok: eval_count=0 fails the test, archive kept\n'
 
+# --- MI-8: acceptance 14 — standalone copy, zero repo context ---
+# This top-level pass exercised the in-repo copy. Copy ONLY the script
+# into an empty directory outside the repo and re-run the whole suite
+# against that copy; --help and --version are covered by the suite's
+# CLI-surface tests in the inner pass. The guard on MODEL_INSTALL_SCRIPT
+# stops the inner run from recursing.
+if [[ -z "${MODEL_INSTALL_SCRIPT:-}" ]]; then
+  STANDALONE_DIR=$(mktemp -d)
+  cp -p "$ROOT/tools/model-install.sh" "$STANDALONE_DIR/model-install.sh"
+  chmod +x "$STANDALONE_DIR/model-install.sh"
+  out=$(cd "$STANDALONE_DIR" && ./model-install.sh --version)
+  [[ "$out" == model-install\ * ]] || fail "MI8(a): standalone --version from empty dir: $out"
+  out=$(cd "$STANDALONE_DIR" && ./model-install.sh --help)
+  printf '%s\n' "$out" | grep -qF 'raw.githubusercontent.com' || fail "MI8(b): standalone --help missing the download URL"
+  MODEL_INSTALL_SCRIPT="$STANDALONE_DIR/model-install.sh" bash "$0" >"$TMP/mi8-standalone.out" 2>&1 \
+    || { cat "$TMP/mi8-standalone.out" >&2; fail "MI8(c): suite failed against the standalone copy"; }
+  grep -q '^ok$' "$TMP/mi8-standalone.out" || fail "MI8(c): standalone suite missing the final ok"
+  printf 'MI8 ok: standalone copy in an empty dir passes --version, --help and the full suite\n'
+  rm -rf "$STANDALONE_DIR"
+fi
 printf 'ok\n'

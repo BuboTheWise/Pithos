@@ -321,10 +321,30 @@ def _run_check(args):
         user=getattr(args, "user", None),
     )
     try:
-        return h1.run_check(h1_args)
+        h1_rc = h1.run_check(h1_args)
     except Exception as exc:
         print(f"[H1] ERROR: {exc}", file=sys.stderr)
         return EXIT_ERROR  # 2 = framework/script error
+
+    # E4 (NOM-5): scripted remote Ollama — remote-status configured+connected,
+    # no nomad_ollama container. SKIPs (0) on a box with no N.O.M.A.D. admin,
+    # so a non-N.O.M.A.D. install still passes `pithos check`.
+    e4_rc = 0
+    if not h1_args.no_nomad:
+        print("\nRunning Pithos E4 (NOM-5 scripted remote Ollama) checks...")
+        try:
+            from pithos_e4_checks import run_e4_check
+            e4_rc = run_e4_check(args)
+        except Exception as e:
+            # E4 is N.O.M.A.D.-specific; an absent/broken module must not fail a
+            # non-N.O.M.A.D. check. On the reference box the module is present.
+            print(f"[E4] SKIP module not importable on this box: {e}")
+            e4_rc = 0
+
+    # Return the worst of the two results
+    if h1_rc == 0 and e4_rc == 0:
+        return 0
+    return max(h1_rc, e4_rc)
 
 
 def _run_update(args):

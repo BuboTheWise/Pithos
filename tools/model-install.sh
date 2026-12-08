@@ -23,7 +23,7 @@
 # HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
-VERSION="1.4.0"
+VERSION="1.5.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
 NUM_CTX_SET=0
@@ -990,6 +990,18 @@ do_merge() {
     MERGE_READY=0
     return 0
   fi
+  # Error table "insufficient disk space": the merge output lands next to
+  # the shards and is roughly their sum — check before it is written.
+  local mb sp shard_bytes=0
+  for sp in "${paths[@]}"; do
+    if [[ -f "$dir/$sp" ]]; then
+      mb=$(stat -c '%s' "$dir/$sp")
+      shard_bytes=$((shard_bytes + mb))
+    fi
+  done
+  if (( shard_bytes > 0 )); then
+    check_disk_space "$dir" "$shard_bytes"
+  fi
   mkdir -p "$(dirname "$out")"
   log "merge: $out_rel"
   llama-gguf-split --merge "$dir/$first" "$out"
@@ -1031,10 +1043,27 @@ build_resolved_from_sums() {
   done <"$dir/SHA256SUMS"
 }
 
+check_disk_space() { # dir needed_bytes
+  # Error table "insufficient disk space": stop BEFORE the download or
+  # merge, naming the archive folder and both numbers (v1). ~10% headroom
+  # over the counted bytes for temp files and the merge output.
+  local dir="$1" probe="$1" needed_bytes="$2" needed_kb avail_kb
+  while [[ ! -e "$probe" && "$probe" != "/" ]]; do
+    probe=$(dirname "$probe")
+  done
+  needed_kb=$(( (needed_bytes / 1024 + 1) * 11 / 10 ))
+  avail_kb=$(df --output=avail -k -- "$probe" 2>/dev/null | tail -n 1 | tr -d '[:space:]' || true)
+  # Free space unreadable (no df, exotic fs): do not block the download.
+  [[ "$avail_kb" =~ ^[0-9]+$ ]] || return 0
+  if (( avail_kb < needed_kb )); then
+    die "not enough disk space in ${dir}: the model needs about $(awk -v k="$needed_kb" 'BEGIN { printf "%.1f", k / 1048576 }') GiB of free space, only $(awk -v k="$avail_kb" 'BEGIN { printf "%.1f", k / 1048576 }') GiB is free. Pick a smaller quant or free up space, then re-run."
+  fi
+}
+
 store_ref() {
   # download + checksum + sidecar + merge attempt + Modelfile
   # sets MODEL_NAME, MODEL_DIR, MERGE_READY, MERGED_REL, TOTAL_BYTES
-  local ref="$1" repo tag dir path size total files
+  local ref="$1" repo tag dir path size total files shard_bytes
   parse_ref "$ref"
   repo="$REF_REPO"
   tag="$REF_TAG"
@@ -1072,10 +1101,25 @@ store_ref() {
   fi
   files="$RESOLVED"
   total=0
+  shard_bytes=0
+  while IFS=$'\t' read -r path size oid; do
+    [[ -n "$path" ]] || continue
+    total=$((total + size))
+    # Split-set shards (…-NNNNN-of-MMMM.gguf): the merge output will
+    # roughly equal their sum, so count that against free space too.
+    if [[ "$(basename "$path")" =~ -of-[0-9]{5}\.gguf$ ]]; then
+      shard_bytes=$((shard_bytes + size))
+    fi
+  done <<<"$files"
+  # Error table "insufficient disk space": count the full download (plus
+  # the merge output for split sets) against free space BEFORE any
+  # download starts. ~10% headroom for temp files.
+  if [[ "$DRY_RUN" -eq 0 ]] && (( total > 0 )); then
+    check_disk_space "$dir" $(( total + shard_bytes ))
+  fi
   while IFS=$'\t' read -r path size oid; do
     [[ -n "$path" ]] || continue
     log "resolve: ${path} ${size}${oid:+ sha256 ${oid}}"
-    total=$((total + size))
     download_one "$repo" "$path" "$size" "${oid:-}"
   done <<<"$files"
   TOTAL_BYTES="$total"
@@ -1162,7 +1206,7 @@ cmd_load() {
     dir=$(repo_dir "$REF_REPO")
     [[ -d "$dir" ]] || die "no archive at ${dir}"
   fi
-  [[ -f "$dir/Modelfile" ]] || die "no Modelfile in ${dir}"
+  [[ -f "$dir/Modelfile" ]] || die "no Modelfile in ${dir} — that folder is not an archive folder (run pull or archive first)"
   # Warn (do not stop) if the model file does not even carry GGUF magic
   # bytes: a file with no GGUF metadata cannot be loaded by ollama.
   local mfile magic

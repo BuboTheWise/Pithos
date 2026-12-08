@@ -275,7 +275,11 @@ parse_tree_json() {
   awk '
     { s = s $0 "\n" }
     END {
-      n = split(s, parts, /},/)
+      # Split on top-level array-element boundaries: a `}` closing an object, a
+      # `,`, then a `{` opening the next. Nested objects (e.g. "lfs":{...}) are
+      # followed by `,"key"` — never `,{` — so they are not split. Tolerates
+      # pretty-printed JSON.
+      n = split(s, parts, /}[ \t\r\n]*,[ \t\r\n]*\{/)
       for (i = 1; i <= n; i++) {
         o = parts[i]
         if (o !~ /"type"[ \t\r\n]*:[ \t\r\n]*"file"/) continue
@@ -567,7 +571,7 @@ _download_real() {
     fi
     die "download of ${rel} failed"
   fi
-  if [[ -n "$oid" ]]; then
+  if [[ -n "$oid" && "$oid" =~ ^[0-9a-fA-F]{64}$ ]]; then
     local h
     h=$(sha256sum -- "$part" | awk '{print $1}')
     if [[ "$h" != "$oid" ]]; then
@@ -731,11 +735,11 @@ store_ref() {
   resolve_files "$repo" "$tag"
   files="$RESOLVED"
   total=0
-  while IFS=$'\t' read -r path size; do
+  while IFS=$'\t' read -r path size oid; do
     [[ -n "$path" ]] || continue
-    log "resolve: ${path} ${size}"
+    log "resolve: ${path} ${size}${oid:+ sha256 ${oid}}"
     total=$((total + size))
-    download_one "$repo" "$path" "$size"
+    download_one "$repo" "$path" "$size" "${oid:-}"
   done <<<"$files"
   TOTAL_BYTES="$total"
   if [[ "$DRY_RUN" -eq 0 ]]; then

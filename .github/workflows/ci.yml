@@ -60,6 +60,7 @@ jobs:
             bats "${{ github.workspace }}/tests/e3-checks.bats" || exit 1
           else
             echo "[INFO] e3-checks.bats not found in tests/"
+          fi
 
           # Check for c1-checks.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/c1-checks.bats" ]; then
@@ -67,9 +68,6 @@ jobs:
             bats "${{ github.workspace }}/tests/c1-checks.bats" || exit 1
           else
             echo "[INFO] c1-checks.bats not found in tests/"
-          fi
-
-
           fi
 
           # Check for e5-checks.bats and run it if present

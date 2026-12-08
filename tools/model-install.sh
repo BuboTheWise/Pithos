@@ -7,6 +7,11 @@
 # and a Modelfile. Copy that folder to another machine (rsync, USB). The
 # recipient checks hashes with sha256sum -c and runs ollama create -f Modelfile.
 #
+# Idempotent: re-running pull or archive on a complete, checksum-verified
+# archive makes no network calls. A local file that fails its recorded
+# SHA256 is corrupt or truncated and is named in the error. A merged GGUF
+# that already exists and passes SHA256SUMS is never re-merged.
+#
 #   ./model-install.sh --help
 #   ./model-install.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 #   ./model-install.sh archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
@@ -18,7 +23,7 @@
 # HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
 RENDERER=""
@@ -60,6 +65,15 @@ Reference format:
   (UD-IQ2_XXS/), a <stem>-<tag>.gguf split set, or a single loose name match.
   Split sets are selected as a whole; an ambiguous tag lists the candidates
   and never guesses.
+
+Idempotency:
+  Re-running pull or archive on a complete, checksum-verified archive makes
+  no network calls (no file listing, no download, no sidecar fetch). The
+  skip is gated on SHA256SUMS, not file size: a local file that fails
+  sha256sum -c is corrupt or truncated — the tool names it and stops.
+  A merged GGUF that already exists and passes SHA256SUMS is never
+  re-merged. Partial downloads stay as <file>.part and are never recorded
+  in SHA256SUMS; re-run to resume.
 
 Options:
   --name <name>       Ollama model name (default: repo plus tag, lowercased)
@@ -515,17 +529,54 @@ sum_ok() {
   printf '%s\n' "$line" | (cd "$dir" && sha256sum -c - >/dev/null)
 }
 
+sums_entry() {
+  # Print the SHA256SUMS entry for $2, if any (no output otherwise).
+  local dir="$1" rel="$2"
+  [[ -f "$dir/SHA256SUMS" ]] || return 0
+  awk -v p="$rel" '{
+    n = index($0, "  ")
+    if (n > 0 && substr($0, n + 2) == p) { print; exit }
+  }' "$dir/SHA256SUMS"
+}
+
+sums_has() {
+  local entry
+  entry=$(sums_entry "$1" "$2")
+  [[ -n "${entry}" ]]
+}
+
 download_one() {
+  # Skip is gated on SHA256SUMS, not file size (spec L218-224). A file that
+  # is recorded but no longer matches its hash is corrupt or truncated:
+  # name it and stop (acceptance 9). A file that is not yet recorded is
+  # verified against the upstream lfs.oid when one is available, otherwise
+  # re-downloaded; a checksum is always recorded after success so the next
+  # run can skip.
   local repo="$1" rel="$2" expect="$3" oid="${4:-}"
   local dir dest
   dir=$(repo_dir "$repo")
   dest="$dir/$rel"
-  if [[ -f "$dest" && "$expect" -gt 0 && "$(file_size "$dest")" -eq "$expect" ]]; then
-    log "skip-download: $rel"
-    if [[ "$DRY_RUN" -eq 0 ]] && ! sum_ok "$dir" "$rel"; then
-      record_sum "$dir" "$rel"
+  if [[ -f "$dest" ]]; then
+    if sum_ok "$dir" "$rel"; then
+      log "skip-download: $rel (verified by SHA256SUMS)"
+      return 0
     fi
-    return 0
+    if sums_has "$dir" "$rel"; then
+      log "checksum: ${rel}: FAILED"
+      die "local ${rel} failed its recorded SHA256 (corrupt or truncated). Delete ${rel} and its SHA256SUMS line, then re-run to re-download."
+    fi
+    if [[ -n "$oid" && "$oid" =~ ^[0-9a-fA-F]{64}$ ]]; then
+      local h
+      h=$(sha256sum -- "$dest" | awk '{print $1}')
+      if [[ "$h" == "$oid" ]]; then
+        if [[ "$DRY_RUN" -eq 0 ]]; then
+          record_sum "$dir" "$rel"
+        fi
+        log "skip-download: $rel (verified against upstream lfs.oid)"
+        return 0
+      fi
+      log "re-download: $rel (local copy does not match upstream lfs.oid)"
+    fi
   fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
     log "download: ${repo} ${rel} (${expect} bytes)"
@@ -676,13 +727,18 @@ do_merge() {
   out_rel="${out_rel#./}"
   MERGED_REL="$out_rel"
   out="$dir/$out_rel"
-  if [[ -f "$out" ]] && sum_ok "$dir" "$out_rel"; then
-    log "skip-merge: $out_rel"
-    MERGE_READY=1
-    return 0
-  fi
-  if [[ -f "$out" && "$(file_size "$out")" -gt 0 ]]; then
-    log "skip-merge: $out_rel"
+  if [[ -f "$out" ]]; then
+    # An existing merged file is never re-merged (spec L223).
+    if sum_ok "$dir" "$out_rel"; then
+      log "skip-merge: $out_rel (verified by SHA256SUMS)"
+      MERGE_READY=1
+      return 0
+    fi
+    if sums_has "$dir" "$out_rel"; then
+      log "checksum: ${out_rel}: FAILED"
+      die "merged file ${out_rel} failed its recorded SHA256 (corrupt or truncated). Delete it (the shards remain), then re-run to merge."
+    fi
+    log "skip-merge: $out_rel (existing file kept; checksum recorded)"
     if [[ "$DRY_RUN" -eq 0 ]]; then
       record_sum "$dir" "$out_rel"
     fi
@@ -718,6 +774,32 @@ do_merge() {
   fi
 }
 
+modelfile_mentions_tag() {
+  # Guard: only treat a local archive as this ref's when its Modelfile
+  # mentions the ref tag (case-insensitive). Otherwise the folder holds a
+  # different quant and must not be used for this ref.
+  local dir="$1" tag="$2"
+  [[ -n "$tag" ]] || return 0
+  grep -q -i -F -- "$tag" "$dir/Modelfile"
+}
+
+build_resolved_from_sums() {
+  # Rebuild the resolved TSV (path<TAB>size<TAB>oid) from SHA256SUMS for
+  # GGUF entries (shards and merged file). Sizes come from the local
+  # files; the hash is the recorded entry. No network.
+  local dir="$1" line rel
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    rel="${line#*  }"
+    case "$rel" in
+      *.gguf) ;;
+      *) continue ;;
+    esac
+    [[ -f "$dir/$rel" ]] || continue
+    printf '%s\t%s\t%s\n' "$rel" "$(stat -c '%s' "$dir/$rel")" "${line%%  *}"
+  done <"$dir/SHA256SUMS"
+}
+
 store_ref() {
   # download + checksum + sidecar + merge attempt + Modelfile
   # sets MODEL_NAME, MODEL_DIR, MERGE_READY, MERGED_REL, TOTAL_BYTES
@@ -732,7 +814,31 @@ store_ref() {
   fi
   dir=$(repo_dir "$repo")
   MODEL_DIR="$dir"
-  resolve_files "$repo" "$tag"
+  # Idempotency (spec L218-224): if the local archive carries checksums,
+  # passes sha256sum -c, and its Modelfile is for this ref, use no network
+  # at all — no listing, no download, no sidecar fetch. A local file that
+  # fails its recorded hash is corrupt or truncated: name it and stop
+  # (acceptance 9).
+  local offline=0 check_out check_rc
+  if [[ -d "$dir" && -f "$dir/SHA256SUMS" && -s "$dir/SHA256SUMS" && -f "$dir/Modelfile" ]]; then
+    check_rc=0
+    check_out=$(cd "$dir" && sha256sum -c -- SHA256SUMS 2>&1) || check_rc=$?
+    if (( check_rc != 0 )); then
+      local l
+      while IFS= read -r l; do
+        [[ -n "$l" ]] && log "checksum: $l"
+      done <<<"$check_out"
+      die "local archive failed SHA256SUMS (the line above is corrupt or truncated). Delete that file and its SHA256SUMS line, then re-run to re-download it."
+    fi
+    if modelfile_mentions_tag "$dir" "$tag"; then
+      offline=1
+      RESOLVED=$(build_resolved_from_sums "$dir")
+      log "offline: local archive passed SHA256SUMS — no network calls (no listing, no download)"
+    fi
+  fi
+  if (( offline == 0 )); then
+    resolve_files "$repo" "$tag"
+  fi
   files="$RESOLVED"
   total=0
   while IFS=$'\t' read -r path size oid; do
@@ -744,7 +850,9 @@ store_ref() {
   TOTAL_BYTES="$total"
   if [[ "$DRY_RUN" -eq 0 ]]; then
     mkdir -p "$dir"
-    copy_sidecars "$repo" "$dir"
+    if (( offline == 0 )); then
+      copy_sidecars "$repo" "$dir"
+    fi
   else
     log "archive-dir: $dir"
   fi
@@ -817,6 +925,17 @@ cmd_load() {
     [[ -d "$dir" ]] || die "no archive at ${dir}"
   fi
   [[ -f "$dir/Modelfile" ]] || die "no Modelfile in ${dir}"
+  # Warn (do not stop) if the model file does not even carry GGUF magic
+  # bytes: a file with no GGUF metadata cannot be loaded by ollama.
+  local mfile magic
+  mfile=$(sed -n 's/^FROM \.\/\?//p' "$dir/Modelfile" | head -n 1)
+  if [[ -n "$mfile" && -f "$dir/$mfile" ]]; then
+    [[ -s "$dir/$mfile" ]] || die "model file ${mfile} is empty; re-run to re-merge or re-download it"
+    magic=$(head -c 4 -- "$dir/$mfile" 2>/dev/null) || magic=""
+    if [[ -n "$magic" && "$magic" != "GGUF" ]]; then
+      log "warning: ${mfile} does not start with the GGUF magic bytes; without GGUF metadata, ollama load will fail"
+    fi
+  fi
   if [[ -n "$NAME" ]]; then
     name="$NAME"
   else

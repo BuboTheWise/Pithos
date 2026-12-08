@@ -6,7 +6,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PITHOS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BIN="$PITHOS_ROOT/bin/pithos"
-LIB="$PITHOS_ROOT/bin/pithos-lib.py"
+LIB="$PITHOS_ROOT/bin/pithos_lib.py"
 UPSTREAM="nomad/upstream/management_compose.yaml"
 COMPOSE="nomad/compose.yml"
 
@@ -255,7 +255,7 @@ fi
 
 # Additional check for any /home/ paths that might leak specific usernames (excluding STATE_DIR)
 if [ -f "$LIB" ]; then
-    HARDCODED_PATHS=$(grep -oE '/home/[a-z]+@?[a-z].*' "$PITHOS_ROOT/bin/pithos-lib.py" 2>/dev/null | \
+    HARDCODED_PATHS=$(grep -oE '/home/[a-z]+@?[a-z].*' "$PITHOS_ROOT/bin/pithos_lib.py" 2>/dev/null | \
                        grep -v "^STATE_DIR" | head -1 || true)
     
     if [ -n "$HARDCODED_PATHS" ]; then

@@ -220,3 +220,38 @@ def g1_install_phase(args):
     if getattr(args, "dry_run", False):
         return run_g1_dry_run(args)
     return run_g1_apply(args)
+
+
+def main(argv=None):
+    """CLI entry point: pithos_g1_checks.py [--check|--apply|--dry-run]
+    [--no-hermes] [--user USER]. Exit: 0 OK, 4 FAIL, 10 would-change (dry-run)."""
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="pithos g1",
+        description="Pithos G1: hermes install/update as user (HER-1).",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true",
+                      help="verify state (exit 0 OK / 4 FAIL)")
+    mode.add_argument("--apply", action="store_true",
+                      help="install or update hermes (exit 0 OK / 4 FAIL)")
+    mode.add_argument("--dry-run", action="store_true",
+                      help="report only (exit 0 OK / 10 would-change)")
+    parser.add_argument("--no-hermes", action="store_true",
+                        help="skip the hermes phase")
+    parser.add_argument("--user", default=None,
+                        help="target user (default: invoking user)")
+    args = parser.parse_args(argv)
+
+    if args.dry_run or not (args.check or args.apply):
+        return run_g1_dry_run(args)
+    if args.apply:
+        return run_g1_apply(args)
+    return run_g1_check(args)
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main())

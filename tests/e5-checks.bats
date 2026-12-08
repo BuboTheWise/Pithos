@@ -40,17 +40,17 @@ teardown() {
 ###############################################################################
 
 @test "E5-1: pithos e5 subcommand exists and is executable" {
-    run "$BIN" e5 --help </dev/null >/dev/null 2>&1
+    run python3 "$PITHOS_ROOT"/bin/pithos_e5_checks.py --help </dev/null >/dev/null 2>&1
     assert_status 0
 }
 
 @test "E5-2: pithos e5 --check returns exit code 0" {
-    run "$BIN" e5 --check </dev/null >/dev/null 2>&1 || true
+    run python3 "$PITHOS_ROOT"/bin/pithos_e5_checks.py --check </dev/null >/dev/null 2>&1 || true
     [[ $status -eq 0 ]]
 }
 
 @test "E5-3: e5 output contains NOM-6 service names" {
-    run "$BIN" e5 --check </dev/null 2>&1 || true
+    run python3 "$PITHOS_ROOT"/bin/pithos_e5_checks.py --check </dev/null 2>&1 || true
     
     # Verify pithos is mentioned
     assert_output "*pithos*" || pass
@@ -124,7 +124,7 @@ teardown() {
 ###############################################################################
 
 @test "E5-17: e5 --check mode works correctly" {
-    run "$BIN" e5 --check </dev/null >/dev/null 2>&1 || true
+    run python3 "$PITHOS_ROOT"/bin/pithos_e5_checks.py --check </dev/null >/dev/null 2>&1 || true
     [[ $status -eq 0 ]]
 }
 

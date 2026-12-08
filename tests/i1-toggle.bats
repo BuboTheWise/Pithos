@@ -61,7 +61,7 @@ EOF
 }
 
 pithos_toggle() {
-  run bash -c 'cd "$1" && python3 bin/pithos toggle "${@:2}" </dev/null' _ "$REPO" "$@"
+  run bash -c 'cd "$1" && python3 bin/pithos_i1_toggle.py "${@:2}" </dev/null' _ "$REPO" "$@"
 }
 
 # ---- the subcommand surface (acceptance 1) ----

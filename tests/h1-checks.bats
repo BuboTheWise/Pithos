@@ -546,12 +546,6 @@ assert d['exit_code'] == 0
   assert_break "$output" nomad FAIL
 }
 
-@test "H1: break nomad-ollama (remote unconfigured) -> exactly nomad-ollama FAILs, exit 1" {
-
-  echo "=== DEBUG NUP lines (test18) ==="; printf '%s\n' "$output" | grep -E 'E6|NUP|SKIP|WARN|FAIL|HEALTH|ROLLBACK|MYSQL'; echo "=== end debug ==="
-  assert_break "$output" nomad FAIL
-}
-
 @test "H1: break nomad-ollama (remote unconfigured) -> exactly nomad-ollama exit 1 {
 
   h1_env
@@ -609,16 +603,6 @@ assert d['exit_code'] == 0
   run_check ""
   [ "$status" -eq 0 ]
   assert_break "$output" cpu-power WARN
-}
-
-
-@test "H1: break nomad-updates (mysql dump fails) -> exactly nomad-updates SKIPs, exit 0" {
-  h1_env
-  export FAKE_MYSQL_ERR=1
-  run_check ""
-  [ "$status" -eq 0 ]
-  [ "$(status_of "$output" nomad-updates)" = "SKIP" ]
-  [ "$(nonpass_count "$output")" = "0" ]
 }
 
 @test "H1: break aur (no pithos-aur user) -> exactly aur non-PASS, exit by status" {

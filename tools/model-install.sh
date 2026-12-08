@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# gguf-ollama.sh — archive a Hugging Face GGUF and load it into Ollama.
+# model-install.sh — archive a Hugging Face GGUF and load it into Ollama.
 #
 # The archive is a plain directory of the files as published, plus SHA256SUMS
 # and a Modelfile. Copy that folder to another machine (rsync, USB). The
 # recipient checks hashes with sha256sum -c and runs ollama create -f Modelfile.
 #
-#   tools/gguf-ollama.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
-#   tools/gguf-ollama.sh archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
-#   tools/gguf-ollama.sh load ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
+#   tools/model-install.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
+#   tools/model-install.sh archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
+#   tools/model-install.sh load ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
 #
 # Archive root: $PITHOS_MODEL_ARCHIVE, or --archive, default ~/models/archive.
 # Needs curl and python3. Downloads need `hf`. Split files need llama-gguf-split.
@@ -28,7 +28,7 @@ FIT_BYTES=$((13 * 1024 * 1024 * 1024))
 
 usage() {
   cat <<'EOF'
-Usage: gguf-ollama.sh <pull|archive|load> [options] <ref-or-path>
+Usage: model-install.sh <pull|archive|load> [options] <ref-or-path>
 
   pull <org>/<repo>:<tag>     Download into the archive, merge split GGUFs,
                               write Modelfile, ollama create

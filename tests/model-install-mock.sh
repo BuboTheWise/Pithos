@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Mocked dry-run and local-file checks for tools/gguf-ollama.sh. No network.
+# Mocked dry-run and local-file checks for tools/model-install.sh. No network.
 set -euo pipefail
 
 unset GGUF_OLLAMA_FIXTURE_DIR
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$ROOT/tools/gguf-ollama.sh"
+SCRIPT="$ROOT/tools/model-install.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 

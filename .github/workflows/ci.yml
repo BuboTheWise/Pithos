@@ -94,6 +94,22 @@ jobs:
             echo "[INFO] f2-checks.bats not found in tests/"
           fi
 
+          # Check for g1-checks.bats and run it if present (HER-1 Hermes install/update)
+          if [ -f "${{ github.workspace }}/tests/g1-checks.bats" ]; then
+            echo "=== Running G1 Hermes Install/Update Tests ==="
+            bats "${{ github.workspace }}/tests/g1-checks.bats" || exit 1
+          else
+            echo "[INFO] g1-checks.bats not found in tests/"
+          fi
+
+          # Check for uninstall-checks.bats and run it if present
+          if [ -f "${{ github.workspace }}/tests/uninstall-checks.bats" ]; then
+            echo "=== Running Uninstall Tests ==="
+            bats "${{ github.workspace }}/tests/uninstall-checks.bats" || exit 1
+          else
+            echo "[INFO] uninstall-checks.bats not found in tests/"
+          fi
+
           # Check for h1-checks.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/h1-checks.bats" ]; then
             echo "=== Running H1 Framework Tests ==="

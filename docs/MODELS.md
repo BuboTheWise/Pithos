@@ -29,7 +29,7 @@ Speeds on a Pithos unit have not been recorded yet. Run [`tools/ollama-bench.sh`
 
 The archive root defaults to `~/models/archive` (`PITHOS_MODEL_ARCHIVE` or `--archive` to put it on another disk). Layout is `<org>/<repo>/` with the files as published, `SHA256SUMS`, and a `Modelfile`. A copied folder is enough: from that directory, `ollama create <name> -f Modelfile` needs no script and no network. The Modelfile uses a relative `FROM ./<file>.gguf`. Split quants are merged with `llama-gguf-split` when that tool is installed; otherwise the Modelfile says the shards still have to be merged. Qwen4 gets `RENDERER qwen4` and `PARSER qwen4`. Other families keep Ollama's defaults. `num_ctx` defaults to 65536.
 
-Sharing is copying the folder (rsync or a USB disk). The recipient runs `sha256sum -c SHA256SUMS`. Re-distribution has to follow the model's license. Most GGUFs here are Apache-2.0 or MIT. Some are not. The script saves `README.md` and `LICENSE` when `hf download` can fetch them, so the terms sit next to the weights.
+Sharing is copying the folder (rsync or a USB disk). The recipient runs `sha256sum -c SHA256SUMS`. Re-distribution has to follow the model's license. Most GGUFs here are Apache-2.0 or MIT. Some are not. The script saves `README.md` and `LICENSE` (when the repo published them) over the same plain-HTTPS download, so the terms sit next to the weights.
 
 `archive` never refuses a model for being too big for a BC-250. `pull` and `load` only warn. A quant over about 13 GiB is kept anyway so a larger offline machine (for example a 24 GB GPU box) can load it with no internet.
 
@@ -53,7 +53,7 @@ ollama create qwen3.6-35b-a3b-gguf:ud-iq2_m -f Modelfile
 
 A hand-written Modelfile still works for one file: `FROM ./<file>.gguf`, then `ollama create <name> -f Modelfile`. Qwen4 needs Ollama >= 0.40.21. After create, `ollama ps` shows the CPU/GPU split. On Qwen4, a CPU slice that is only the n-gram/engram lookup table (about 10.7 GiB) is expected; that figure is not a Pithos measurement. Compute layers on the CPU are not.
 
-The `hf` command comes from `sudo pacman -S python-huggingface-hub` or `pipx install huggingface_hub`. Split files need `llama-gguf-split` from the official llama.cpp GitHub release (the ubuntu-vulkan-x64 tarball) or the Arch llama.cpp package.
+No `python3` and no `hf` CLI are needed: the file listing is read with `curl` + `awk` and downloads are plain HTTPS. Split files need `llama-gguf-split` from the official llama.cpp GitHub release (the ubuntu-vulkan-x64 tarball) or the Arch llama.cpp package.
 
 ### How a model gets onto the tested list
 

@@ -23,7 +23,7 @@
 # HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
 NUM_CTX_SET=0
@@ -212,6 +212,218 @@ warn_fit() {
   if (( bytes > FIT_BYTES )); then
     log "warning: these weights are over about 13 GiB, so a Pithos BC-250 may not run them. The archive is kept so a larger offline machine can load them."
   fi
+}
+
+# --- metrics test (--test) ---
+# Spec: docs/specs/model-install.md, "Metrics test". The fixed prompt and the
+# field list live here, next to the profile presets. Timing comes from the
+# local HTTP API, not from scraping `ollama run --verbose`.
+TEST_API_BASE="${MODEL_INSTALL_TEST_API_BASE:-http://localhost:11434}"
+TEST_PROMPT="What is the capital of France?"
+TEST_EXPECT="Paris"
+
+# Read a single JSON field from a one-line object (the Ollama API shape).
+# String values only; use read_json_number for numbers. No jq, no python3.
+read_json_field() {
+  local field="$1" text
+  text=$(printf '%s' "${2:-}")
+  if [[ -n "${MODEL_INSTALL_TEST_JSON:-}" ]]; then
+    text=$(cat "$MODEL_INSTALL_TEST_JSON")
+  fi
+  if [[ -n "$text" ]]; then
+    local v
+    v=$(printf '%s' "$text" | sed -n "s/.*\"${field}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\\)\".*/\1/p" | head -n 1)
+    if [[ -z "$v" ]]; then
+      # Ollama reports booleans and numbers unquoted ("done":true).
+      v=$(printf '%s' "$text" | sed -n "s/.*\"${field}\"[[:space:]]*:[[:space:]]*\([A-Za-z0-9._+-]\{1,\}\).*/\1/p" | head -n 1)
+    fi
+    if [[ -n "$v" ]]; then
+      printf '%s\n' "$v"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+# Same, for numeric fields (Ollama numbers never carry quotes).
+read_json_number() {
+  local field="$1" text
+  text=$(printf '%s' "${2:-}")
+  if [[ -n "${MODEL_INSTALL_TEST_JSON:-}" ]]; then
+    text=$(cat "$MODEL_INSTALL_TEST_JSON")
+  fi
+  if [[ -n "$text" ]]; then
+    local v
+    v=$(printf '%s' "$text" | sed -n "s/.*\"${field}\"[[:space:]]*:[[:space:]]*\([-0-9.]\{1,\}\).*/\1/p" | head -n 1)
+    if [[ -n "$v" ]]; then
+      printf '%s\n' "$v"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+test_api_call() { # url body dest — POST via curl (or wget); returns curl's status.
+  local url="$1" body="$2" dest="$3"
+  local tmp rc
+  if command -v curl >/dev/null 2>&1; then
+    tmp=$(mktemp)
+    rc=0
+    curl -fsS -X POST -H 'Content-Type: application/json' -d "$body" -o "$tmp" "$url" || rc=$?
+    if [[ $rc -eq 0 ]]; then
+      mv "$tmp" "$dest"
+    else
+      rm -f "$tmp"
+    fi
+    return "$rc"
+  elif command -v wget >/dev/null 2>&1; then
+    tmp=$(mktemp)
+    rc=0
+    wget -q -O "$tmp" --post-data="$body" --header='Content-Type: application/json' "$url" || rc=$?
+    if [[ $rc -eq 0 ]]; then
+      mv "$tmp" "$dest"
+    else
+      rm -f "$tmp"
+    fi
+    return "$rc"
+  else
+    download_hint
+    return 1
+  fi
+}
+
+# Processor split and size: GET /api/ps when the local server is reachable,
+# otherwise the `ollama ps` table. Neither feeds the request URL to the file.
+test_processor_size() {
+  local name="$1" processor size
+  local psfile
+  if psfile=$(curl -fsS "$TEST_API_BASE/api/ps" 2>/dev/null); then
+    processor=$(printf '%s\n' "$psfile" | sed -n "s/.*\"name\"[[:space:]]*:[[:space:]]*\"${name}\"[[:space:]]*,\{0,2\}\"processor\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1)
+    size=$(printf '%s\n' "$psfile" | sed -n "s/.*\"name\"[[:space:]]*:[[:space:]]*\"${name}\"[[:space:]]*,\{0,2\}\"size\"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p" | head -n 1)
+  fi
+  if [[ -z "${processor:-}" || -z "${size:-}" ]]; then
+    local row
+    row=$(ollama ps 2>/dev/null | awk -v n="$name" '$1 == n { print; exit }')
+    if [[ -n "$row" ]]; then
+      size="${size:-$(printf '%s\n' "$row" | awk '{ print $2 }')}"
+      # PROCESSOR is the last column and may hold two words (e.g. "100% GPU").
+      processor="${processor:-$(printf '%s\n' "$row" | awk '{ $1 = ""; $2 = ""; sub(/^[[:space:]]+/, ""); print }')}"
+    fi
+  fi
+  # /api/ps reports bytes; the results file shows a human figure, like `ollama ps`.
+  if [[ "${size:-}" =~ ^[0-9]+$ ]]; then
+    size=$(awk -v b="$size" 'BEGIN { printf "%.1f GB", b / (1024^3) }')
+  fi
+  PROCESSOR_SPLIT="${processor:-}"
+  PROCESSOR_SIZE="${size:-}"
+}
+
+results_file_path() { # dir — unique results/<UTC-date>-<profile>.md inside the archive folder
+  local dir="$1" prof date base i=1
+  prof="${PROFILE:-unset}"
+  date=$(date -u +%Y-%m-%d)
+  mkdir -p "$dir/results"
+  base="$dir/results/${date}-${prof}.md"
+  if [[ -e "$base" ]]; then
+    while [[ -e "$dir/results/${date}-${prof}-${i}.md" ]]; do
+      i=$((i + 1))
+    done
+    base="$dir/results/${date}-${prof}-${i}.md"
+  fi
+  printf '%s\n' "$base"
+}
+
+metrics_test() { # name dir — run the probe, verify it, write the results file.
+  local name="$1" dir="$2"
+  local mf from_rel rel quant sha256 ctx ver model_ref mfname
+  mf="$dir/Modelfile"
+  from_rel=$(sed -n 's/^FROM \.\/\?//p' "$mf" | head -n 1)
+  [[ -n "$from_rel" ]] || die "cannot find the FROM line in ${mf}"
+  rel="${from_rel#./}"
+  # quant and model_ref: prefer the ref's tag (pull/load by ref); for
+  # `load <dir>` fall back to the FROM file's parent folder (unsloth layout:
+  # QUANT/file.gguf) and the recorded ollama name.
+  mfname=$(sed -n 's/^# ollama name: //p' "$mf" | head -n 1)
+  if [[ -n "${REF_TAG:-}" ]]; then
+    quant="$REF_TAG"
+  else
+    quant="${rel%/*}"
+    [[ "$quant" == "$rel" ]] && quant=""
+  fi
+  if [[ -n "${REF_REPO:-}" && -n "${REF_TAG:-}" ]]; then
+    model_ref="$REF_REPO:$REF_TAG"
+  else
+    model_ref="${mfname:-$name}"
+  fi
+  sha256=$(sums_entry "$dir" "$rel" | awk '{print $1}')
+  if [[ -z "$sha256" && -f "$dir/$rel" ]]; then
+    sha256=$(sha256sum -- "$dir/$rel" | awk '{print $1}')
+  fi
+  ctx=$(sed -n 's/^PARAMETER num_ctx //p' "$mf" | head -n 1)
+  [[ -n "$ctx" ]] || ctx="$NUM_CTX"
+  ver=$(ollama --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
+  [[ -n "$ver" ]] || die "could not read the ollama version (ollama --version)"
+  if [[ "$PROFILE" == "" ]]; then
+    local existing
+    existing=$(sed -n 's/^# profile: //p' "$mf" | head -n 1)
+    case "$existing" in
+      headless|gui) PROFILE="$existing" ;;
+    esac
+  fi
+  local body out done_val eval_count prompt_eval_count prompt_eval_duration eval_duration load_duration
+  body=$(printf '{"model":"%s","prompt":"%s","stream":false}' "$name" "$TEST_PROMPT")
+  out=$(mktemp)
+  local rc response_value
+  rc=0
+  response_value=$(test_api_call "$TEST_API_BASE/api/generate" "$body" "$out") || rc=$?
+  if [[ $rc -ne 0 ]]; then
+    log "metrics test: FAIL — the generate request did not complete (transfer exit ${rc})"
+    log "metrics test: is the local Ollama server running? Start it with \`ollama serve\`, then re-run with --test"
+    rm -f "$out"
+    die "metrics test failed: the generate request failed. The archive is kept."
+  fi
+  MODEL_INSTALL_TEST_JSON="$out"
+  done_val=$(read_json_field "done" || true)
+  response_value=$(read_json_field response || true)
+  eval_count=$(read_json_number eval_count || true)
+  prompt_eval_count=$(read_json_number prompt_eval_count || true)
+  prompt_eval_duration=$(read_json_number prompt_eval_duration || true)
+  eval_duration=$(read_json_number eval_duration || true)
+  load_duration=$(read_json_number load_duration || true)
+  rm -f "$out"
+  unset MODEL_INSTALL_TEST_JSON
+  if [[ "$done_val" != "true" ]]; then
+    die "metrics test failed: done is ${done_val:-missing} (expected true). The archive is kept."
+  fi
+  if [[ "${eval_count:-0}" -le 0 ]]; then
+    die "metrics test failed: eval_count is ${eval_count:-0} (expected > 0). The archive is kept."
+  fi
+  if [[ -z "$response_value" || "$response_value" != *"$TEST_EXPECT"* ]]; then
+    die "metrics test failed: response is empty or does not contain ${TEST_EXPECT}. The archive is kept."
+  fi
+  local eval_rate prompt_eval_rate load_ms
+  eval_rate=$(awk -v c="${eval_count:-0}" -v d="${eval_duration:-0}" 'BEGIN { if (d > 0) printf "%.1f", c / (d / 1e9); else printf "0.0" }')
+  prompt_eval_rate=$(awk -v c="${prompt_eval_count:-0}" -v d="${prompt_eval_duration:-0}" 'BEGIN { if (d > 0) printf "%.1f", c / (d / 1e9); else printf "0.0" }')
+  load_ms=$(awk -v d="${load_duration:-0}" 'BEGIN { printf "%.0f", d / 1e6 }')
+  test_processor_size "$name"
+  local dest
+  dest=$(results_file_path "$dir")
+  {
+    printf '# model-install test\n\n'
+    printf 'profile=%s\n' "${PROFILE:-unset}"
+    printf 'model_ref=%s\n' "$model_ref"
+    printf 'quant=%s\n' "$quant"
+    printf 'file_sha256=%s\n' "${sha256:-}"
+    printf 'ollama_version=%s\n' "$ver"
+    printf 'context=%s\n' "$ctx"
+    printf 'eval_rate_tok_s=%s\n' "$eval_rate"
+    printf 'prompt_eval_rate_tok_s=%s\n' "$prompt_eval_rate"
+    printf 'load_duration_ms=%s\n' "$load_ms"
+    printf 'processor=%s\n' "${PROCESSOR_SPLIT:-}"
+    printf 'size=%s\n' "${PROCESSOR_SIZE:-}"
+    printf 'note=%s\n' "$NOTE"
+  } >"$dest"
+  log "metrics test: PASS (${name}) — results: $dest"
 }
 
 validate_profile() {
@@ -894,6 +1106,9 @@ create_model() {
   if [[ "$DRY_RUN" -eq 1 ]]; then
     log "ollama-create: ${name}"
     log "ollama-run: ollama run ${name}"
+    if [[ "$TEST" -eq 1 ]]; then
+      log "metrics test: would run (dry-run — nothing written)"
+    fi
     return 0
   fi
   if ! command -v ollama >/dev/null 2>&1; then
@@ -903,6 +1118,10 @@ create_model() {
   (cd "$dir" && ollama create "$name" -f Modelfile)
   log "ollama-run: ollama run ${name}"
   next_checks "$blob"
+  # --test runs only after `ollama create` succeeds (spec "Metrics test").
+  if [[ "$TEST" -eq 1 ]]; then
+    metrics_test "$name" "$dir"
+  fi
 }
 
 cmd_archive() {

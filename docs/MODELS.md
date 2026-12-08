@@ -25,7 +25,7 @@ Speeds on a Pithos unit have not been recorded yet. Run [`tools/ollama-bench.sh`
 
 ### Archive a GGUF and load it into Ollama
 
-[`tools/gguf-ollama.sh`](../tools/gguf-ollama.sh) is `ollama pull` for Hugging Face. It keeps the published files on disk so a later load does not need the registry, and so a machine that cannot run the quant can still carry it to one that can. Spec: [Model install (with built-in archive)](specs/model-install.md).
+[`tools/model-install.sh`](../tools/model-install.sh) is `ollama pull` for Hugging Face. It keeps the published files on disk so a later load does not need the registry, and so a machine that cannot run the quant can still carry it to one that can. Spec: [Model install (with built-in archive)](specs/model-install.md).
 
 The archive root defaults to `~/models/archive` (`PITHOS_MODEL_ARCHIVE` or `--archive` to put it on another disk). Layout is `<org>/<repo>/` with the files as published, `SHA256SUMS`, and a `Modelfile`. A copied folder is enough: from that directory, `ollama create <name> -f Modelfile` needs no script and no network. The Modelfile uses a relative `FROM ./<file>.gguf`. Split quants are merged with `llama-gguf-split` when that tool is installed; otherwise the Modelfile says the shards still have to be merged. Qwen4 gets `RENDERER qwen4` and `PARSER qwen4`. Other families keep Ollama's defaults. `num_ctx` defaults to 65536.
 
@@ -35,17 +35,17 @@ Sharing is copying the folder (rsync or a USB disk). The recipient runs `sha256s
 
 ```bash
 # Single file. This is the tested headless quant.
-tools/gguf-ollama.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
+tools/model-install.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 # Split shards. Qwen4 on a BC-250 is untested.
 # UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf is 11,876,524,128 bytes.
 # UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf is 11,520,258,240 bytes.
-tools/gguf-ollama.sh pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
+tools/model-install.sh pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
 
 # Download only. The same folder can be copied to another machine.
-tools/gguf-ollama.sh archive hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
+tools/model-install.sh archive hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
-# Offline, from the copied folder (or: tools/gguf-ollama.sh load <that-directory>)
+# Offline, from the copied folder (or: tools/model-install.sh load <that-directory>)
 cd ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
 sha256sum -c SHA256SUMS
 ollama create qwen3.6-35b-a3b-gguf:ud-iq2_m -f Modelfile
@@ -149,7 +149,7 @@ These models analyze output from Suricata, Zeek, CrowdSec, Wazuh, nmap and OpenV
 
 Models get pulled, gated, relicensed or renamed. Hosting sites change their terms. A Pithos box should keep working, and keep its ability to **re-share**, even if the original download disappears.
 
-A Pithos unit is a library and a courier, not only a runner. Archive models the box cannot run (a Q4 or Q6 35B, or anything larger) so a stronger offline machine can load them later with no internet. [`tools/gguf-ollama.sh`](../tools/gguf-ollama.sh) stores each repo as plain files under `~/models/archive/<org>/<repo>/` (or any directory you pass). Copy that folder to share it.
+A Pithos unit is a library and a courier, not only a runner. Archive models the box cannot run (a Q4 or Q6 35B, or anything larger) so a stronger offline machine can load them later with no internet. [`tools/model-install.sh`](../tools/model-install.sh) stores each repo as plain files under `~/models/archive/<org>/<repo>/` (or any directory you pass). Copy that folder to share it.
 
 **For each archived model, keep:**
 

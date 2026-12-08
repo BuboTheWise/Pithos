@@ -2,7 +2,7 @@
 # Mocked dry-run and local-file checks for tools/model-install.sh. No network.
 set -euo pipefail
 
-unset GGUF_OLLAMA_FIXTURE_DIR
+unset MODEL_INSTALL_FIXTURE_DIR
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SCRIPT="$ROOT/tools/model-install.sh"
 TMP=$(mktemp -d)
@@ -81,13 +81,13 @@ export MOCK_LOG="$TMP/log"
 export MOCK_OLLAMA_VERSION="0.40.21"
 : >"$MOCK_LOG"
 
-out=$(GGUF_OLLAMA_FIXTURE_DIR="$SINGLE" \
+out=$(MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
   "$SCRIPT" --dry-run --archive "$ARCH" pull "hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M")
 printf '%s\n' "$out" | grep -q 'resolve: Qwen3.6-35B-A3B-UD-IQ2_M.gguf 32' || fail "dry-run did not resolve the single file"
 printf '%s\n' "$out" | grep -q 'ollama-run: ollama run qwen3.6-35b-a3b-gguf:ud-iq2_m' || fail "dry-run missing ollama run line"
 [[ ! -d "$ARCH" ]] || fail "dry-run created the archive"
 
-GGUF_OLLAMA_FIXTURE_DIR="$SINGLE" \
+MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
   "$SCRIPT" --archive "$ARCH" archive "unsloth/Qwen3.6-35B-A3B-GGUF:Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 MODEL="$ARCH/unsloth/Qwen3.6-35B-A3B-GGUF"
 assert_file "$MODEL/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
@@ -105,7 +105,7 @@ fi
 
 # idempotent second archive
 before=$(sha256sum "$MODEL/Qwen3.6-35B-A3B-UD-IQ2_M.gguf")
-out=$(GGUF_OLLAMA_FIXTURE_DIR="$SINGLE" \
+out=$(MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
   "$SCRIPT" --archive "$ARCH" archive "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M")
 printf '%s\n' "$out" | grep -q 'skip-download: Qwen3.6-35B-A3B-UD-IQ2_M.gguf' || fail "second archive did not skip"
 after=$(sha256sum "$MODEL/Qwen3.6-35B-A3B-UD-IQ2_M.gguf")
@@ -119,7 +119,7 @@ write_fixture "$SPLIT" \
 
 : >"$MOCK_LOG"
 export MOCK_OLLAMA_VERSION="0.40.0"
-out=$(GGUF_OLLAMA_FIXTURE_DIR="$SPLIT" \
+out=$(MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
   "$SCRIPT" --archive "$ARCH" pull "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS")
 printf '%s\n' "$out" | grep -q 'Ollama 0.40.0 is older than 0.40.21' || fail "missing Qwen4 version warning"
 printf '%s\n' "$out" | grep -q 'Qwen4 on a BC-250 is untested' || fail "missing untested note"
@@ -135,7 +135,7 @@ assert_grep "$Q4/Modelfile" '^PARSER qwen4$'
 (cd "$Q4" && sha256sum -c SHA256SUMS >/dev/null)
 
 # second pull skips download and merge
-out=$(GGUF_OLLAMA_FIXTURE_DIR="$SPLIT" \
+out=$(MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
   "$SCRIPT" --archive "$ARCH" pull "unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS")
 printf '%s\n' "$out" | grep -q 'skip-download: UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf' || fail "no skip-download"
 printf '%s\n' "$out" | grep -q 'skip-merge:' || fail "no skip-merge"
@@ -151,7 +151,7 @@ fi
 # archive of a split without the merge tool still writes a commented Modelfile
 rm -f "$MOCK/llama-gguf-split"
 ARCH2="$TMP/archive2"
-out=$(GGUF_OLLAMA_FIXTURE_DIR="$SPLIT" \
+out=$(MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
   "$SCRIPT" --archive "$ARCH2" archive "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS" 2>&1)
 Q4B="$ARCH2/unsloth/Qwen4-35B-A3B-GGUF"
 assert_grep "$Q4B/Modelfile" '^# FROM \./UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS\.gguf$'
@@ -177,8 +177,25 @@ else
 fi
 EOF
 chmod +x "$NOHF/curl"
-# PATH has ollama mock but not hf or llama-gguf-split
-if env -u GGUF_OLLAMA_FIXTURE_DIR PATH="$NOHF:/usr/bin:/bin" FIXTURE_FOR_CURL="$SINGLE" \
+# Build a PATH that has every runtime tool the script needs (coreutils,
+# python3, curl) but NOT hf, ollama, or llama-gguf-split. A bare
+# "$NOHF:/usr/bin:/bin" breaks on hosts where /usr/bin/hf or /bin/ollama
+# exist (a system huggingface_hub / ollama install): then `command -v hf`
+# succeeds, so the script runs the real `hf download` instead of printing
+# the install hint, and the "pacman hint" grep below fails.
+CLEANBIN="$TMP/nohf-bin"
+mkdir -p "$CLEANBIN"
+for d in /usr/bin /bin; do
+  for f in "$d"/*; do
+    [[ -e "$f" ]] && ln -sf "$f" "$CLEANBIN/$(basename "$f")" 2>/dev/null || true
+  done
+done
+rm -f "$CLEANBIN/hf" "$CLEANBIN/ollama" "$CLEANBIN/llama-gguf-split"
+rm -f "$CLEANBIN/curl"
+cp "$NOHF/curl" "$CLEANBIN/curl"
+chmod +x "$CLEANBIN/curl"
+# PATH is the clean dir only: no hf, no ollama, no llama-gguf-split
+if env -u MODEL_INSTALL_FIXTURE_DIR PATH="$CLEANBIN" FIXTURE_FOR_CURL="$SINGLE" \
   "$SCRIPT" --archive "$TMP/need-hf" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" >"$TMP/hf-out" 2>"$TMP/hf-err"; then
   fail "pull without hf should fail"
 fi

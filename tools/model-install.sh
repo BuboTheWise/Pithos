@@ -52,17 +52,17 @@ EOF
 }
 
 die() {
-  printf 'gguf-ollama: %s\n' "$*" >&2
+  printf 'model-install: %s\n' "$*" >&2
   exit 1
 }
 
 log() {
-  printf 'gguf-ollama: %s\n' "$*"
+  printf 'model-install: %s\n' "$*"
 }
 
 hf_hint() {
   cat >&2 <<'EOF'
-gguf-ollama: `hf` is not on PATH. Install Hugging Face Hub, then retry:
+model-install: `hf` is not on PATH. Install Hugging Face Hub, then retry:
   sudo pacman -S python-huggingface-hub
 or:
   pipx install huggingface_hub
@@ -72,7 +72,7 @@ EOF
 
 split_hint() {
   cat >&2 <<'EOF'
-gguf-ollama: `llama-gguf-split` is not on PATH.
+model-install: `llama-gguf-split` is not on PATH.
 Ollama needs one GGUF. Merge the shards with: llama-gguf-split --merge <first-shard> <output>
 Get the binary from the official llama.cpp GitHub releases
 (https://github.com/ggml-org/llama.cpp/releases). The ubuntu-vulkan-x64
@@ -160,7 +160,7 @@ warn_fit() {
 next_checks() {
   local blob="$1"
   cat <<'EOF'
-gguf-ollama: next checks:
+model-install: next checks:
   ollama ps
 The PROCESSOR column is the CPU/GPU split. Compute layers on the CPU are not what you want.
 EOF
@@ -171,11 +171,11 @@ EOF
 
 fetch_json() {
   local url="$1" out="$2"
-  if [[ -n "${GGUF_OLLAMA_FIXTURE_DIR:-}" ]]; then
+  if [[ -n "${MODEL_INSTALL_FIXTURE_DIR:-}" ]]; then
     if [[ "$url" == *"/tree/"* ]]; then
-      cp "$GGUF_OLLAMA_FIXTURE_DIR/tree.json" "$out"
+      cp "$MODEL_INSTALL_FIXTURE_DIR/tree.json" "$out"
     else
-      cp "$GGUF_OLLAMA_FIXTURE_DIR/model.json" "$out"
+      cp "$MODEL_INSTALL_FIXTURE_DIR/model.json" "$out"
     fi
     return 0
   fi
@@ -354,7 +354,7 @@ download_one() {
     return 0
   fi
   mkdir -p "$(dirname "$dest")"
-  if [[ -n "${GGUF_OLLAMA_FIXTURE_DIR:-}" ]]; then
+  if [[ -n "${MODEL_INSTALL_FIXTURE_DIR:-}" ]]; then
     : >"$dest"
     if [[ "$expect" -gt 0 ]]; then
       truncate -s "$expect" "$dest"
@@ -375,7 +375,7 @@ download_one() {
 copy_sidecars() {
   local repo="$1" dir="$2" name
   [[ "$DRY_RUN" -eq 1 ]] && return 0
-  [[ -n "${GGUF_OLLAMA_FIXTURE_DIR:-}" ]] && return 0
+  [[ -n "${MODEL_INSTALL_FIXTURE_DIR:-}" ]] && return 0
   command -v hf >/dev/null 2>&1 || return 0
   for name in README.md LICENSE LICENSE.md; do
     if [[ -f "$dir/$name" ]]; then

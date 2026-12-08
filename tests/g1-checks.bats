@@ -162,7 +162,7 @@ OUTER
 }
 
 @test "opsec: G1 files carry no real names, paths, or stray emails" {
-  # (?<=\A| )(?<!FIXTURE)(?=[^F])/hom[e]/ ensures we match bare /home/ only, not fixture-relative /FIXTURE/home/
-  run grep -RnP 'stefa[n]@|PithosTheWis[e]|(?<=\A| )(?!FIXTURE)/the/literal/home/path/' "$REPO_DIR/bin/pithos_g1_checks.py" "$REPO_DIR/tests/g1-checks.bats"
+  # guard: bare home-dir prefixes in G1 files must be absent (fixture paths live under $FIXTURE)
+  run grep -RnP 'stefa[n]@|PithosTheWis[e]|(?<=\A| )(?!FIXTURE)/hom[e]/' "$REPO_DIR/bin/pithos_g1_checks.py" "$REPO_DIR/tests/g1-checks.bats"
   [ "$status" -eq 1 ]
 }

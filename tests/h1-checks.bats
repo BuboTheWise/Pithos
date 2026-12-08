@@ -314,6 +314,8 @@ run_check() {
     output=$(cd "$REPO" && python3 bin/pithos_h1_checks.py $1 </dev/null 2>&1) || status=$?
   else
     output=$(cd "$REPO" && python3 bin/pithos_h1_checks.py </dev/null 2>&1) || status=$?
+  fi
+}
 
 run_check() { # $1 = optional extra flags for `pithos check`
   cd "$REPO"
@@ -623,6 +625,7 @@ assert d['exit_code'] == 0
   h1_env
   export FAKE_AUR_NOUSER=1
   run_check ""
+}
 
 @test "H1: break nomad-updates (mysql dump fails) -> exactly nomad-updates WARN, exit 0" {
   h1_env
@@ -674,6 +677,7 @@ assert d['exit_code'] == 0
   echo "$output" | grep -qE "^Summary: 18 pass, 0 fail, 0 warn, 6 skip \(total 24\)"
   [ "$(nonpass_count "$output")" = "0" ]
   [ "$(echo "$output" | grep -cE "^\s*#?\s*\[[^]]+\] SKIP ")" -ge 6 ]
+}
 
 @test "H1: --no-nomad/--no-governor/--no-hermes/--no-acpi-fix -> flagged slices SKIP, rest PASS, exit 0" {
   h1_env

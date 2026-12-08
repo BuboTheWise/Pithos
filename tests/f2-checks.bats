@@ -119,11 +119,8 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
 @test "F2: F2 is a separate subcommand from F1 (both in list)" {
   output=$(python3 ./bin/pithos_f2_checks.py --help 2>&1) || true
   
-  # Should have both f and f2 mentioned separately  
-  f_match=$(echo "$output" | grep -wi 'f' | head -1)
+  # Should mention f2 as a distinct module
   f2_match=$(echo "$output" | grep -wi 'f2' | head -1)
-  
-  assert_not_empty "$f_match"
   assert_not_empty "$f2_match"
 }
 

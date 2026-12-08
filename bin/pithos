@@ -60,6 +60,10 @@ def parse_args():
                            help="Use this as the data directory instead of /var/lib/pithos")
     p_install.add_argument("--content-disk", type=str, default=None,
                            help="Mount a content disk via fstab entry (UUID-based)")
+    p_install.add_argument("--no-hermes", action="store_true",
+                           help="Skip the Hermes install phase (PITHOS_HERMES=no)")
+    p_install.add_argument("--user", type=str, default=None,
+                           help="Target user for the Hermes phase (default: $SUDO_USER)")
 
     # check
     p_check = subparsers.add_parser("check", help="Check Pithos convergence state")
@@ -175,9 +179,14 @@ def _run_install(args):
         results.append(ollama_result)
     
     # Step 3: Hermes profile update
-    print("[INSTALL] Updating Hermes profiles...")
-    hermes_result = _run_hermes_update(step_engine)
-    results.append(hermes_result)
+    if getattr(args, "no_hermes", False):
+        print("[INSTALL] Skipping Hermes update (--no-hermes / PITHOS_HERMES=no)")
+        results.append(StepResult("hermes", "SKIP", "--no-hermes"))
+    else:
+        user = getattr(args, "user", None) or os.environ.get("SUDO_USER")
+        print(f"[INSTALL] Updating Hermes profiles (user: {user or 'unknown'})...")
+        hermes_result = _run_hermes_update(step_engine, user=user)
+        results.append(hermes_result)
     
     # Step 4: NUP sequence (NOMAD updates hold status)
     print("[INSTALL] Completing NUP sequence...")

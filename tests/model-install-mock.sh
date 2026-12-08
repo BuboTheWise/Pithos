@@ -323,7 +323,7 @@ assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 
 # --version and --help work standalone (empty cwd)
 out=$(cd /tmp && "$SCRIPT" --version)
-[[ "$out" == "model-install 1.1.0" ]] || fail "--version: got: $out"
+[[ "$out" == "model-install 1.2.0" ]] || fail "--version: got: $out"
 out=$(cd /tmp && "$SCRIPT" --help)
 for word in pull archive load "Reference format" "--profile" "--test" "--archive" "Dependencies" "raw.githubusercontent.com"; do
   printf '%s\n' "$out" | grep -qF -- "$word" || fail "--help missing: $word"
@@ -451,5 +451,161 @@ done
 out=$(MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
   "$SCRIPT" --dry-run --archive "$TMP/e4" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" --test --note "ollama only")
 [[ -n "$out" ]] || fail "pull --test should pass validation"
+
+# --- MI-4: idempotency (spec L218-224, acceptance 9) ---
+
+MI4_REF="unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M"
+
+# counting curl mock: logs every invocation, then serves the fixture
+counting_curl() {
+  local bin="$1"
+  cat >"$bin/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"${MI_CURL_LOG:?}"
+out="${@: -1}"
+url="${@: -3:1}"
+fix="${FIXTURE_FOR_CURL:?}"
+if [[ "$url" == */tree/* ]]; then cp "$fix/tree.json" "$out"; exit 0; fi
+printf '%s' 'model-file-content' >"$out"
+EOF
+  chmod +x "$bin/curl"
+}
+
+# (a) complete, verified archive -> re-run makes zero network calls (spec L221)
+build_bin "$TMP/bin-mi4a"
+counting_curl "$TMP/bin-mi4a"
+export MI_CURL_LOG="$TMP/mi4a-curl.log"
+: >"$MI_CURL_LOG"
+if ! env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4a" FIXTURE_FOR_CURL="$VFIX" \
+  "$SCRIPT" --archive "$TMP/mi4a" pull "$MI4_REF" 2>"$TMP/mi4a-r1-err"; then
+  cat "$TMP/mi4a-r1-err"; fail "MI4a: first pull should succeed"
+fi
+AM="$TMP/mi4a/unsloth/Qwen3.6-35B-A3B-GGUF"
+assert_file "$AM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+(cd "$AM" && sha256sum -c SHA256SUMS >/dev/null)
+n1=$(wc -l <"$MI_CURL_LOG")
+[[ "$n1" -ge 1 ]] || fail "MI4a: first pull should use the network (got $n1 calls)"
+: >"$MI_CURL_LOG"
+if ! out=$(env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4a" FIXTURE_FOR_CURL="$VFIX" \
+  "$SCRIPT" --archive "$TMP/mi4a" pull "$MI4_REF" 2>&1); then
+  printf '%s\n' "$out"; fail "MI4a: second pull should succeed offline"
+fi
+n2=$(wc -l <"$MI_CURL_LOG")
+[[ "$n2" -eq 0 ]] || { cat "$MI_CURL_LOG"; fail "MI4a: second pull made $n2 network call(s)"; }
+printf '%s\n' "$out" | grep -q 'offline: local archive passed SHA256SUMS' || fail "MI4a: missing offline message"
+printf '%s\n' "$out" | grep -q 'skip-download: Qwen3.6-35B-A3B-UD-IQ2_M.gguf' || fail "MI4a: missing skip-download"
+printf 'MI4(a) ok: verified archive re-runs with zero network calls\n'
+
+# (b) truncated file with size-only match -> refused, names the file, no network
+MB="$TMP/mi4b/unsloth/Qwen3.6-35B-A3B-GGUF"
+mkdir -p "$MB"
+head -c 18 /dev/zero | tr '\0' 'x' >"$MB/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+good=$(printf '%s' 'model-file-content' | sha256sum | awk '{print $1}')
+printf '%s  %s\n' "$good" "Qwen3.6-35B-A3B-UD-IQ2_M.gguf" >"$MB/SHA256SUMS"
+printf 'FROM ./Qwen3.6-35B-A3B-UD-IQ2_M.gguf\n# ollama name: qwen3.6-35b-a3b-gguf:ud-iq2_m\n' >"$MB/Modelfile"
+: >"$MI_CURL_LOG"
+if out=$(env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4a" FIXTURE_FOR_CURL="$VFIX" \
+  "$SCRIPT" --archive "$TMP/mi4b" pull "$MI4_REF" 2>&1); then
+  printf '%s\n' "$out"; fail "MI4b: corrupt archive should be refused"
+fi
+printf '%s\n' "$out" | grep -q 'Qwen3.6-35B-A3B-UD-IQ2_M.gguf: FAILED' || fail "MI4b: missing sha256sum -c FAILED line"
+printf '%s\n' "$out" | grep -q 'corrupt or truncated' || fail "MI4b: error must say corrupt or truncated"
+[[ -s "$MI_CURL_LOG" ]] && { cat "$MI_CURL_LOG"; fail "MI4b: refused run must not touch the network"; }
+printf 'MI4(b) ok: size-matching but corrupted file refused (sha256sum -c FAILED)\n'
+
+# (c) sha mismatch with no Modelfile -> listing allowed, file refused by name
+MC="$TMP/mi4c/unsloth/Qwen3.6-35B-A3B-GGUF"
+mkdir -p "$MC"
+head -c 18 /dev/zero | tr '\0' 'x' >"$MC/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+printf '%s  %s\n' "$good" "Qwen3.6-35B-A3B-UD-IQ2_M.gguf" >"$MC/SHA256SUMS"
+: >"$MI_CURL_LOG"
+if out=$(env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4a" FIXTURE_FOR_CURL="$VFIX" \
+  "$SCRIPT" --archive "$TMP/mi4c" pull "$MI4_REF" 2>&1); then
+  printf '%s\n' "$out"; fail "MI4c: mismatched file should be refused"
+fi
+printf '%s\n' "$out" | grep -q 'Qwen3.6-35B-A3B-UD-IQ2_M.gguf' || fail "MI4c: error must name the file"
+printf '%s\n' "$out" | grep -q 'corrupt or truncated' || fail "MI4c: error must say corrupt or truncated"
+n=$(wc -l <"$MI_CURL_LOG")
+[[ "$n" -eq 1 ]] || fail "MI4c: expected exactly the listing call, got $n"
+printf 'MI4(c) ok: sha mismatch refused, naming the file\n'
+
+# (d) .part present -> never recorded in SHA256SUMS; resume completes
+build_bin "$TMP/bin-mi4d"
+cat >"$TMP/bin-mi4d/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"${MI_CURL_LOG:?}"
+out="${@: -1}"
+url="${@: -3:1}"
+fix="${FIXTURE_FOR_CURL:?}"
+if [[ "$url" == */tree/* ]]; then cp "$fix/tree.json" "$out"; exit 0; fi
+if [[ -e "$out" ]]; then printf '%s' 'PART2' >>"$out"; else printf '%s' 'PART1' >"$out"; exit 1; fi
+EOF
+chmod +x "$TMP/bin-mi4d/curl"
+MD="$TMP/mi4d/unsloth/Qwen3.6-35B-A3B-GGUF"
+env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4d" FIXTURE_FOR_CURL="$RFIX" \
+  "$SCRIPT" --archive "$TMP/mi4d" pull "$MI4_REF" 2>"$TMP/mi4d-r1-err" || true
+assert_file "$MD/Qwen3.6-35B-A3B-UD-IQ2_M.gguf.part"
+[[ ! -e "$MD/Qwen3.6-35B-A3B-UD-IQ2_M.gguf" ]] || fail "MI4d: partial pass left a final file"
+if [[ -f "$MD/SHA256SUMS" ]]; then
+  grep -q '\.part' "$MD/SHA256SUMS" && fail "MI4d: .part recorded in SHA256SUMS"
+fi
+env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4d" FIXTURE_FOR_CURL="$RFIX" \
+  "$SCRIPT" --archive "$TMP/mi4d" pull "$MI4_REF" 2>"$TMP/mi4d-r2-err" \
+  || { cat "$TMP/mi4d-r2-err"; fail "MI4d: resume should complete"; }
+assert_file "$MD/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+[[ ! -e "$MD/Qwen3.6-35B-A3B-UD-IQ2_M.gguf.part" ]] || fail "MI4d: .part should be renamed to final"
+grep -q '\.part' "$MD/SHA256SUMS" && fail "MI4d: .part recorded in SHA256SUMS"
+(cd "$MD" && sha256sum -c SHA256SUMS >/dev/null)
+printf 'MI4(d) ok: .part never recorded in SHA256SUMS; resume completes\n'
+
+# (e) an existing valid merged file is never re-merged (spec L224)
+build_bin "$TMP/bin-mi4e"
+cat >"$TMP/bin-mi4e/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"${MI_CURL_LOG:?}"
+out="${@: -1}"
+url="${@: -3:1}"
+fix="${FIXTURE_FOR_CURL:?}"
+if [[ "$url" == */tree/* ]]; then cp "$fix/tree.json" "$out"; exit 0; fi
+base="${url##*/}"
+size=$(awk -v b="$base" 'BEGIN{RS="\\}\\,"} index($0,b){ if (match($0, /"size":[0-9]+/)) { print substr($0, RSTART+7, RLENGTH-7); exit } }' "$fix/tree.json")
+head -c "$size" /dev/zero >"$out"
+EOF
+chmod +x "$TMP/bin-mi4e/curl"
+cat >"$TMP/bin-mi4e/llama-gguf-split" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"${MI_SPLIT_LOG:?}"
+out=""
+for arg in "$@"; do out="$arg"; done
+printf 'merged\n' >"$out"
+EOF
+chmod +x "$TMP/bin-mi4e/llama-gguf-split"
+export MI_SPLIT_LOG="$TMP/mi4e-split.log"
+: >"$MI_CURL_LOG"; : >"$MI_SPLIT_LOG"
+Q4REF="unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS"
+if ! env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4e" FIXTURE_FOR_CURL="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi4e" pull "$Q4REF" 2>"$TMP/mi4e-r1-err"; then
+  cat "$TMP/mi4e-r1-err"; fail "MI4e: first split pull should succeed"
+fi
+EM="$TMP/mi4e/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ2_XXS"
+assert_file "$EM/Qwen4-35B-A3B-UD-IQ2_XXS.gguf"
+n=$(wc -l <"$MI_SPLIT_LOG")
+[[ "$n" -eq 1 ]] || fail "MI4e: expected exactly one merge on first pull, got $n"
+: >"$MI_CURL_LOG"; : >"$MI_SPLIT_LOG"
+if ! out=$(env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4e" FIXTURE_FOR_CURL="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi4e" pull "$Q4REF" 2>&1); then
+  printf '%s\n' "$out"; fail "MI4e: second split pull should succeed offline"
+fi
+n=$(wc -l <"$MI_SPLIT_LOG")
+[[ "$n" -eq 0 ]] || { cat "$MI_SPLIT_LOG"; fail "MI4e: valid merged file was re-merged"; }
+n2=$(wc -l <"$MI_CURL_LOG")
+[[ "$n2" -eq 0 ]] || fail "MI4e: second pull made $n2 network call(s)"
+printf 'MI4(e) ok: valid merged file not re-merged; zero network on re-run\n'
+
+unset MI_CURL_LOG MI_SPLIT_LOG
 
 printf 'ok\n'

@@ -323,7 +323,7 @@ assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 
 # --version and --help work standalone (empty cwd)
 out=$(cd /tmp && "$SCRIPT" --version)
-[[ "$out" == "model-install 1.4.0" ]] || fail "--version: got: $out"
+[[ "$out" == "model-install 1.5.0" ]] || fail "--version: got: $out"
 out=$(cd /tmp && "$SCRIPT" --help)
 for word in pull archive load "Reference format" "--profile" "--test" "--archive" "Dependencies" "raw.githubusercontent.com"; do
   printf '%s\n' "$out" | grep -qF -- "$word" || fail "--help missing: $word"
@@ -867,5 +867,117 @@ grep -q 'Paris' "$TMP/m6d-err" || fail "MI6d: error should name the expected ans
 grep -q 'archive is kept' "$TMP/m6d-err" || fail "MI6d: error should say the archive is kept"
 [[ ! -e "$M6D/$MI6_MODEL_DIR/results" ]] || fail "MI6d: no results file on failure"
 printf 'MI6(d) ok: wrong answer fails the test, archive kept\n'
+
+# --- MI-7: full error-case table coverage (spec "Error cases") ---
+# Each test below maps to one row of the spec error table.
+
+# (a) Repo not found (404): stops, names the repo, hints to check it
+mkdir -p "$TMP/t7a-bin"
+cp -a "$MOCK/ollama" "$TMP/t7a-bin/"
+cat >"$TMP/t7a-bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf 'curl: (22) The requested URL returned error: 404\n' >&2
+exit 22
+EOF
+chmod +x "$TMP/t7a-bin/curl"
+if out=$(PATH="$TMP/t7a-bin:$PATH" \
+  "$SCRIPT" --archive "$TMP/m7a" pull "unsloth/NoSuchRepo-404:Q4_K_M" 2>"$TMP/m7a-err"); then
+  fail "MI7a: a 404 repo should stop"
+fi
+grep -q 'could not list' "$TMP/m7a-err" || fail "MI7a: error should report the failed listing"
+grep -q 'huggingface.co/api/models/unsloth/NoSuchRepo-404' "$TMP/m7a-err" || fail "MI7a: error should name the repo in the URL"
+[[ ! -d "$TMP/m7a/unsloth/NoSuchRepo-404" ]] || fail "MI7a: no archive folder on a 404"
+printf 'MI7(a) ok: repo 404 stops, names the repo\n'
+
+# (b) ollama not on PATH: pull stops with the exact create command; the
+# archive is kept and a re-run after installing ollama completes it.
+# Clean bin dir (like the no-curl test): /usr/bin may have a real ollama.
+NODEL2="$TMP/t7b-bin"
+mkdir -p "$NODEL2"
+for f in /usr/bin/*; do
+  [[ -e "$f" ]] && ln -sf "$f" "$NODEL2/${f##*/}" 2>/dev/null || true
+done
+rm -f "$NODEL2/ollama"
+if out=$(env PATH="$NODEL2" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/m7b" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/m7b-err"); then
+  fail "MI7b: pull without ollama should stop"
+fi
+grep -q 'ollama is not on PATH' "$TMP/m7b-err" || fail "MI7b: error should say ollama is missing"
+grep -q 'ollama create qwen3.6-35b-a3b-gguf:ud-iq2_m -f Modelfile' "$TMP/m7b-err" || fail "MI7b: error should give the create command"
+assert_file "$TMP/m7b/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+assert_file "$TMP/m7b/unsloth/Qwen3.6-35B-A3B-GGUF/Modelfile"
+MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/m7b" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" >/dev/null \
+  || fail "MI7b: re-run with ollama present should complete"
+printf 'MI7(b) ok: pull without ollama stops; archive kept; re-run works\n'
+
+# (c) Insufficient disk space: stops BEFORE the download, names the
+# folder and both numbers (v1)
+mkdir -p "$TMP/t7c-bin"
+cp -a "$MOCK/ollama" "$TMP/t7c-bin/"
+cat >"$TMP/t7c-bin/df" <<'EOF'
+#!/usr/bin/env bash
+printf '0\n'
+EOF
+chmod +x "$TMP/t7c-bin/df"
+if out=$(PATH="$TMP/t7c-bin:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/m7c" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/m7c-err"); then
+  fail "MI7c: insufficient disk space should stop before the download"
+fi
+grep -q 'not enough disk space' "$TMP/m7c-err" || fail "MI7c: error should name the problem"
+grep -q 'unsloth/Qwen3.6-35B-A3B-GGUF' "$TMP/m7c-err" || fail "MI7c: error should name the archive folder"
+grep -q 'GiB' "$TMP/m7c-err" || fail "MI7c: error should give both numbers in GiB"
+[[ ! -f "$TMP/m7c/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf" ]] \
+  || fail "MI7c: no download may have started when space is short"
+printf 'MI7(c) ok: insufficient disk space stops before download\n'
+
+# (d) Fit warning: one line, non-fatal, on pull (and load); not on archive
+FIXBIG="$TMP/fix-big"
+write_fixture "$FIXBIG" \
+  '[{"path":"Qwen3.6-35B-A3B-UD-IQ2_M.gguf","size":21474836480,"type":"file"}]' \
+  '{"sha":"abc123","cardData":{"license":"apache-2.0"}}'
+out=$(MODEL_INSTALL_FIXTURE_DIR="$FIXBIG" \
+  "$SCRIPT" --archive "$TMP/m7d" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M") \
+  || fail "MI7d: the fit warning must not stop the pull"
+printf '%s\n' "$out" | grep -q 'over about 13 GiB' || fail "MI7d: pull should warn about the BC-250"
+printf '%s\n' "$out" | grep -q 'may not run them' || fail "MI7d: warning should say the box may not run them"
+assert_file "$TMP/m7d/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+out=$(MODEL_INSTALL_FIXTURE_DIR="$FIXBIG" \
+  "$SCRIPT" --archive "$TMP/m7d2" archive "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M") \
+  || fail "MI7d: the fit warning must not stop the archive"
+if printf '%s\n' "$out" | grep -q 'over about 13 GiB'; then
+  fail "MI7d: archive has no ollama load — no fit warning there"
+fi
+printf 'MI7(d) ok: fit warning on pull (non-fatal), silent on archive\n'
+
+# (e) load against a folder with no Modelfile: not an archive folder
+mkdir -p "$TMP/m7e/unsloth/Repo"
+printf 'x' >"$TMP/m7e/unsloth/Repo/model.gguf"
+if out=$(MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/m7e" load "$TMP/m7e/unsloth/Repo" 2>"$TMP/m7e-err"); then
+  fail "MI7e: load without a Modelfile should stop"
+fi
+grep -q 'no Modelfile' "$TMP/m7e-err" || fail "MI7e: error should name the missing Modelfile"
+grep -q 'not an archive folder' "$TMP/m7e-err" || fail "MI7e: error should say it is not an archive folder"
+printf 'MI7(e) ok: load without Modelfile stops\n'
+
+# (f) --test failure: eval_count is 0/missing — the test fails, archive kept
+GNOEC="$TMP/gen-noevalcount.json"
+printf '{"model":"%s","response":"The capital of France is Paris.","done":true}\n' \
+  "qwen3.6-35b-a3b-gguf:ud-iq2_m" >"$GNOEC"
+mkdir -p "$TMP/t7f-bin"
+cp -a "$MOCK/ollama" "$TMP/t7f-bin/"
+mi6_curl_ok "$TMP/t7f-bin/curl"
+if out=$(PATH="$TMP/t7f-bin:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  MODEL_INSTALL_TEST_JSON="$GNOEC" MODEL_INSTALL_PS_JSON="$PSOK" \
+  "$SCRIPT" --archive "$TMP/m7f" --test --note "no eval_count" \
+  pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/m7f-err"); then
+  fail "MI7f: eval_count=0 must fail the metrics test"
+fi
+grep -q 'eval_count is 0' "$TMP/m7f-err" || fail "MI7f: error should report eval_count"
+grep -q 'The archive is kept' "$TMP/m7f-err" || fail "MI7f: error should say the archive is kept"
+assert_file "$TMP/m7f/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+[[ ! -e "$TMP/m7f/unsloth/Qwen3.6-35B-A3B-GGUF/results" ]] || fail "MI7f: no results file when eval_count=0"
+printf 'MI7(f) ok: eval_count=0 fails the test, archive kept\n'
 
 printf 'ok\n'

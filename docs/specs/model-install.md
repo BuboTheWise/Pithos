@@ -36,7 +36,7 @@ Both profiles are 16 GB shared-memory BC-250 boards.
 | Profile | Setup | Baseline today |
 |---|---|---|
 | Desktop profile | GUI plus model | `qwen3.5:9b`, 6.7 GB in use |
-| Headless profile (Glaux) | No desktop, model only, Arch Linux with Ollama | Qwen3.6-35B-A3B UD-IQ2_M, 12 GB in use, 64k context |
+| Headless profile (`<profile>`) | No desktop, model only, Arch Linux with Ollama | Qwen3.6-35B-A3B UD-IQ2_M, 12 GB in use, 64k context |
 
 Weights plus KV cache have to stay under roughly 13 GiB, less with a desktop running. The tool uses ~13 GiB only for a one-line fit warning on local loads.
 
@@ -132,7 +132,7 @@ ollama create <name> -f Modelfile
 
 | Profile | Matches | Preset lines | Note in the Modelfile |
 |---|---|---|---|
-| `headless` | Headless profile (Glaux): no desktop | `PARAMETER num_ctx 65536` | `# profile: headless` |
+| `headless` | Headless profile (`<profile>`): no desktop | `PARAMETER num_ctx 65536` | `# profile: headless` |
 | `gui` | Desktop profile (Bubo): GUI plus model | `PARAMETER num_ctx 65536` | `# profile: gui` and `# shares memory with the desktop` |
 
 Both presets use the same context. The gui line is a reminder that the desktop is using the same 16 GB, not a different context size. `--num-ctx` replaces `num_ctx` when it is also passed. Family `RENDERER` and `PARSER` lines are unchanged.
@@ -280,7 +280,7 @@ A results file has no hostname, username, or path, so it can be committed.
 
 1. Copy `results/<date>-<profile>.md` from the archive folder into the repo at `docs/results/<model>/<date>-<profile>.md`.
 2. Open a pull request with that file. Do not commit weights.
-3. `docs/MODELS.md` keeps a tested-models table per reference profile, built from those files. Desktop/gui is Bubo. Headless is Glaux.
+|3. `docs/MODELS.md` keeps a tested-models table per reference profile, built from those files. Desktop/gui is Bubo. Headless is `<profile>`.
 
 The tool does not push to the repo. Publishing is a copy and a pull request.
 
@@ -365,9 +365,9 @@ Rules:
 - Keep the model card and license in the folder when available, so a recipient has the terms with no internet.
 - The project does not commit weights to the repo and does not host models.
 
-## First use case: Glaux installs the Qwen4 test model (acceptance test #1)
+## First use case: `<profile>` installs the Qwen4 test model (acceptance test #1)
 
-Glaux is the headless-profile BC-250 workhorse: Arch Linux, Ollama, currently running `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`. The first real test is to download just the script onto Glaux and use it to install the Qwen4 test model, `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ2_XXS. Installing archives the shards as part of the job. The sequence also runs `archive` on its own first, to show that subcommand.
+`<profile>` is the headless-profile BC-250 workhorse: Arch Linux, Ollama, currently running `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`. The first real test is to download just the script onto `<profile>` and use it to install the Qwen4 test model, `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ2_XXS. Installing archives the shards as part of the job. The sequence also runs `archive` on its own first, to show that subcommand.
 
 **What is needed**
 
@@ -440,7 +440,7 @@ Step 4 skips the downloads from step 3 and goes straight to the merge. When the 
 7. Record for the open question on Qwen4 memory: the PROCESSOR split, memory in use, and prompt and generation tok/s in the results file. Those tok/s match what `ollama run --verbose` prints. These are observations, not pass/fail.
 8. `--profile headless --test` writes `results/<YYYY-MM-DD>-headless.md` in the model folder. The file has every required key, `profile=headless`, and no hostname, username, or path. That file is the first one to publish under `docs/results/`.
 
-**Disk note:** if Glaux does not have about 47 GB free, `--delete-shards` is not the answer, because it removes the archival copy. Free space, or use another disk as the archive root (`--archive` or `$PITHOS_MODEL_ARCHIVE`).
+**Disk note:** if `<profile>` does not have about 47 GB free, `--delete-shards` is not the answer, because it removes the archival copy. Free space, or use another disk as the archive root (`--archive` or `$PITHOS_MODEL_ARCHIVE`).
 
 ## Worked examples
 
@@ -456,7 +456,7 @@ Step 4 skips the downloads from step 3 and goes straight to the merge. When the 
 
 ### Split file: Qwen4-35B-A3B UD-IQ2_XXS (untested on a BC-250)
 
-The full standalone sequence for this model on Glaux, with pass criteria, is in [First use case](#first-use-case-glaux-installs-the-qwen4-test-model-acceptance-test-1).
+The full standalone sequence for this model on `<profile>`, with pass criteria, is in [First use case](#first-use-case-<profile>-installs-the-qwen4-test-model-acceptance-test-1).
 
 ```fish
 <tool> archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
@@ -498,7 +498,7 @@ ollama create qwen4:35b-a3b -f Modelfile
 
 Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file listings (v1: `tests/gguf-ollama-mock.sh`). Real-file tests run by hand on a Linux box with Ollama.
 
-1. **First use case (Glaux, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-glaux-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto Glaux, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` with `--name qwen4:35b-a3b --profile headless --test`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows `qwen4:35b-a3b`; `ollama ps` shows it loaded; `--test` exits 0 and `/api/generate` returns `done` true, `eval_count` greater than 0, and a non-empty response containing `Paris`, with `eval_rate_tok_s` recorded; an offline re-run of `load` succeeds; `results/<date>-headless.md` has the required keys and no hostname, username, or path.
+1. **First use case (<profile>, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-glaux-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto <profile>, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` with `--name qwen4:35b-a3b --profile headless --test`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows `qwen4:35b-a3b`; `ollama ps` shows it loaded; `--test` exits 0 and `/api/generate` returns `done` true, `eval_count` greater than 0, and a non-empty response containing `Paris`, with `eval_rate_tok_s` recorded; an offline re-run of `load` succeeds; `results/<date>-headless.md` has the required keys and no hostname, username, or path.
 2. **Ref parsing:** `hf.co/org/repo:TAG`, `org/repo:TAG`, and a `huggingface.co` URL all resolve to the same files.
 3. **Tag resolution:** a quant tag, a quant subfolder and an exact `.gguf` name each select the right file or split set. Ambiguous and unknown tags stop and list candidates.
 4. **Single-file archive:** `archive unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` creates `unsloth/Qwen3.6-35B-A3B-GGUF/` with the GGUF, `SHA256SUMS`, `Modelfile`, and does not call `ollama create`. `sha256sum -c SHA256SUMS` passes.

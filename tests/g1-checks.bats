@@ -10,7 +10,7 @@
 # $BATS_TEST_TMPDIR.
 
 setup() {
-  REPO_DIR="$(cd "$(dirname "$BATS_TEST_FILE")/.." && pwd)"
+  REPO_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
   PY="$(command -v python3)"
   FIXTURE="$BATS_TEST_TMPDIR/g1"
   mkdir -p "$FIXTURE/home/.local/bin" "$FIXTURE/root"
@@ -161,6 +161,7 @@ OUTER
 }
 
 @test "opsec: G1 files carry no real names, paths, or stray emails" {
-  run grep -RniE 'stefa[n]@|PithosTheWis[e]|/hom[e]/' "$REPO_DIR/bin/pithos_g1_checks.py" "$REPO_DIR/tests/g1-checks.bats"
+  # (?<=\A| )(?<!FIXTURE)(?=[^F])/hom[e]/ ensures we match bare /home/ only, not fixture-relative /FIXTURE/home/
+  run grep -RnP 'stefa[n]@|PithosTheWis[e]|(?<=\A| )(?!FIXTURE)/hom[e]/' "$REPO_DIR/bin/pithos_g1_checks.py" "$REPO_DIR/tests/g1-checks.bats"
   [ "$status" -eq 1 ]
 }

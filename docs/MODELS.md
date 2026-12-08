@@ -63,12 +63,12 @@ The `hf` command comes from `sudo pacman -S python-huggingface-hub` or `pipx ins
 
 ### Results by reference profile
 
-Speed and `ollama ps` numbers for the two reference profiles come from result files under `docs/results/<model>/`, produced by `--test` on the [model install tool](specs/model-install.md) and added by pull request. Desktop/gui is Bubo. Headless is Glaux. Copy the result file in. Do not commit weights.
+|Speed and `ollama ps` numbers for the two reference profiles come from result files under `docs/results/<model>/`, produced by `--test` on the [model install tool](specs/model-install.md) and added by pull request. Desktop/gui is Bubo. Headless is `<profile>`. Copy the result file in. Do not commit weights.
 
 | Profile | Who | Published result |
 |---|---|---|
 | `gui` (desktop) | Bubo | none yet |
-| `headless` | Glaux | none yet |
+| `headless` | `<profile>` | none yet |
 
 ## Untested
 

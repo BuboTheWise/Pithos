@@ -208,10 +208,8 @@ fi
 # neither curl nor wget: stop with install hints for both (MI-3 success #4)
 NODEL="$TMP/no-curl-wget"
 mkdir -p "$NODEL"
-for d in /usr/bin /bin; do
-  for f in "$d"/*; do
-    [[ -e "$f" ]] && ln -sf "$f" "$NODEL/$(basename "$f")" 2>/dev/null || true
-  done
+for f in /usr/bin/*; do
+  [[ -e "$f" ]] && ln -sf "$f" "$NODEL/${f##*/}" 2>/dev/null || true
 done
 rm -f "$NODEL/hf" "$NODEL/curl" "$NODEL/wget" "$NODEL/ollama" "$NODEL/llama-gguf-split"
 if env -u MODEL_INSTALL_FIXTURE_DIR PATH="$NODEL" \

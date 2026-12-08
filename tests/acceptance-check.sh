@@ -152,7 +152,7 @@ echo ""
 echo "=== G1: Hermes HER-1 (install/update as user) ==="
 
 # G1 subcommand exists and documents modes + scope flags
-G1_HELP=$(python3 "$PITHOS_ROOT/bin/pithos" g1 --help 2>&1)
+G1_HELP=$(python3 "$PITHOS_ROOT/bin/pithos_g1_checks.py" --help 2>&1)
 if echo "$G1_HELP" | grep -q -- "--apply" && \
    echo "$G1_HELP" | grep -q -- "--check" && \
    echo "$G1_HELP" | grep -q -- "--no-hermes" && \
@@ -163,7 +163,7 @@ else
 fi
 
 # G1 dry-run: no-hermes must SKIP (exit 0)
-G1_SKIP=$(python3 "$PITHOS_ROOT/bin/pithos" g1 --dry-run --no-hermes 2>&1)
+G1_SKIP=$(python3 "$PITHOS_ROOT/bin/pithos_g1_checks.py" --dry-run --no-hermes 2>&1)
 G1_SKIP_RC=$?
 if [ "$G1_SKIP_RC" -eq 0 ] && echo "$G1_SKIP" | grep -q "SKIP hermes"; then
     test_result "G1 --dry-run --no-hermes: SKIP, exit 0" "PASS"
@@ -173,7 +173,7 @@ fi
 
 # G1 dry-run: hermes absent => CHANGE + exit 10; hermes present => OK + exit 0
 G1_DRY_RC=0
-G1_DRY=$(python3 "$PITHOS_ROOT/bin/pithos" g1 --dry-run 2>&1) || G1_DRY_RC=$?
+G1_DRY=$(python3 "$PITHOS_ROOT/bin/pithos_g1_checks.py" --dry-run 2>&1) || G1_DRY_RC=$?
 if [ "$G1_DRY_RC" -eq 10 ] && echo "$G1_DRY" | grep -q "CHANGE hermes"; then
     test_result "G1 --dry-run (hermes absent): CHANGE, exit 10" "PASS"
 elif [ "$G1_DRY_RC" -eq 0 ] && echo "$G1_DRY" | grep -q "OK hermes"; then

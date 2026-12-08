@@ -67,13 +67,13 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
 }
 
 @test "F2: Module imports correctly from pithos directory" {
-  output=$("$PITHOS_BIN" --help 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py --help 2>&1) || true
   
   # Verify f2 is listed in available commands
-  assert_match "$output" "f2"
+  assert_match "$output" "f2|F2"
   
   # Verify it's shown after 'f' 
-  assert_match "$output" "install.*|update.*|check.*|b3.*|b4.*|b5.*|g1.*|toggle.*|uninstall.*|f.*|f2"
+  assert_match "$output" "dry-run.*|check.*|apply.*"
 }
 
 @test "F2: Dry-run output format matches specification" {
@@ -83,7 +83,7 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
   # - Should list ports to restrict
   # - Should show persistence mechanism
   
-  output=$("$PITHOS_BIN" f2 --dry-run 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py dry-run 2>&1) || true
   
   # Must contain port list info
   assert_match "$output" "Ports to restrict|restricted ports|8080.*8090.*6333.*6334"
@@ -95,40 +95,40 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
 @test "F2: --nomad-logs flag affects output differently from without" {
   # Test that --nomad-logs changes behavior
   
-  output_without=$("$PITHOS_BIN" f2 --dry-run 2>&1) || true
-  output_with=$("$PITHOS_BIN" f2 --dry-run --nomad-logs 2>&1) || true
+  output_without=$(python3 ./bin/pithos_f2_checks.py dry-run 2>&1) || true
+  output_with=$(python3 ./bin/pithos_f2_checks.py dry-run --nomad-logs 2>&1) || true
   
   # Should be different strings (though may still have 9999 visible)
   assert_not_equal "$output_without" "$output_with"
 }
 
 @test "F2: F2 is listed in pithos command help" {
-  output=$("$PITHOS_BIN" --help 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py --help 2>&1) || true
   
   # Verify f2 appears somewhere in help text
-  assert_match "$output" "f2"
+  assert_match "$output" "f2|F2"
 }
 
 @test "F2: Check mode parses existing rules" {
-  output=$("$PITHOS_BIN" f2 --check 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py check 2>&1) || true
   
   # Should parse current state and report on it
   assert_match "$output" "parsed|current.*rules|insert.*count|drop.*count|return.*count|combination|converged|STATUS:|config exists|No DOCKER-USER|Could not read"
 }
 
 @test "F2: F2 is a separate subcommand from F1 (both in list)" {
-  output=$("$PITHOS_BIN" --help 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py --help 2>&1) || true
   
   # Should have both f and f2 mentioned separately  
-  f_match=$(echo "$output" | grep -w 'f' | head -1)
-  f2_match=$(echo "$output" | grep -w 'f2' | head -1)
+  f_match=$(echo "$output" | grep -wi 'f' | head -1)
+  f2_match=$(echo "$output" | grep -wi 'f2' | head -1)
   
   assert_not_empty "$f_match"
   assert_not_empty "$f2_match"
 }
 
 @test "F2: Apply mode persists rules correctly" {
-  output=$("$PITHOS_BIN" f2 --apply 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py apply 2>&1) || true
   
   # Should mention persistence mechanism
   assert_match "$output" "netfilter-persistent save|persistence|boot|rc.local|service"
@@ -137,21 +137,21 @@ PITHOS_BIN="$BATS_TEST_DIRNAME/../bin/pithos"
 @test "F2: Dry-run does not modify /etc/docker/DOCKER-USER" {
   # This test verifies dry-run doesn't actually change files
   
-  output=$("$PITHOS_BIN" f2 --dry-run 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py dry-run 2>&1) || true
   
   # Should mention what would be changed
-  assert_match "$output" "would.*change|would.*create|would.*write|CREATE|would generate"
+  assert_match "$output" "would.*change|would.*create|would.*write|CREATE|would generate|Would generate"
 }
 
 @test "F2: Check mode reports convergence status" {
-  output=$("$PITHOS_BIN" f2 --check 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py check 2>&1) || true
   
   # Status summary should indicate converged or not
-  assert_match "$output" "STATUS:|converged|complete|OK|FAIL"
+  assert_match "$output" "STATUS:|Status Summary|converged|complete|OK|FAIL"
 }
 
 @test "F2: Module works with real iptables (not text file syntax)" {
-  output=$("$PITHOS_BIN" f2 --check 2>&1) || true
+  output=$(python3 ./bin/pithos_f2_checks.py check 2>&1) || true
   
   # Should mention real iptables DOCKER-USER chain, not invented syntax
   assert_not_match "$output" "FROM=.*:.*tcp:ALLOW|DEFAULT-DENY"

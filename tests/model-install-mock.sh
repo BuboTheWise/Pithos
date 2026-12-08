@@ -188,10 +188,8 @@ chmod +x "$NOHF/curl"
 # from $MOCK so the post-download `ollama create` step is deterministic.
 CLEANBIN="$TMP/nohf-bin"
 mkdir -p "$CLEANBIN"
-for d in /usr/bin /bin; do
-  for f in "$d"/*; do
-    [[ -e "$f" ]] && ln -sf "$f" "$CLEANBIN/$(basename "$f")" 2>/dev/null || true
-  done
+for f in /usr/bin/*; do
+  [[ -e "$f" ]] && ln -sf "$f" "$CLEANBIN/${f##*/}" 2>/dev/null || true
 done
 rm -f "$CLEANBIN/hf" "$CLEANBIN/curl" "$CLEANBIN/ollama" "$CLEANBIN/llama-gguf-split"
 ln -sf "$NOHF/curl" "$CLEANBIN/curl"
@@ -220,9 +218,108 @@ if env -u MODEL_INSTALL_FIXTURE_DIR PATH="$NODEL" \
   "$SCRIPT" --archive "$TMP/need-dl" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/need-dl-err"; then
   fail "pull without curl and wget should stop"
 fi
-grep -q 'neither `curl` nor `wget`' "$TMP/need-dl-err" || fail "missing no-downloader hint"
+grep -q 'neither .curl. nor .wget.' "$TMP/need-dl-err" || fail "missing no-downloader hint"
 grep -q 'pacman -S curl' "$TMP/need-dl-err" || fail "missing curl install hint"
 grep -q 'pacman -S wget' "$TMP/need-dl-err" || fail "missing wget install hint"
+
+# --- MI-3: lfs.oid verification + .part resume (acceptance: verify, .part) ---
+
+# Build a clean-bin PATH (no python3, no hf) with the system tools + the mocked
+# ollama; the caller then overwrites $bin/curl with a test fake.
+build_bin() {
+  local bin="$1" f
+  mkdir -p "$bin"
+  for f in /usr/bin/*; do
+    [[ -e "$f" ]] && ln -sf "$f" "$bin/${f##*/}" 2>/dev/null || true
+  done
+  rm -f "$bin/hf" "$bin/python3" "$bin/python" "$bin/ollama" "$bin/llama-gguf-split"
+  rm -f "$bin/curl" "$bin/wget"   # caller installs a fake curl in their place
+  ln -sf "$MOCK/ollama" "$bin/ollama"
+}
+
+# (1) lfs.oid MATCH: the download is verified against lfs.oid, renamed to final,
+# .part is gone, and it records a good SHA256SUMS entry.
+VFIX="$TMP/fix-verify"
+write_fixture "$VFIX" \
+  '[{"path":"Qwen3.6-35B-A3B-UD-IQ2_M.gguf","size":18,"type":"file","lfs":{"oid":"1435f99ccfb2306ec9510dcda791805169bc4fdd9e8d939bd94959fde6977398","size":18,"pointerSize":135}}]' \
+  '{"sha":"abc123","cardData":{"license":"apache-2.0"}}'
+build_bin "$TMP/bin-match"
+cat >"$TMP/bin-match/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+out="${@: -1}"
+url="${@: -3:1}"
+fix="${FIXTURE_FOR_CURL:?}"
+if [[ "$url" == */tree/* ]]; then cp "$fix/tree.json" "$out"; exit 0; fi
+printf '%s' 'model-file-content' >"$out"
+EOF
+chmod +x "$TMP/bin-match/curl"
+if ! out=$(env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-match" FIXTURE_FOR_CURL="$VFIX" \
+  "$SCRIPT" --archive "$TMP/verify-match" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/verify-match-err"); then
+  cat "$TMP/verify-match-err"; fail "lfs.oid match pull should succeed"
+fi
+VM="$TMP/verify-match/unsloth/Qwen3.6-35B-A3B-GGUF"
+assert_file "$VM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+[[ ! -e "$VM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf.part" ]] || fail "match: .part should be renamed to final"
+(cd "$VM" && sha256sum -c SHA256SUMS >/dev/null)
+
+# (2) lfs.oid MISMATCH: verified hash differs from lfs.oid -> stop, name the file,
+# delete the .part, leave no final file.
+MFIX="$TMP/fix-mismatch"
+write_fixture "$MFIX" \
+  '[{"path":"Qwen3.6-35B-A3B-UD-IQ2_M.gguf","size":18,"type":"file","lfs":{"oid":"0000000000000000000000000000000000000000000000000000000000000000","size":18,"pointerSize":135}}]' \
+  '{"sha":"abc123"}'
+build_bin "$TMP/bin-mismatch"
+cat >"$TMP/bin-mismatch/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+out="${@: -1}"
+url="${@: -3:1}"
+fix="${FIXTURE_FOR_CURL:?}"
+if [[ "$url" == */tree/* ]]; then cp "$fix/tree.json" "$out"; exit 0; fi
+printf '%s' 'model-file-content' >"$out"
+EOF
+chmod +x "$TMP/bin-mismatch/curl"
+if env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mismatch" FIXTURE_FOR_CURL="$MFIX" \
+  "$SCRIPT" --archive "$TMP/verify-mismatch" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/verify-mismatch-err"; then
+  fail "lfs.oid mismatch should stop"
+fi
+VM2="$TMP/verify-mismatch/unsloth/Qwen3.6-35B-A3B-GGUF"
+[[ ! -e "$VM2/Qwen3.6-35B-A3B-UD-IQ2_M.gguf" ]] || fail "mismatch must not leave a final file"
+[[ ! -e "$VM2/Qwen3.6-35B-A3B-UD-IQ2_M.gguf.part" ]] || fail "mismatch .part should be deleted"
+grep -q 'Qwen3.6-35B-A3B-UD-IQ2_M.gguf' "$TMP/verify-mismatch-err" || fail "mismatch must name the file"
+grep -q 'lfs.oid is 0000' "$TMP/verify-mismatch-err" || fail "mismatch must show the lfs.oid"
+
+# (3) resume from .part: first pass leaves a partial .part and stops; second pass
+# resumes and the combined file verifies against lfs.oid.
+RFIX="$TMP/fix-resume"
+write_fixture "$RFIX" \
+  '[{"path":"Qwen3.6-35B-A3B-UD-IQ2_M.gguf","size":10,"type":"file","lfs":{"oid":"efe8741ae515a0e140e6b0e8e49085c8c6d16b60cdab231e1d378b0f03fb6345","size":10,"pointerSize":135}}]' \
+  '{"sha":"abc123"}'
+build_bin "$TMP/bin-resume"
+cat >"$TMP/bin-resume/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+out="${@: -1}"
+url="${@: -3:1}"
+fix="${FIXTURE_FOR_CURL:?}"
+if [[ "$url" == */tree/* ]]; then cp "$fix/tree.json" "$out"; exit 0; fi
+if [[ -e "$out" ]]; then printf '%s' 'PART2' >>"$out"; else printf '%s' 'PART1' >"$out"; exit 1; fi
+EOF
+chmod +x "$TMP/bin-resume/curl"
+ARCH3="$TMP/verify-resume"
+env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-resume" FIXTURE_FOR_CURL="$RFIX" \
+  "$SCRIPT" --archive "$ARCH3" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/resume1-err" || true
+RM="$ARCH3/unsloth/Qwen3.6-35B-A3B-GGUF"
+if [[ ! -f "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf" ]]; then
+  [[ -e "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf.part" ]] || { cat "$TMP/resume1-err"; fail "resume: expected a partial .part after first pass"; }
+  env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-resume" FIXTURE_FOR_CURL="$RFIX" \
+    "$SCRIPT" --archive "$ARCH3" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/resume2-err" \
+    || { cat "$TMP/resume2-err"; fail "resume: second pass should complete the download"; }
+fi
+assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+[[ ! -e "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf.part" ]] || fail "resume .part should be renamed to final"
+(cd "$RM" && sha256sum -c SHA256SUMS >/dev/null)
 
 # --- MI-2: CLI surface ---
 

@@ -13,8 +13,9 @@
 #   ./model-install.sh load ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
 #
 # Archive root: --archive, or $PITHOS_MODEL_ARCHIVE, default ~/models/archive.
-# Needs curl (or wget) and python3 (v1 listing); downloads use `hf` in v1.
-# Split files need llama-gguf-split.
+# Needs bash, awk, curl (or wget), and sha256sum. The Hugging Face file
+# listing is read with curl + awk (no python3); downloads use curl over plain
+# HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
 VERSION="1.1.0"
@@ -33,8 +34,6 @@ DELETE_SHARDS=0
 CMD=""
 REFS=()
 FIT_BYTES=$((13 * 1024 * 1024 * 1024))
-
-DOWNLOAD_URL="https://raw.githubusercontent.com/BuboTheWise/Pithos/main/tools/model-install.sh"
 
 usage() {
   cat <<'EOF'
@@ -80,11 +79,11 @@ Options:
   --version           Print the version
 
 Dependencies:
-  bash (4+), curl or wget, sha256sum — required
-  python3 — v1 reads the HF file listing with it
-  hf — downloads (v1); optional per spec, curl/wget target
+  bash (4+), awk, curl or wget, sha256sum — required
   ollama — pull and load only (Qwen4 needs >= 0.40.21)
   llama-gguf-split — split quants only (merge shards)
+  No python3, no `hf` CLI: the listing is read with curl + awk and downloads
+  use curl (or wget) over plain HTTPS.
 
 Archive root:
   First of: --archive, $PITHOS_MODEL_ARCHIVE, ~/models/archive.
@@ -104,13 +103,12 @@ log() {
   printf 'model-install: %s\n' "$*"
 }
 
-hf_hint() {
+download_hint() {
   cat >&2 <<'EOF'
-model-install: `hf` is not on PATH. Install Hugging Face Hub, then retry:
-  sudo pacman -S python-huggingface-hub
-or:
-  pipx install huggingface_hub
-The download command is `hf`.
+model-install: neither `curl` nor `wget` is on PATH. Install one, then retry:
+  curl  (Arch: sudo pacman -S curl   | Debian/Ubuntu: sudo apt install curl)
+  wget  (Arch: sudo pacman -S wget   | Debian/Ubuntu: sudo apt install wget)
+The script lists the repo and downloads over plain HTTPS with whichever is present.
 EOF
 }
 
@@ -243,6 +241,19 @@ EOF
   fi
 }
 
+fetch_to() { # url dest — one-shot plain-HTTPS download with curl (or wget).
+  local url="$1" dest="$2"
+  mkdir -p "$(dirname "$dest")"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$url" -o "$dest"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$dest" "$url"
+  else
+    download_hint
+    return 1
+  fi
+}
+
 fetch_json() {
   local url="$1" out="$2"
   if [[ -n "${MODEL_INSTALL_FIXTURE_DIR:-}" ]]; then
@@ -253,149 +264,218 @@ fetch_json() {
     fi
     return 0
   fi
-  command -v curl >/dev/null 2>&1 || die "curl is required to read the Hugging Face file list"
-  curl -fsSL "$url" -o "$out" || die "could not list ${url}"
+  fetch_to "$url" "$out" || die "could not list ${url}"
 }
 
+# --- parse the HF tree JSON (public /tree/ endpoint) with awk; no python3 ---
+# Emits TSV: path<TAB>size<TAB>oid. LFS files carry lfs.oid (the upstream
+# SHA256 we verify against); non-LFS files may carry a top-level oid. We prefer
+# lfs.oid, then top-level oid, then blank (no upstream hash to verify against).
+parse_tree_json() {
+  awk '
+    { s = s $0 "\n" }
+    END {
+      n = split(s, parts, /},/)
+      for (i = 1; i <= n; i++) {
+        o = parts[i]
+        if (o !~ /"type"[ \t\r\n]*:[ \t\r\n]*"file"/) continue
+        path=""; size=""; oid=""
+        if (match(o, /"path"[ \t\r\n]*:[ \t\r\n]*"([^"\\]*)"/, m)) path=m[1]
+        if (match(o, /"lfs"[ \t\r\n]*:[ \t\r\n]*\{[^}]*"oid"[ \t\r\n]*:[ \t\r\n]*"([0-9a-fA-F]+)"/, m)) oid=m[1]
+        if (oid=="" && match(o, /"oid"[ \t\r\n]*:[ \t\r\n]*"([0-9a-fA-F]+)"/, m)) oid=m[1]
+        if (match(o, /"size"[ \t\r\n]*:[ \t\r\n]*([0-9]+)[,}]/, m)) size=m[1]
+        if (path=="") continue
+        if (size=="") size="0"
+        printf "%s\t%s\t%s\n", path, size, oid
+      }
+    }
+  ' "$1"
+}
+
+# Pick which GGUF(s) to fetch for a tag, in the spec's 4 orders:
+#   1 exact filename (ends in .gguf)   2 folder match
+#   3 exact_name                        4 loose
+# Split sets: select the whole set; if a shard is missing, stop and name it.
+# Reads a TSV (path<TAB>size<TAB>oid) into arrays; emits the selected TSV.
+# Returns 0 on success, 2 on no/ambiguous match, 3 on an incomplete split set.
+pick_ggufs() {
+  local tag="$1"
+  local -a P=() S=() O=()
+  local path size oid
+  while IFS=$'\t' read -r path size oid; do
+    [[ -n "$path" ]] || continue
+    P+=("$path"); S+=("$size"); O+=("${oid:-}")
+  done
+  local -a UP=() US=() UO=()
+  local i
+  for i in "${!P[@]}"; do
+    local blc="${P[$i]##*/}"; blc="${blc,,}"
+    if [[ "$blc" == *.gguf ]]; then
+      UP+=("${P[$i]}"); US+=("${S[$i]}"); UO+=("${O[$i]}")
+    fi
+  done
+  local m=${#UP[@]}
+  if (( m == 0 )); then
+    printf 'model-install: no GGUF matched %s\n' "$tag" >&2
+    local u
+    for u in "${!P[@]}"; do printf '  %s\n' "${P[$u]}" >&2; done
+    return 2
+  fi
+  local tag_l="${tag,,}"
+  local -a LB=() SP=() ST=() OPRE=() OTOT=()
+  for i in "${!UP[@]}"; do
+    local b="${UP[$i]##*/}"; local olc="${b,,}"
+    LB+=("$olc")
+    if [[ "$olc" =~ ^(.*)-([0-9]{5})-of-([0-9]{5})\.gguf$ ]]; then
+      SP+=("${BASH_REMATCH[1]}"); ST+=("${BASH_REMATCH[3]}")
+      OPRE+=("${b:0:$(( ${#b} - 20 ))}"); OTOT+=("${BASH_REMATCH[3]}")
+    else
+      SP+=(""); ST+=(""); OPRE+=(""); OTOT+=("")
+    fi
+  done
+  emit(){ printf '%s\t%s\t%s\n' "${UP[$1]}" "${US[$1]}" "${UO[$1]}"; }
+  emit_fam(){
+    local f0="$1"
+    if [[ -z "${SP[$f0]}" ]]; then emit "$f0"; return 0; fi
+    local d0="${UP[$f0]%/*}"; [[ "$d0" == "${UP[$f0]}" ]] && d0=""
+    local -a have=()
+    local j di
+    for j in "${!UP[@]}"; do
+      if [[ -n "${SP[$j]}" && "${SP[$j]}" == "${SP[$f0]}" && "${ST[$j]}" == "${ST[$f0]}" ]]; then
+        di="${UP[$j]%/*}"; [[ "$di" == "${UP[$j]}" ]] && di=""
+        [[ "$di" == "$d0" ]] && have+=("${LB[$j]}")
+      fi
+    done
+    local -a missing=()
+    local x z found h
+    for ((x=1; x<=10#${ST[$f0]}; x++)); do
+      z=$(printf '%05d' "$x"); found=0
+      for h in "${have[@]}"; do
+        if [[ "$h" =~ ^.*-([0-9]{5})-of-[0-9]{5}\.gguf$ ]] && [[ "${BASH_REMATCH[1]}" == "$z" ]]; then
+          found=1; break
+        fi
+      done
+      (( found )) || missing+=("$d0/${OPRE[$f0]}-$z-of-${OTOT[$f0]}.gguf")
+    done
+    if (( ${#missing[@]} > 0 )); then
+      printf 'model-install: incomplete split set for %s; missing from the listing:\n' "${UP[$f0]}" >&2
+      local mm
+      for mm in "${missing[@]}"; do printf '  %s\n' "$mm" >&2; done
+      return 3
+    fi
+    for j in "${!UP[@]}"; do
+      if [[ -n "${SP[$j]}" && "${SP[$j]}" == "${SP[$f0]}" && "${ST[$j]}" == "${ST[$f0]}" ]]; then
+        di="${UP[$j]%/*}"; [[ "$di" == "${UP[$j]}" ]] && di=""
+        [[ "$di" == "$d0" ]] && emit "$j"
+      fi
+    done
+    return 0
+  }
+  local rc=0
+  # 1) exact filename
+  if [[ "$tag_l" == *.gguf ]]; then
+    local -a hits=()
+    for i in "${!UP[@]}"; do
+      if [[ "${UP[$i]}",,, == "$tag_l" || "${LB[$i]}" == "$tag_l" ]]; then hits+=("$i"); fi
+    done
+    if (( ${#hits[@]} == 1 )); then
+      emit_fam "${hits[0]}"; return $?
+    fi
+    if (( ${#hits[@]} > 1 )); then
+      printf 'model-install: filename match for %s was %d file(s)\n' "$tag" "${#hits[@]}" >&2
+      local h
+      for h in "${hits[@]}"; do printf '  %s\n' "${UP[$h]}" >&2; done
+      return 2
+    fi
+  fi
+  # 2) folder match
+  local -A fk=()
+  local -a order=()
+  for i in "${!UP[@]}"; do
+    local f="${UP[$i]%/*}"; [[ "$f" == "${UP[$i]}" ]] && f=""
+    local IFS=/
+    local comp
+    for comp in $f; do
+      if [[ "${comp,,}" == "$tag_l" ]]; then
+        local key
+        if [[ -n "${SP[$i]}" ]]; then key="split:${SP[$i]}:${ST[$i]}"; else key="solo:${UP[$i]}"; fi
+        if [[ -z "${fk[$key]:-}" ]]; then fk[$key]=1; order+=("$i"); fi
+        break
+      fi
+    done
+    IFS=$' \t\n'
+  done
+  if (( ${#order[@]} > 0 )); then
+    local o
+    local emitted=0
+    for o in "${order[@]}"; do
+      rc=0
+      emit_fam "$o" || rc=$?
+      if (( rc != 0 )); then return "$rc"; fi
+      emitted=1
+    done
+    if (( emitted == 0 )); then emit_fam "${order[0]}"; fi
+    return 0
+  fi
+  # 3) exact_name
+  local -A en=()
+  local -a eno=()
+  for i in "${!UP[@]}"; do
+    local ok=0
+    if [[ "${LB[$i]}" == "$tag_l.gguf" || "${LB[$i]}" == *-"$tag_l.gguf" ]]; then ok=1; fi
+    if [[ -n "${SP[$i]}" && "${SP[$i]}" == *-"$tag_l" ]]; then ok=1; fi
+    if (( ok )); then
+      local key
+      if [[ -n "${SP[$i]}" ]]; then key="split:${SP[$i]}:${ST[$i]}"; else key="solo:${UP[$i]}"; fi
+      if [[ -z "${en[$key]:-}" ]]; then en[$key]=1; eno+=("$i"); fi
+    fi
+  done
+  if (( ${#eno[@]} == 1 )); then
+    emit_fam "${eno[0]}"; return $?
+  fi
+  if (( ${#eno[@]} > 1 )); then
+    printf 'model-install: ambiguous quant %s\n' "$tag" >&2
+    local e
+    for e in "${eno[@]}"; do printf '  %s\n' "${UP[$e]}" >&2; done
+    return 2
+  fi
+  # 4) loose
+  local -A ls=()
+  local -a lso=()
+  for i in "${!UP[@]}"; do
+    if [[ "${LB[$i]}" == *"$tag_l"* ]]; then
+      local key
+      if [[ -n "${SP[$i]}" ]]; then key="split:${SP[$i]}:${ST[$i]}"; else key="solo:${UP[$i]}"; fi
+      if [[ -z "${ls[$key]:-}" ]]; then ls[$key]=1; lso+=("$i"); fi
+    fi
+  done
+  if (( ${#lso[@]} == 1 )); then
+    emit_fam "${lso[0]}"; return $?
+  fi
+  if (( ${#lso[@]} > 1 )); then
+    printf 'model-install: ambiguous quant %s\n' "$tag" >&2
+    local l
+    for l in "${lso[@]}"; do printf '  %s\n' "${UP[$l]}" >&2; done
+    return 2
+  fi
+  printf 'model-install: no GGUF matched %s\n' "$tag" >&2
+  for u in "${!UP[@]}"; do printf '  %s\n' "${UP[$u]}" >&2; done
+  return 2
+}
+
+# Drive the whole listing+selection path: fetch (or fixture) the tree JSON,
+# parse it with awk (no python3), then pick the GGUF(s). Emits the selected
+# TSV (path<TAB>size<TAB>oid) on stdout.
 select_ggufs() {
-  command -v python3 >/dev/null 2>&1 || die "python3 is required to read the Hugging Face file list"
-  python3 - "$1" "$2" <<'PY'
-import json, os, re, sys
-tree_path, tag = sys.argv[1], sys.argv[2]
-raw = json.load(open(tree_path, encoding="utf-8"))
-if isinstance(raw, dict):
-    raw = raw.get("siblings") or raw.get("files") or []
-ggufs = []
-for item in raw:
-    if not isinstance(item, dict):
-        continue
-    path = item.get("path") or item.get("rfilename") or ""
-    if item.get("type") not in (None, "file"):
-        continue
-    if not str(path).lower().endswith(".gguf"):
-        continue
-    size = item.get("size")
-    if size is None:
-        size = (item.get("lfs") or {}).get("size") or 0
-    ggufs.append((str(path), int(size)))
-
-SPLIT = re.compile(r"^(?P<pre>.*)-(?P<idx>\d{5})-of-(?P<tot>\d{5})\.gguf$", re.I)
-
-def family_key(path):
-    m = SPLIT.match(os.path.basename(path))
-    if not m:
-        return None
-    return (os.path.dirname(path), m.group("pre"), m.group("tot"))
-
-def expand(path):
-    key = family_key(path)
-    if key is None:
-        return [(p, s) for p, s in ggufs if p == path]
-    group = sorted((p, s) for p, s in ggufs if family_key(p) == key)
-    idxs = set(int(SPLIT.match(os.path.basename(p)).group("idx")) for p, _s in group)
-    total = int(key[2])
-    missing = [w for w in range(1, total + 1) if w not in idxs]
-    if missing:
-        sys.stderr.write("incomplete split set for %s; missing from the listing:\n" % path)
-        for w in missing:
-            sys.stderr.write("  %s\n" % os.path.join(key[0], "%s-%05d-of-%05d.gguf" % (key[1], w, total)))
-        sys.exit(3)
-    return group
-
-def emit(group):
-    for p, s in group:
-        sys.stdout.write("%s\t%s\n" % (p, s))
-
-def uniq(seq):
-    out = []
-    for item in seq:
-        if item not in out:
-            out.append(item)
-    return out
-
-tag_l = tag.lower()
-if tag_l.endswith(".gguf"):
-    hits = []
-    for p, _s in ggufs:
-        base = os.path.basename(p)
-        if p == tag or base == tag or p.lower() == tag_l or base.lower() == tag_l:
-            hits.append(p)
-    hits = uniq(hits)
-    if len(hits) != 1:
-        sys.stderr.write("filename match for %s was %d file(s)\n" % (tag, len(hits)))
-        for h in hits:
-            sys.stderr.write("  %s\n" % h)
-        sys.exit(2)
-    emit(expand(hits[0]))
-    sys.exit(0)
-
-folder = [(p, s) for p, s in ggufs if any(part.lower() == tag_l for part in p.split("/")[:-1])]
-if folder:
-    fams = {}
-    for p, _s in folder:
-        k = family_key(p)
-        if k is not None:
-            fams.setdefault(k, set()).add(int(SPLIT.match(os.path.basename(p)).group("idx")))
-    bad = []
-    for k, idxs in fams.items():
-        total = int(k[2])
-        for w in range(1, total + 1):
-            if w not in idxs:
-                bad.append(os.path.join(k[0], "%s-%05d-of-%05d.gguf" % (k[1], w, total)))
-    if bad:
-        sys.stderr.write("incomplete split set in %s; missing from the listing:\n" % folder[0][0])
-        for b in bad:
-            sys.stderr.write("  %s\n" % b)
-        sys.exit(3)
-    emit(sorted(folder))
-    sys.exit(0)
-
-def exact_name(path):
-    base = os.path.basename(path)
-    bl = base.lower()
-    if bl == tag_l + ".gguf" or bl.endswith("-" + tag_l + ".gguf"):
-        return True
-    m = SPLIT.match(base)
-    return bool(m and m.group("pre").lower().endswith("-" + tag_l))
-
-seen = set()
-exact = []
-for p, _s in ggufs:
-    if not exact_name(p):
-        continue
-    key = family_key(p) or ("single", p)
-    if key in seen:
-        continue
-    seen.add(key)
-    exact.append(p)
-if len(exact) == 1:
-    emit(expand(exact[0]))
-    sys.exit(0)
-if len(exact) > 1:
-    sys.stderr.write("ambiguous quant %s\n" % tag)
-    for p in exact:
-        sys.stderr.write("  %s\n" % p)
-    sys.exit(2)
-
-seen = set()
-loose = []
-for p, _s in ggufs:
-    if tag_l not in os.path.basename(p).lower():
-        continue
-    key = family_key(p) or ("single", p)
-    if key in seen:
-        continue
-    seen.add(key)
-    loose.append(p)
-if len(loose) == 1:
-    emit(expand(loose[0]))
-    sys.exit(0)
-sys.stderr.write("no GGUF matched %s\n" % tag)
-for p, _s in ggufs:
-    sys.stderr.write("  %s\n" % p)
-sys.exit(2)
-PY
+  local tree="$1" tag="$2" tsv
+  if ! tsv=$(parse_tree_json "$tree" 2>/dev/null) || [[ -z "$tsv" ]]; then
+    die "could not parse the Hugging Face file list (${tree})"
+  fi
+  local rc=0
+  pick_ggufs "$tag" <<<"$tsv" || rc=$?
+  return "$rc"
 }
+
 
 file_size() {
   stat -c '%s' "$1"
@@ -432,7 +512,8 @@ sum_ok() {
 }
 
 download_one() {
-  local repo="$1" rel="$2" expect="$3" dir dest
+  local repo="$1" rel="$2" expect="$3" oid="${4:-}"
+  local dir dest
   dir=$(repo_dir "$repo")
   dest="$dir/$rel"
   if [[ -f "$dest" && "$expect" -gt 0 && "$(file_size "$dest")" -eq "$expect" ]]; then
@@ -447,17 +528,14 @@ download_one() {
     return 0
   fi
   mkdir -p "$(dirname "$dest")"
-  if [[ -n "${MODEL_INSTALL_FIXTURE_DIR:-}" ]]; then
+  local fixture_download=1
+  [[ -z "${MODEL_INSTALL_FIXTURE_DIR:-}" ]] && fixture_download=0
+  [[ -n "${MODEL_INSTALL_FORCE_REAL_DOWNLOAD:-}" ]] && fixture_download=0
+  if (( fixture_download )); then
     : >"$dest"
-    if [[ "$expect" -gt 0 ]]; then
-      truncate -s "$expect" "$dest"
-    fi
+    [[ "$expect" -gt 0 ]] && truncate -s "$expect" "$dest"
   else
-    if ! command -v hf >/dev/null 2>&1; then
-      hf_hint
-      exit 1
-    fi
-    hf download "$repo" "$rel" --local-dir "$dir"
+    _download_real "$repo" "$rel" "$expect" "$dir" "$dest" "$oid"
   fi
   if [[ "$expect" -gt 0 && "$(file_size "$dest")" -ne "$expect" ]]; then
     die "size of ${rel} is $(file_size "$dest"), expected ${expect}"
@@ -465,16 +543,50 @@ download_one() {
   record_sum "$dir" "$rel"
 }
 
+# Real (non-fixture) download: to <dest>.part via `curl -C -` (or `wget -c`),
+# then verify against the upstream SHA256 (lfs.oid) before renaming to the
+# final path. A failed download keeps the .part for resume; a checksum mismatch
+# deletes the bad file and stops, naming which file failed.
+_download_real() {
+  local repo="$1" rel="$2" expect="$3" dir="$4" dest="$5" oid="${6:-}"
+  local url="https://huggingface.co/${repo}/resolve/main/${rel}"
+  local part="$dest.part"
+  if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+    download_hint
+    die "curl or wget is required to download ${rel}"
+  fi
+  local rc=0
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL -C - "$url" -o "$part" || rc=$?
+  else
+    wget -c -O "$part" "$url" || rc=$?
+  fi
+  if (( rc != 0 )); then
+    if [[ -f "$part" ]]; then
+      die "download of ${rel} stopped (partial kept as ${part##*/}); re-run to resume"
+    fi
+    die "download of ${rel} failed"
+  fi
+  if [[ -n "$oid" ]]; then
+    local h
+    h=$(sha256sum -- "$part" | awk '{print $1}')
+    if [[ "$h" != "$oid" ]]; then
+      rm -f "$part"
+      die "checksum of ${rel} is ${h}, upstream lfs.oid is ${oid}; ${rel} was deleted"
+    fi
+  fi
+  mv -f "$part" "$dest"
+}
+
 copy_sidecars() {
   local repo="$1" dir="$2" name
   [[ "$DRY_RUN" -eq 1 ]] && return 0
   [[ -n "${MODEL_INSTALL_FIXTURE_DIR:-}" ]] && return 0
-  command -v hf >/dev/null 2>&1 || return 0
   for name in README.md LICENSE LICENSE.md; do
     if [[ -f "$dir/$name" ]]; then
       continue
     fi
-    hf download "$repo" "$name" --local-dir "$dir" >/dev/null 2>&1 || true
+    fetch_to "https://huggingface.co/${repo}/resolve/main/${name}" "$dir/$name" >/dev/null 2>&1 || true
   done
 }
 

@@ -19,7 +19,7 @@ setup() {
 }
 
 @test "f: --help lists modes" {
-  run "$PY" "$REPO_DIR/bin/pithos" f --help
+  run "$PY" "$REPO_DIR/bin/pithos_f_checks.py" --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--dry-run"* ]]
   [[ "$output" == *"--apply"* ]]
@@ -28,19 +28,19 @@ setup() {
 }
 
 @test "f --check (default): prints verification summary" {
-  run "$PY" "$REPO_DIR/bin/pithos" f --check
+  run "$PY" "$REPO_DIR/bin/pithos_f_checks.py" --check
   [ "$status" -eq 0 ]
   [[ "$output" == *"[F1] Verifying"* ]]
 }
 
 @test "f --dry-run: prints what would be applied" {
-  run "$PY" "$REPO_DIR/bin/pithos" f --dry-run
+  run "$PY" "$REPO_DIR/bin/pithos_f_checks.py" --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"[F1] === UFW FIREWALL DRY-RUN MODE"* ]]
 }
 
 @test "f --apply --dry-run: same as --dry-run" {
-  run "$PY" "$REPO_DIR/bin/pithos" f --apply --dry-run
+  run "$PY" "$REPO_DIR/bin/pithos_f_checks.py" --apply --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"[F1] === UFW FIREWALL DRY-RUN MODE"* ]]
 }

@@ -400,6 +400,21 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         cmd = sys.argv[1]
 
+        if cmd in ["-h", "--help", "help"]:
+            print("pithos_f_checks — F1 UFW firewall rules (FW-1/2/4)")
+            print("")
+            print("usage: pithos_f_checks.py <MODE>")
+            print("")
+            print("Modes:")
+            print("  verify     Verify current UFW state vs desired ruleset (report only)")
+            print("  check      Alias for verify")
+            print("  dry-run    Preview what would be applied")
+            print("  apply      Enforce the desired UFW rules")
+            print("")
+            print("Flag surface (CLI-SPEC §2.6 phase 10):")
+            print("  --check --dry-run --apply --serve-lan")
+            sys.exit(0)
+
         if cmd in ["verify", "check"]:
             run_verify()
         elif cmd == "dry-run":

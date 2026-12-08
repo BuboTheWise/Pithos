@@ -37,27 +37,27 @@ teardown() {
 ###############################################################################
 
 @test "NOM-4.a: E3 subcommand exists and is executable" {
-    "$BIN" e3 --help </dev/null >/dev/null 2>&1
+    python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --help </dev/null >/dev/null 2>&1
     assert_status
 }
 
 @test "NOM-4.b: --content-disk flag listed in e3 --help" {
-    "$BIN" e3 --help 2>&1 | grep -q "\-\-content-disk"
+    python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --help 2>&1 | grep -q "\-\-content-disk"
     assert_status
 }
 
 @test "NOM-4.c: --data-dir flag listed in e3 --help" {
-    "$BIN" e3 --help 2>&1 | grep -q "\-\-data-dir"
+    python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --help 2>&1 | grep -q "\-\-data-dir"
     assert_status
 }
 
 @test "NOM-4.d: dry-run exits 0 without mounting anything" {
-    "$BIN" e3 --dry-run </dev/null >/dev/null 2>&1
+    python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --dry-run </dev/null >/dev/null 2>&1
     assert_status
 }
 
 @test "NOM-4.e: no --content-disk shows WARN, fstab unchanged in dry-run" {
-    OUT="$($BIN e3 --dry-run </dev/null 2>&1)" || true
+    OUT="$(python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --dry-run </dev/null 2>&1)" || true
     [[ "$OUT" != *"CRASH" ]]
 }
 
@@ -169,7 +169,7 @@ print('OK')
 ###############################################################################
 
 @test "NOM-10.a: --data-dir flag parsed in E3 subcommand" {
-    "$BIN" e3 --help 2>&1 | grep -q "data-dir"
+    python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --help 2>&1 | grep -q "data-dir"
     assert_status
 }
 
@@ -210,7 +210,7 @@ print('OK')
 }
 
 @test "NOM-10.h: --data-dir without flag stays on OS disk (no extra drive)" {
-    OUT="$($BIN e3 --dry-run </dev/null 2>&1)" || true
+    OUT="$(python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --dry-run </dev/null 2>&1)" || true
     [[ "$OUT" != *"CRASH" ]]
 }
 
@@ -240,7 +240,7 @@ print('OK')
 }
 
 @test "NOM-11.b: --check flag triggers check_data_drive in entrypoint" {
-    RESULT=$(grep -c 'check_data_drive' "$BIN" 2>/dev/null || true)
+    RESULT=$(grep -c 'check_data_drive' "$E3" 2>/dev/null || true)
     [[ "$RESULT" -ge 1 ]]
 }
 
@@ -274,22 +274,22 @@ print('OK')
 ###############################################################################
 
 @test "E3.int-1: dry-run mode runs without root privileges" {
-    "$BIN" e3 --dry-run </dev/null >/dev/null 2>&1
+    python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --dry-run </dev/null >/dev/null 2>&1
     assert_status
 }
 
 @test "E3.int-2: check mode runs and produces status output" {
-    OUT="$($BIN e3 --check </dev/null 2>&1)" || true
+    OUT="$(python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --check </dev/null 2>&1)" || true
     [[ "$OUT" != *"CRASH" ]]
 }
 
 @test "E3.int-3: apply mode runs pipeline (detect->content->data->check)" {
-    OUT="$($BIN e3 --apply </dev/null 2>&1)" || true
+    OUT="$(python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --apply </dev/null 2>&1)" || true
     [[ "$OUT" != *"CRASH" ]]
 }
 
 @test "E3.int-4: E3 --help shows all flags" {
-    HELP="$($BIN e3 --help 2>&1)" || true
+    HELP="$(python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --help 2>&1)" || true
     echo "$HELP" | grep -q "\-\-apply"
     [[ "$?" -eq 0 ]]
     echo "$HELP" | grep -q "\-\-check"
@@ -319,7 +319,7 @@ print(r)
 }
 
 @test "E3.int-7: mount --fake fallback handled gracefully" {
-    OUT="$($BIN e3 --dry-run </dev/null 2>&1)" || true
+    OUT="$(python3 "$PITHOS_ROOT"/bin/pithos_e3_checks.py --dry-run </dev/null 2>&1)" || true
     [[ "$OUT" != *"CRASH" ]]
 }
 

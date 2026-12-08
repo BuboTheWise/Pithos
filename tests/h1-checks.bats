@@ -404,8 +404,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break gpu (no AMD GPU) -> exactly gpu FAILs, exit 1" {
-
 @test "H1: break gpu (no AMD GPU) -> exactly gpu exit 1 {
 
   h1_env
@@ -415,8 +413,6 @@ assert d['exit_code'] == 0
   assert_break "$output" gpu FAIL
 }
 
-
-@test "H1: break cmdline (missing token) -> exactly cmdline FAILs, exit 1" {
 
 @test "H1: break cmdline (missing token) -> exactly cmdline exit 1 {
 
@@ -428,8 +424,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break bootloader (token missing) -> exactly bootloader FAILs, exit 1" {
-
 @test "H1: break bootloader (token missing) -> exactly bootloader exit 1 {
 
   h1_env
@@ -439,8 +433,6 @@ assert d['exit_code'] == 0
   assert_break "$output" bootloader FAIL
 }
 
-
-@test "H1: break gtt (out of range) -> exactly gtt FAILs, exit 1" {
 
 @test "H1: break gtt (out of range) -> exactly gtt exit 1 {
 
@@ -452,8 +444,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break uma (wrong size) -> exactly uma FAILs, exit 1" {
-
 @test "H1: break uma (wrong size) -> exactly uma exit 1 {
 
   h1_env
@@ -463,8 +453,6 @@ assert d['exit_code'] == 0
   assert_break "$output" uma FAIL
 }
 
-
-@test "H1: break swap (too small) -> exactly swap FAILs, exit 1" {
 
 @test "H1: break swap (too small) -> exactly swap exit 1 {
 
@@ -476,8 +464,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break governor (inactive) -> exactly governor FAILs, exit 1" {
-
 @test "H1: break governor (inactive) -> exactly governor exit 1 {
 
   h1_env
@@ -487,8 +473,6 @@ assert d['exit_code'] == 0
   assert_break "$output" governor FAIL
 }
 
-
-@test "H1: break groups (no render/video) -> exactly groups FAILs, exit 1" {
 
 @test "H1: break groups (no render/video) -> exactly groups exit 1 {
 
@@ -500,8 +484,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break ollama-service (inactive) -> exactly ollama-service FAILs, exit 1" {
-
 @test "H1: break ollama-service (inactive) -> exactly ollama-service exit 1 {
 
   h1_env
@@ -511,8 +493,6 @@ assert d['exit_code'] == 0
   assert_break "$output" ollama-service FAIL
 }
 
-
-@test "H1: break ollama-vulkan (no ICD line) -> exactly ollama-vulkan FAILs, exit 1" {
 
 @test "H1: break ollama-vulkan (no ICD line) -> exactly ollama-vulkan exit 1 {
 
@@ -524,8 +504,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break ollama-gpu (partial CPU) -> exactly ollama-gpu FAILs, exit 1" {
-
 @test "H1: break ollama-gpu (partial CPU) -> exactly ollama-gpu exit 1 {
 
   h1_env
@@ -535,8 +513,6 @@ assert d['exit_code'] == 0
   assert_break "$output" ollama-gpu FAIL
 }
 
-
-@test "H1: break models (none present) -> exactly models FAILs, exit 1" {
 
 @test "H1: break models (none present) -> exactly models exit 1 {
 
@@ -548,8 +524,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break firewall (inactive) -> exactly firewall FAILs, exit 1" {
-
 @test "H1: break firewall (inactive) -> exactly firewall exit 1 {
 
   h1_env
@@ -559,8 +533,6 @@ assert d['exit_code'] == 0
   assert_break "$output" firewall FAIL
 }
 
-
-@test "H1: break nomad (mysql down) -> exactly nomad FAILs, exit 1" {
 
 @test "H1: break nomad (mysql down) -> exactly nomad exit 1 {
 
@@ -588,8 +560,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break hermes (base_url mismatch) -> exactly hermes FAILs, exit 1" {
-
 @test "H1: break hermes (base_url mismatch) -> exactly hermes exit 1 {
 
   h1_env
@@ -599,8 +569,6 @@ assert d['exit_code'] == 0
   assert_break "$output" hermes FAIL
 }
 
-
-@test "H1: break reboot (reboot pending) -> exactly reboot WARNs, exit 0" {
 
 @test "H1: break reboot (reboot pending) -> exactly reboot exit 0 {
 
@@ -612,8 +580,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break mem-budget (no limit) -> exactly mem-budget WARNs, exit 0" {
-
 @test "H1: break mem-budget (no limit) -> exactly mem-budget exit 0 {
 
   h1_env
@@ -624,8 +590,6 @@ assert d['exit_code'] == 0
 }
 
 
-@test "H1: break gpu-thermal (temp >= 85 C) -> exactly gpu-thermal WARNs, exit 0" {
-
 @test "H1: break gpu-thermal (temp >= 85 C) -> exactly gpu-thermal exit 0 {
 
   h1_env
@@ -635,8 +599,6 @@ assert d['exit_code'] == 0
   assert_break "$output" gpu-thermal WARN
 }
 
-
-@test "H1: break cpu-power (few P-states) -> exactly cpu-power WARNs, exit 0" {
 
 @test "H1: break cpu-power (few P-states) -> exactly cpu-power exit 0 {
 
@@ -684,8 +646,6 @@ assert d['exit_code'] == 0
   [ "$(nonpass_count "$output")" = "1" ]
 }
 
-
-@test "H1: break data-drive (unmounted /data) -> exactly data-drive non-PASS, exit by status" {
 
 @test "H1: break data-drive (unmounted /data) -> exactly data-drive non-PASS, exit 1" {
 

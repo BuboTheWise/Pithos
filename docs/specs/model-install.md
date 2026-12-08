@@ -75,7 +75,7 @@ Target script: `tools/model-install.sh`. Milestone 1 renames the v1 script `tool
 
 Installing a model is `pull`. It archives the published files (the built-in archive), then creates the Ollama model.
 
-1. Resolve the ref and download the GGUF file(s) into the archive (same as `archive`).
+1. Resolve the ref and download the GGUF file(s) into the archive (same as `archive`). If those files are already in the archive and pass `SHA256SUMS`, skip the file listing and the download. Do not use the network.
 2. If the quant is split, merge the shards into one file with `llama-gguf-split --merge <first-shard> <merged>.gguf`.
 3. Write the `Modelfile` (see below).
 4. Run `ollama create <name> -f Modelfile` from the model folder.
@@ -87,8 +87,8 @@ If the model is too large for this machine, `pull` still archives it, then print
 
 `archive` is the built-in archive on its own. It stores the model and does not call `ollama create`. Install (`pull`) does this same archive step, then creates the Ollama model.
 
-1. Resolve the ref.
-2. Download the published GGUF file(s) as published, keeping repo subfolders.
+1. Resolve the ref. If the published GGUF files are already in the archive and pass `SHA256SUMS`, skip the rest of this command's network access.
+2. Download the published GGUF file(s) as published, keeping repo subfolders. Skip this when step 1 already verified them.
 3. Write or update `SHA256SUMS` (standard `sha256sum` format, paths relative to the model folder).
 4. Copy `README.md` (model card) and `LICENSE`/`LICENSE.md` over HTTPS if the repo has them. Skip quietly if not.
 5. Write the `Modelfile`.
@@ -103,7 +103,7 @@ If the model is too large for this machine, `pull` still archives it, then print
 2. Require a `Modelfile` in that folder.
 3. If the Modelfile's `FROM` is commented out because the shards are unmerged, merge them if `llama-gguf-split` is available, then fix the Modelfile. Otherwise stop and print the merge command.
 4. Run `ollama create <name> -f Modelfile`. The name comes from `--name`, else from the `# ollama name:` comment in the Modelfile.
-5. Use no network. Must work with the machine offline.
+5. Use no network. Must work with the machine offline. `load` never lists or downloads files. Skipping the network for files that already pass `SHA256SUMS` is a `pull` and `archive` rule, not a `load` rule.
 
 A recipient who has no copy of the tool does the same by hand:
 
@@ -196,7 +196,7 @@ PARAMETER num_ctx 65536
 Split, merged (Qwen4):
 
 ```
-# ollama name: qwen4-35b-a3b-gguf:ud-iq2_xxs
+# ollama name: qwen4:35b-a3b
 FROM ./UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf
 PARAMETER num_ctx 65536
 RENDERER qwen4
@@ -206,7 +206,7 @@ PARSER qwen4
 Split, not yet merged (merge tool missing when archived). Not ready to load until merged:
 
 ```
-# ollama name: qwen4-35b-a3b-gguf:ud-iq2_xxs
+# ollama name: qwen4:35b-a3b
 # Split GGUF. Merge the shards, then uncomment FROM:
 #   llama-gguf-split --merge UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf
 # FROM ./UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf
@@ -217,8 +217,8 @@ PARSER qwen4
 
 ## Idempotency
 
-- A file that exists with the expected size is not downloaded again. If it has no checksum yet, one is recorded.
-- v1 does **not** re-verify an existing file against `SHA256SUMS` before skipping it, so a corrupt or truncated file of the expected size is kept. Either re-check on skip, or document that `sha256sum -c SHA256SUMS` is the check (see open questions).
+- `pull` and `archive` make no network calls when the local GGUF files for that ref pass `SHA256SUMS`. No file listing and no download. If a file has no checksum yet, record one after a successful download so a later run can skip.
+- v1 does **not** do this. `store_ref`, used by `pull` and `archive`, calls `resolve_files` on every run. That fetches the Hugging Face file listing even when the files are already present, and the skip check is file size, not `SHA256SUMS`. `load` does not call `resolve_files`.
 - A merged file that exists is not merged again.
 - Re-running `pull` on an archived model re-runs `ollama create`, which is harmless.
 - Interrupted downloads: partial files are kept as `<file>.part` and resumed on re-run. They are never recorded in `SHA256SUMS`.
@@ -229,7 +229,7 @@ PARSER qwen4
 
 The prompts and the field list live in the script, next to the profile presets. Timing comes from Ollama's local HTTP API, not from scraping `ollama run --verbose` text, which can change between versions. The computed rates are the same numbers that `ollama run --verbose` prints.
 
-1. `POST http://localhost:11434/api/generate` with `stream` false and the fixed prompt `How now brown cow? Unique New York!`. `POST /api/chat` is fine instead, if it returns the same timing fields. Read `total_duration`, `load_duration`, `prompt_eval_count`, `prompt_eval_duration`, `eval_count`, and `eval_duration`. Durations are nanoseconds.
+1. `POST http://localhost:11434/api/generate` with `stream` false and the fixed prompt `What is the capital of France?`. `POST /api/chat` is fine instead, if it returns the same timing fields. Read `done`, `response`, `total_duration`, `load_duration`, `prompt_eval_count`, `prompt_eval_duration`, `eval_count`, and `eval_duration`. Durations are nanoseconds. The call passes when the command exits 0, `done` is true, `eval_count` is greater than 0, and `response` is non-empty and contains `Paris`.
 2. Compute `prompt_eval_rate_tok_s` as `prompt_eval_count / (prompt_eval_duration / 1e9)` and `eval_rate_tok_s` as `eval_count / (eval_duration / 1e9)`. `load_duration_ms` is `load_duration / 1e6`.
 3. Optionally send a second fixed prompt, a short sentence repeated until it is a large fraction of `num_ctx`. Record its rates separately. The first prompt is the one the results file must contain.
 4. Processor split and size come from `ollama ps`, or from `GET http://localhost:11434/api/ps`. Also record `ollama --version`.
@@ -403,7 +403,7 @@ sha256sum -c model-install.sh.sha256
 ./model-install.sh archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
 
 # 4. Install: merge the shards, write the Modelfile, ollama create, record a headless result
-./model-install.sh pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --name qwen4-35b-a3b-iq2xxs --profile headless --test --note "ollama only"
+./model-install.sh pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS --name qwen4:35b-a3b --profile headless --test --note "ollama only"
 
 # 5. Check the archive
 cd ~/models/archive/unsloth/Qwen4-35B-A3B-GGUF
@@ -413,17 +413,17 @@ sha256sum -c SHA256SUMS
 
 # 6. Check Ollama and run a test prompt
 ollama list
-ollama run qwen4-35b-a3b-iq2xxs "How now brown cow? Unique New York!"
+ollama run qwen4:35b-a3b "What is the capital of France?"
 ollama ps
 
 # 7. Offline re-run: load from the archive with the network disabled
 sudo systemctl stop NetworkManager  # or disconnect the network another way
-~/model-install/model-install.sh load ~/models/archive/unsloth/Qwen4-35B-A3B-GGUF --name qwen4-35b-a3b-iq2xxs
-ollama run qwen4-35b-a3b-iq2xxs "Say hello in one sentence."
+~/model-install/model-install.sh load ~/models/archive/unsloth/Qwen4-35B-A3B-GGUF --name qwen4:35b-a3b
+ollama run qwen4:35b-a3b "Say hello in one sentence."
 sudo systemctl start NetworkManager
 ```
 
-Step 4 skips the downloads from step 3 and goes straight to the merge. Running only step 4 (`pull`) also works; step 3 is there to show that `archive` alone stores the model.
+Step 4 skips the downloads from step 3 and goes straight to the merge. When the files from step 3 pass `SHA256SUMS`, step 4 does not contact the network. Running only step 4 (`pull`) also works; step 3 is there to show that `archive` alone stores the model.
 
 **Pass criteria**
 
@@ -433,9 +433,9 @@ Step 4 skips the downloads from step 3 and goes straight to the merge. Running o
    - `UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf`, the merged file;
    - `SHA256SUMS`, and `sha256sum -c SHA256SUMS` passes;
    - `Modelfile` with `FROM ./UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf`, `PARAMETER num_ctx 65536`, `RENDERER qwen4`, `PARSER qwen4`.
-3. `ollama list` shows `qwen4-35b-a3b-iq2xxs`, and still shows the existing Qwen3.6 model.
+3. `ollama list` shows `qwen4:35b-a3b`, and still shows the existing Qwen3.6 model.
 4. `ollama ps` shows the Qwen4 model loaded.
-5. The test prompt gets a coherent answer.
+5. `--test` exits 0. `/api/generate` for `What is the capital of France?` returns `done` true, `eval_count` greater than 0, and a non-empty `response` that contains `Paris`. The results file records `eval_rate_tok_s`.
 6. With networking disabled, `load` from the archive succeeds and the model answers a prompt.
 7. Record for the open question on Qwen4 memory: the PROCESSOR split, memory in use, and prompt and generation tok/s in the results file. Those tok/s match what `ollama run --verbose` prints. These are observations, not pass/fail.
 8. `--profile headless --test` writes `results/<YYYY-MM-DD>-headless.md` in the model folder. The file has every required key, `profile=headless`, and no hostname, username, or path. That file is the first one to publish under `docs/results/`.
@@ -469,7 +469,7 @@ The full standalone sequence for this model on Glaux, with pass criteria, is in 
 # or by hand:
 cd ~/models/archive/unsloth/Qwen4-35B-A3B-GGUF
 sha256sum -c SHA256SUMS
-ollama create qwen4-35b-a3b-gguf:ud-iq2_xxs -f Modelfile
+ollama create qwen4:35b-a3b -f Modelfile
 ```
 
 ## Error cases
@@ -477,7 +477,7 @@ ollama create qwen4-35b-a3b-gguf:ud-iq2_xxs -f Modelfile
 | Case | Behavior |
 |---|---|
 | Ref has no `:<tag>` or wrong shape | Stop. Show the expected `<org>/<repo>:<tag>` form |
-| Repo not found, or network down during `pull`/`archive` | Stop with the URL that failed. Leave no checksum for partial files |
+| Repo not found, or network down during `pull`/`archive` | Stop with the URL that failed, unless the local files for that ref already pass `SHA256SUMS`. Then do not use the network. Leave no checksum for partial files |
 | Tag matches nothing | Stop. List the repo's GGUF files |
 | Tag matches several quants | Stop. List the candidates so the user can pass an exact file name |
 | Split set missing a shard in the listing | Stop. Name the missing shard |
@@ -498,7 +498,7 @@ ollama create qwen4-35b-a3b-gguf:ud-iq2_xxs -f Modelfile
 
 Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file listings (v1: `tests/gguf-ollama-mock.sh`). Real-file tests run by hand on a Linux box with Ollama.
 
-1. **First use case (Glaux, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-glaux-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto Glaux, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` with `--profile headless --test`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows the model; `ollama ps` shows it loaded; a test prompt answers; an offline re-run loads from the archive; `results/<date>-headless.md` has the required keys and no hostname, username, or path.
+1. **First use case (Glaux, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-glaux-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto Glaux, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` with `--name qwen4:35b-a3b --profile headless --test`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows `qwen4:35b-a3b`; `ollama ps` shows it loaded; `--test` exits 0 and `/api/generate` returns `done` true, `eval_count` greater than 0, and a non-empty response containing `Paris`, with `eval_rate_tok_s` recorded; an offline re-run of `load` succeeds; `results/<date>-headless.md` has the required keys and no hostname, username, or path.
 2. **Ref parsing:** `hf.co/org/repo:TAG`, `org/repo:TAG`, and a `huggingface.co` URL all resolve to the same files.
 3. **Tag resolution:** a quant tag, a quant subfolder and an exact `.gguf` name each select the right file or split set. Ambiguous and unknown tags stop and list candidates.
 4. **Single-file archive:** `archive unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` creates `unsloth/Qwen3.6-35B-A3B-GGUF/` with the GGUF, `SHA256SUMS`, `Modelfile`, and does not call `ollama create`. `sha256sum -c SHA256SUMS` passes.
@@ -506,7 +506,7 @@ Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file
 6. **Split-merge test:** `pull`/`archive` on `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` downloads both shards (sizes 11,876,524,128 and 11,520,258,240 bytes) and produces `UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf`. The merged file loads in Ollama (`ollama create`, then a prompt), and the published shards are still present.
 7. **Split without merge tool:** `archive` keeps the shards, writes the commented Modelfile with the merge command, and explains how to get `llama-gguf-split`.
 8. **Offline load test:** copy an archive folder to another directory or machine, with the network disabled. Both `<tool> load <folder>` and the by-hand `ollama create <name> -f Modelfile` succeed, for a single-file model and a merged split model.
-9. **Idempotency:** running `archive` or `pull` twice skips downloads and merges, and leaves file contents unchanged.
+9. **Idempotency:** running `archive` or `pull` twice skips downloads and merges, leaves file contents unchanged, and makes no network call on the second run when `SHA256SUMS` passes. `load` still uses no network.
 10. **Fit warning:** a quant over ~13 GiB produces no warning from `archive` and one line from `pull`/`load`.
 11. **Dry run:** `--dry-run` prints the plan and creates nothing.
 12. **Simplicity:** no new subcommands beyond `pull`, `archive`, `load`; no manifest or database files in the archive.
@@ -524,7 +524,7 @@ Found by reading the v1 code and mock test, not by running it on hardware:
 - `--delete-shards` exists in v1. It deletes the published shards after a merge, which works against the archive goal. Remove it, or keep it off by default and say plainly that it drops the archival copy.
 - Idempotent skip checks file size, not the recorded checksum (see Idempotency).
 - One `Modelfile` per repo folder, overwritten by the last quant archived.
-- `resolve_files` needs the network to read the file listing, so re-running `pull` on an already archived model still needs internet. Offline re-pulls should fall back to the files already in the folder.
+- **Offline re-run:** v1 `pull` and `archive` hit the network on every run. Both call `store_ref`, which calls `resolve_files` and fetches the Hugging Face file listing even when the GGUF files are already present and would pass `SHA256SUMS`. That is not a `load` gap. `load` (`cmd_load`) reads the local folder and the Modelfile and does not fetch the listing. The requirement is the opposite of the v1 behavior: `pull` and `archive` skip the network when the local files pass `SHA256SUMS`, and `load` stays fully offline.
 - **Standalone:** the raw URL for `tools/model-install.sh` is the target. On v1, the raw URL for `tools/gguf-ollama.sh` works (checked 2026-12-07) and `--help` runs from an empty directory. `--version` does not exist yet (`unknown option: --version`). The header comment shows `tools/gguf-ollama.sh` in its examples, which is fine as a comment but should also show `./model-install.sh` after the rename (and `./gguf-ollama.sh` until then).
 - **Dependencies:** v1 reads the file listing with `curl` and `python3`, and downloads with `hf`. To be portable, move listing and downloads to `curl` or `wget` over plain HTTPS and drop the `python3` and `hf` requirements.
 - **`--profile` and `--test`:** specified here, not implemented in v1 at `6324d40`. Presets and the metrics test stay inside the one script when they are added.
@@ -534,7 +534,7 @@ Found by reading the v1 code and mock test, not by running it on hardware:
 1. **Qwen4 on 16 GB:** does Ollama leave Qwen4's ~10.7 GiB lookup table on the SSD and map it as needed, or load it into memory? If it maps it, the UD-IQ2_XXS build may fit a 16 GB board. If not, it won't. Nobody has published this result yet. This does not block archiving.
 2. **Disk use for split models:** keep both the shards and the merged file (~2x the published size, about 47 GB for Qwen4 UD-IQ2_XXS)? Proposed: yes, by default.
 3. **Multiple quants per repo:** one `Modelfile` per repo folder, or one per quant (for example `Modelfile.<tag>`)? Proposed: keep one per folder for v1 unless builders ask.
-4. **Checksum on skip:** re-verify existing files against `SHA256SUMS` when skipping, at the cost of reading the whole file, or leave verification to `sha256sum -c`?
+4. **Checksum on skip:** decided for the network gate. `pull` and `archive` skip the network only when the local files pass `SHA256SUMS`. A size-only skip is the v1 behavior, not the requirement.
 5. **Other families:** which families besides Qwen4 need `RENDERER`/`PARSER` lines?
 6. **Tool name:** decided. The target script is `tools/model-install.sh`. Milestone 1 renames v1 `tools/gguf-ollama.sh` to that name. Subcommands stay `pull`, `archive`, and `load`.
 7. **JSON parsing without python3:** parse the HF listing with `awk`/`sed` in bash, or keep `python3` as a dependency? Proposed: bash only, since the listing is a flat array of file entries.

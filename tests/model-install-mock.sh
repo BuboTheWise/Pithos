@@ -323,7 +323,7 @@ assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 
 # --version and --help work standalone (empty cwd)
 out=$(cd /tmp && "$SCRIPT" --version)
-[[ "$out" == "model-install 1.3.0" ]] || fail "--version: got: $out"
+[[ "$out" == "model-install 1.4.0" ]] || fail "--version: got: $out"
 out=$(cd /tmp && "$SCRIPT" --help)
 for word in pull archive load "Reference format" "--profile" "--test" "--archive" "Dependencies" "raw.githubusercontent.com"; do
   printf '%s\n' "$out" | grep -qF -- "$word" || fail "--help missing: $word"
@@ -724,5 +724,148 @@ if grep -q '^FROM ' "$MF5I"; then
 fi
 printf '%s\n' "$out" | grep -q 'llama-gguf-split' || fail "MI5i: error should name the merge tool"
 printf 'MI5(i) ok: unmerged split keeps commented FROM + profile preset + merge instructions\n'
+
+# --- MI-6: --test end-to-end metrics flow (spec "Metrics test"; error table rows) ---
+# Fake curl for the local API: serves /api/generate (POST, -o) and /api/ps
+# (GET, stdout); anything else fails like a server that is down.
+mi6_curl_ok() { # bin
+  cat >"$1" <<'EOF'
+#!/usr/bin/env bash
+set -u
+out=""
+url=""
+prev=""
+for a in "$@"; do
+  if [[ "$prev" == "-o" ]]; then
+    out="$a"
+  fi
+  case "$a" in
+    http*) url="$a" ;;
+  esac
+  prev="$a"
+done
+if [[ -n "$out" && -n "${MODEL_INSTALL_TEST_JSON:-}" && "$url" == */api/generate ]]; then
+  cp "${MODEL_INSTALL_TEST_JSON}" "$out"
+  exit 0
+fi
+if [[ -z "$out" && -n "${MODEL_INSTALL_PS_JSON:-}" && "$url" == */api/ps ]]; then
+  cat "${MODEL_INSTALL_PS_JSON}"
+  exit 0
+fi
+printf 'curl: (7) Failed to connect to localhost\n' >&2
+exit 7
+EOF
+  chmod +x "$1"
+}
+
+mi6_curl_down() { # bin
+  cat >"$1" <<'EOF'
+#!/usr/bin/env bash
+printf 'curl: (7) Failed to connect to localhost\n' >&2
+exit 7
+EOF
+  chmod +x "$1"
+}
+
+MI6_MODEL="qwen3.6-35b-a3b-gguf:ud-iq2_m"
+MI6_REF="unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M"
+MI6_MODEL_DIR="unsloth/Qwen3.6-35B-A3B-GGUF"
+GOK="$TMP/gen-ok.json"
+printf '{"model":"%s","response":"The capital of France is Paris.","done":true,"eval_count":27,"prompt_eval_count":9,"prompt_eval_duration":500000000,"eval_duration":1350000000,"load_duration":25000000}\n' "$MI6_MODEL" >"$GOK"
+PSOK="$TMP/ps-ok.json"
+printf '{"models":[{"name":"%s","size":32212254720},{"name":"%s","processor":"100%% GPU"}]}\n' "$MI6_MODEL" "$MI6_MODEL" >"$PSOK"
+
+# (a) pull --test: probe, validation, results file (12 keys, OPSEC), note written
+# Qwen4 downgrade test (MI4) left the mock at 0.40.0 — MI6 asserts the full
+# version, so restore it here.
+export MOCK_OLLAMA_VERSION="0.40.21"
+T6A="$TMP/t6a-bin"
+mkdir -p "$T6A"
+cp -a "$MOCK/ollama" "$T6A/"
+mi6_curl_ok "$T6A/curl"
+M6A="$TMP/m6a"
+if ! out=$(PATH="$T6A:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" MODEL_INSTALL_TEST_JSON="$GOK" MODEL_INSTALL_PS_JSON="$PSOK" \
+  "$SCRIPT" --archive "$M6A" pull "$MI6_REF" --test --note "ollama only" 2>"$TMP/m6a-err"); then
+  cat "$TMP/m6a-err"
+  fail "MI6a: pull --test should pass"
+fi
+printf '%s\n' "$out" | grep -q 'metrics test: PASS' || fail "MI6a: expected a PASS line"
+RF6A=$(find "$M6A/$MI6_MODEL_DIR/results/" -maxdepth 1 -type f 2>/dev/null | head -n 1)
+RF6A="${RF6A##*/}"
+F6A="$M6A/$MI6_MODEL_DIR/results/$RF6A"
+[[ -n "$RF6A" && -f "$F6A" ]] || fail "MI6a: results file missing in $M6A/$MI6_MODEL_DIR/results/"
+[[ $(grep -c '^[a-z0-9_]*=' "$F6A") -eq 12 ]] || fail "MI6a: results file should have exactly 12 keys"
+assert_grep "$F6A" '^model_ref=unsloth/Qwen3\.6-35B-A3B-GGUF:UD-IQ2_M$'
+assert_grep "$F6A" '^quant=UD-IQ2_M$'
+assert_grep "$F6A" '^ollama_version=0\.40\.21$'
+assert_grep "$F6A" '^context=65536$'
+assert_grep "$F6A" '^eval_rate_tok_s=20\.0$'
+assert_grep "$F6A" '^prompt_eval_rate_tok_s=18\.0$'
+assert_grep "$F6A" '^load_duration_ms=25$'
+assert_grep "$F6A" '^processor=100% GPU$'
+assert_grep "$F6A" '^size=30\.0 GB$'
+assert_grep "$F6A" '^note=ollama only$'
+assert_grep "$F6A" '^profile='
+assert_grep "$F6A" '^file_sha256=[0-9a-f]{64}$'
+if grep -qE '/home/|~/|/Users/' "$F6A"; then
+  fail "MI6a: OPSEC — a home directory appeared in the results file"
+fi
+if grep -qiE 'http' "$F6A"; then
+  fail "MI6a: OPSEC — a URL appeared in the results file"
+fi
+assert_file "$M6A/$MI6_MODEL_DIR/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+printf 'MI6(a) ok: pull --test writes a 12-key OPSEC results file\n'
+
+# (b) generate request fails (server down): stop, archive kept, no results file
+T6B="$TMP/t6b-bin"
+mkdir -p "$T6B"
+cp -a "$MOCK/ollama" "$T6B/"
+mi6_curl_down "$T6B/curl"
+M6B="$TMP/m6b"
+if out=$(PATH="$T6B:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$M6B" pull "$MI6_REF" --test 2>"$TMP/m6b-err"); then
+  fail "MI6b: pull --test should stop when the API is unreachable"
+fi
+grep -q 'generate request' "$TMP/m6b-err" || fail "MI6b: error should name the generate request"
+grep -q 'archive is kept' "$TMP/m6b-err" || fail "MI6b: error should say the archive is kept"
+printf '%s\n' "$out" | grep -q 'ollama serve' || fail "MI6b: should say to start the server"
+[[ ! -e "$M6B/$MI6_MODEL_DIR/results" ]] || fail "MI6b: no results file when the test fails"
+assert_file "$M6B/$MI6_MODEL_DIR/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+printf 'MI6(b) ok: unreachable API keeps the archive and names the fix\n'
+
+# (c) done != true: stop, archive kept, no results file
+GNOTDONE="$TMP/gen-notdone.json"
+printf '{"model":"%s","response":"","done":false,"eval_count":0}\n' "$MI6_MODEL" >"$GNOTDONE"
+T6C="$TMP/t6c-bin"
+mkdir -p "$T6C"
+cp -a "$MOCK/ollama" "$T6C/"
+mi6_curl_ok "$T6C/curl"
+M6C="$TMP/m6c"
+if out=$(PATH="$T6C:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" MODEL_INSTALL_TEST_JSON="$GNOTDONE" \
+  "$SCRIPT" --archive "$M6C" pull "$MI6_REF" --test 2>"$TMP/m6c-err"); then
+  fail "MI6c: done=false should stop the test"
+fi
+grep -q 'done is false' "$TMP/m6c-err" || fail "MI6c: error should report the done value"
+grep -q 'archive is kept' "$TMP/m6c-err" || fail "MI6c: error should say the archive is kept"
+[[ ! -e "$M6C/$MI6_MODEL_DIR/results" ]] || fail "MI6c: no results file when done=false"
+assert_file "$M6C/$MI6_MODEL_DIR/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+printf 'MI6(c) ok: done=false stops and keeps the archive\n'
+
+# (d) response misses the expected answer: stop, archive kept, no results file
+GWRONG="$TMP/gen-wrong.json"
+printf '{"model":"%s","response":"The capital of France is Berlin.","done":true,"eval_count":5,"eval_duration":1000000000}\n' "$MI6_MODEL" >"$GWRONG"
+T6D="$TMP/t6d-bin"
+mkdir -p "$T6D"
+cp -a "$MOCK/ollama" "$T6D/"
+mi6_curl_ok "$T6D/curl"
+M6D="$TMP/m6d"
+if out=$(PATH="$T6D:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" MODEL_INSTALL_TEST_JSON="$GWRONG" \
+  "$SCRIPT" --archive "$M6D" pull "$MI6_REF" --test 2>"$TMP/m6d-err"); then
+  fail "MI6d: a wrong answer should fail the test"
+fi
+grep -q 'Paris' "$TMP/m6d-err" || fail "MI6d: error should name the expected answer"
+grep -q 'archive is kept' "$TMP/m6d-err" || fail "MI6d: error should say the archive is kept"
+[[ ! -e "$M6D/$MI6_MODEL_DIR/results" ]] || fail "MI6d: no results file on failure"
+printf 'MI6(d) ok: wrong answer fails the test, archive kept\n'
 
 printf 'ok\n'

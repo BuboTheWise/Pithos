@@ -161,7 +161,8 @@ if grep -q '^FROM ' "$Q4B/Modelfile"; then
 fi
 printf '%s\n' "$out" | grep -q 'llama-gguf-split' || fail "archive did not explain the merge tool"
 
-# missing hf on a real download path
+# --- MI-3: hf is no longer a dependency (acceptance 15) ---
+# Real (non-fixture) path: curl does the listing AND the download; hf absent.
 NOHF="$TMP/nohf"
 mkdir -p "$NOHF"
 cat >"$NOHF/curl" <<'EOF'
@@ -170,19 +171,21 @@ set -euo pipefail
 out="${@: -1}"
 url="${@: -3:1}"
 fix="${FIXTURE_FOR_CURL:?}"
-if [[ "$url" == *"/tree/"* ]]; then
-  cp "$fix/tree.json" "$out"
-else
-  cp "$fix/model.json" "$out"
-fi
+case "$url" in
+  */tree/*)
+    cp "$fix/tree.json" "$out"
+    ;;
+  *.gguf*)
+    head -c 32 /dev/zero | tr '\0' 'x' >"$out"
+    ;;
+  *)
+    cp "$fix/model.json" "$out"
+    ;;
+esac
 EOF
 chmod +x "$NOHF/curl"
-# Build a PATH that has every runtime tool the script needs (coreutils,
-# python3, curl) but NOT hf, ollama, or llama-gguf-split. A bare
-# "$NOHF:/usr/bin:/bin" breaks on hosts where /usr/bin/hf or /bin/ollama
-# exist (a system huggingface_hub / ollama install): then `command -v hf`
-# succeeds, so the script runs the real `hf download` instead of printing
-# the install hint, and the "pacman hint" grep below fails.
+# PATH: every system tool (hf removed), the fake curl, and the mocked ollama
+# from $MOCK so the post-download `ollama create` step is deterministic.
 CLEANBIN="$TMP/nohf-bin"
 mkdir -p "$CLEANBIN"
 for d in /usr/bin /bin; do
@@ -190,16 +193,36 @@ for d in /usr/bin /bin; do
     [[ -e "$f" ]] && ln -sf "$f" "$CLEANBIN/$(basename "$f")" 2>/dev/null || true
   done
 done
-rm -f "$CLEANBIN/hf" "$CLEANBIN/ollama" "$CLEANBIN/llama-gguf-split"
-rm -f "$CLEANBIN/curl"
-cp "$NOHF/curl" "$CLEANBIN/curl"
-chmod +x "$CLEANBIN/curl"
-# PATH is the clean dir only: no hf, no ollama, no llama-gguf-split
-if env -u MODEL_INSTALL_FIXTURE_DIR PATH="$CLEANBIN" FIXTURE_FOR_CURL="$SINGLE" \
-  "$SCRIPT" --archive "$TMP/need-hf" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" >"$TMP/hf-out" 2>"$TMP/hf-err"; then
-  fail "pull without hf should fail"
+rm -f "$CLEANBIN/hf" "$CLEANBIN/curl" "$CLEANBIN/ollama" "$CLEANBIN/llama-gguf-split"
+ln -sf "$NOHF/curl" "$CLEANBIN/curl"
+ln -sf "$MOCK/ollama" "$CLEANBIN/ollama"
+# pull without hf succeeds: curl lists + downloads, size check passes
+if ! out=$(env -u MODEL_INSTALL_FIXTURE_DIR PATH="$CLEANBIN" FIXTURE_FOR_CURL="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/no-hf" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/nohf-err"); then
+  cat "$TMP/nohf-err"; fail "pull without hf should succeed via curl"
 fi
-grep -q 'pacman -S python-huggingface-hub' "$TMP/hf-err" || fail "missing pacman hint"
+assert_file "$TMP/no-hf/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
+assert_file "$TMP/no-hf/unsloth/Qwen3.6-35B-A3B-GGUF/SHA256SUMS"
+if grep -q 'python-huggingface-hub' "$TMP/nohf-err"; then
+  fail "hf install hint should not appear when curl is present"
+fi
+
+# neither curl nor wget: stop with install hints for both (MI-3 success #4)
+NODEL="$TMP/no-curl-wget"
+mkdir -p "$NODEL"
+for d in /usr/bin /bin; do
+  for f in "$d"/*; do
+    [[ -e "$f" ]] && ln -sf "$f" "$NODEL/$(basename "$f")" 2>/dev/null || true
+  done
+done
+rm -f "$NODEL/hf" "$NODEL/curl" "$NODEL/wget" "$NODEL/ollama" "$NODEL/llama-gguf-split"
+if env -u MODEL_INSTALL_FIXTURE_DIR PATH="$NODEL" \
+  "$SCRIPT" --archive "$TMP/need-dl" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" 2>"$TMP/need-dl-err"; then
+  fail "pull without curl and wget should stop"
+fi
+grep -q 'neither `curl` nor `wget`' "$TMP/need-dl-err" || fail "missing no-downloader hint"
+grep -q 'pacman -S curl' "$TMP/need-dl-err" || fail "missing curl install hint"
+grep -q 'pacman -S wget' "$TMP/need-dl-err" || fail "missing wget install hint"
 
 # --- MI-2: CLI surface ---
 

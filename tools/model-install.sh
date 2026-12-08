@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # model-install.sh — archive a Hugging Face GGUF and load it into Ollama.
 #
+# Standalone tool: https://raw.githubusercontent.com/BuboTheWise/Pithos/main/tools/model-install.sh
+#
 # The archive is a plain directory of the files as published, plus SHA256SUMS
 # and a Modelfile. Copy that folder to another machine (rsync, USB). The
 # recipient checks hashes with sha256sum -c and runs ollama create -f Modelfile.
 #
-#   tools/model-install.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
-#   tools/model-install.sh archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
-#   tools/model-install.sh load ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
+#   ./model-install.sh --help
+#   ./model-install.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
+#   ./model-install.sh archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
+#   ./model-install.sh load ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
 #
-# Archive root: $PITHOS_MODEL_ARCHIVE, or --archive, default ~/models/archive.
-# Needs curl and python3. Downloads need `hf`. Split files need llama-gguf-split.
+# Archive root: --archive, or $PITHOS_MODEL_ARCHIVE, default ~/models/archive.
+# Needs curl (or wget) and python3 (v1 listing); downloads use `hf` in v1.
+# Split files need llama-gguf-split.
 set -euo pipefail
 
+VERSION="1.1.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
 RENDERER=""
@@ -20,34 +25,73 @@ PARSER=""
 RENDERER_SET=0
 PARSER_SET=0
 NAME=""
+PROFILE=""
+TEST=0
+NOTE=""
 DRY_RUN=0
 DELETE_SHARDS=0
 CMD=""
 REFS=()
 FIT_BYTES=$((13 * 1024 * 1024 * 1024))
 
+DOWNLOAD_URL="https://raw.githubusercontent.com/BuboTheWise/Pithos/main/tools/model-install.sh"
+
 usage() {
   cat <<'EOF'
-Usage: model-install.sh <pull|archive|load> [options] <ref-or-path>
+model-install — archive a Hugging Face GGUF and load it into Ollama.
 
-  pull <org>/<repo>:<tag>     Download into the archive, merge split GGUFs,
-                              write Modelfile, ollama create
-  archive <org>/<repo>:<tag>  Download and hash only (still writes Modelfile)
-  load <directory>            ollama create from an existing archive folder
-                              (no network). A ref works too, under the archive root.
+Usage:
+  model-install.sh <pull|archive|load> [options] <ref-or-path>
+  model-install.sh --help
+  model-install.sh --version
 
-Refs accept an optional hf.co/ prefix, a quant tag (UD-IQ2_M), or an exact
-file name ending in .gguf.
+Subcommands:
+  pull <ref>      Download into the archive, merge split GGUFs, write the
+                  Modelfile, then ollama create. Installing is the main job.
+  archive <ref>   Download and hash only (still writes the Modelfile).
+                  Never calls ollama create, never warns about fit.
+  load <path>     ollama create from an existing archive folder (no network).
+                  A ref works too, under the archive root.
+
+Reference format:
+  [hf.co/]<org>/<repo>:<tag>
+  [hf.co/]<org>/<repo>:<exact-file>.gguf
+  The hf.co/ prefix is optional; an https://huggingface.co/ URL is stripped.
+  Tags match the repo file listing: an exact .gguf file, a quant subfolder
+  (UD-IQ2_XXS/), a <stem>-<tag>.gguf split set, or a single loose name match.
+  Split sets are selected as a whole; an ambiguous tag lists the candidates
+  and never guesses.
 
 Options:
-  --name <name>       Ollama model name (default: repo plus tag)
-  --num-ctx <n>       PARAMETER num_ctx (default 65536)
-  --renderer <name>   Modelfile RENDERER (Qwen4 is filled in when omitted)
-  --parser <name>     Modelfile PARSER (Qwen4 is filled in when omitted)
-  --archive <dir>     Archive root (default ~/models/archive or $PITHOS_MODEL_ARCHIVE)
-  --delete-shards     After a successful merge, delete the published shards
+  --name <name>       Ollama model name (default: repo plus tag, lowercased)
+  --num-ctx <n>       PARAMETER num_ctx (default 65536); overrides --profile
+  --profile <p>       headless | gui — pull and load only; writes that
+                      profile's preset lines into the Modelfile
+  --test              pull and load only; run the built-in metrics test after
+                      ollama create and write results/<date>-<profile>.md
+  --note <text>       Short label recorded by --test. No path, hostname, or
+                      username (no / or @)
+  --renderer <name>   Override the Modelfile RENDERER line
+  --parser <name>     Override the Modelfile PARSER line
+  --archive <dir>     Archive root. Precedence: --archive > $PITHOS_MODEL_ARCHIVE
+                      > ~/models/archive
   --dry-run           Print the plan and write nothing
   -h, --help
+  --version           Print the version
+
+Dependencies:
+  bash (4+), curl or wget, sha256sum — required
+  python3 — v1 reads the HF file listing with it
+  hf — downloads (v1); optional per spec, curl/wget target
+  ollama — pull and load only (Qwen4 needs >= 0.40.21)
+  llama-gguf-split — split quants only (merge shards)
+
+Archive root:
+  First of: --archive, $PITHOS_MODEL_ARCHIVE, ~/models/archive.
+  Put it on any disk or USB drive.
+
+Download (standalone, public repo main branch):
+  https://raw.githubusercontent.com/BuboTheWise/Pithos/main/tools/model-install.sh
 EOF
 }
 
@@ -157,6 +201,36 @@ warn_fit() {
   fi
 }
 
+validate_profile() {
+  [[ -z "$PROFILE" ]] && return 0
+  case "$PROFILE" in
+    headless|gui) return 0 ;;
+  esac
+  die "--profile must be headless or gui, got: $PROFILE"
+}
+
+validate_note() {
+  [[ -n "$NOTE" ]] || return 0
+  case "$NOTE" in
+    */*|*@*) die "--note must be a short label with no path, hostname, or username (no / or @), got: $NOTE" ;;
+  esac
+  return 0
+}
+
+validate_test() {
+  [[ "$TEST" -eq 0 ]] && return 0
+  case "$CMD" in
+    pull|load) return 0 ;;
+  esac
+  die "--test is only for pull and load, after a model exists, not for $CMD"
+}
+
+validate_options() {
+  validate_profile
+  validate_note
+  validate_test
+}
+
 next_checks() {
   local blob="$1"
   cat <<'EOF'
@@ -218,10 +292,13 @@ def expand(path):
     if key is None:
         return [(p, s) for p, s in ggufs if p == path]
     group = sorted((p, s) for p, s in ggufs if family_key(p) == key)
-    idxs = [int(SPLIT.match(os.path.basename(p)).group("idx")) for p, _s in group]
+    idxs = set(int(SPLIT.match(os.path.basename(p)).group("idx")) for p, _s in group)
     total = int(key[2])
-    if sorted(idxs) != list(range(1, total + 1)):
-        sys.stderr.write("incomplete split set for %s\n" % path)
+    missing = [w for w in range(1, total + 1) if w not in idxs]
+    if missing:
+        sys.stderr.write("incomplete split set for %s; missing from the listing:\n" % path)
+        for w in missing:
+            sys.stderr.write("  %s\n" % os.path.join(key[0], "%s-%05d-of-%05d.gguf" % (key[1], w, total)))
         sys.exit(3)
     return group
 
@@ -254,6 +331,22 @@ if tag_l.endswith(".gguf"):
 
 folder = [(p, s) for p, s in ggufs if any(part.lower() == tag_l for part in p.split("/")[:-1])]
 if folder:
+    fams = {}
+    for p, _s in folder:
+        k = family_key(p)
+        if k is not None:
+            fams.setdefault(k, set()).add(int(SPLIT.match(os.path.basename(p)).group("idx")))
+    bad = []
+    for k, idxs in fams.items():
+        total = int(k[2])
+        for w in range(1, total + 1):
+            if w not in idxs:
+                bad.append(os.path.join(k[0], "%s-%05d-of-%05d.gguf" % (k[1], w, total)))
+    if bad:
+        sys.stderr.write("incomplete split set in %s; missing from the listing:\n" % folder[0][0])
+        for b in bad:
+            sys.stderr.write("  %s\n" % b)
+        sys.exit(3)
     emit(sorted(folder))
     sys.exit(0)
 
@@ -572,6 +665,7 @@ create_model() {
 cmd_archive() {
   local ref
   [[ ${#REFS[@]} -eq 1 ]] || die "archive takes one ref"
+  validate_test
   ref="${REFS[0]}"
   store_ref "$ref"
   log "archived: ${MODEL_DIR}"
@@ -650,7 +744,15 @@ cmd_load() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --version) printf 'model-install %s\n' "$VERSION"; exit 0 ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --profile)
+      [[ $# -ge 2 ]] || die "--profile needs a value (headless | gui)"
+      PROFILE="$2"; shift 2 ;;
+    --test) TEST=1; shift ;;
+    --note)
+      [[ $# -ge 2 ]] || die "--note needs a value"
+      NOTE="$2"; shift 2 ;;
     --delete-shards) DELETE_SHARDS=1; shift ;;
     --name)
       [[ $# -ge 2 ]] || die "--name needs a value"
@@ -678,6 +780,7 @@ done
 
 [[ -n "$CMD" ]] || { usage; exit 1; }
 [[ ${#REFS[@]} -gt 0 ]] || die "${CMD} needs a ref or path"
+validate_options
 ARCHIVE_ROOT=$(expand_path "$ARCHIVE_ROOT")
 
 case "$CMD" in

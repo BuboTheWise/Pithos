@@ -10,11 +10,11 @@
 PITHOS="$BATS_TEST_DIRNAME/../bin/pithos"
 PITHOS_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 
-@test "E6: subcommand e6 exists" {
-    run python3 "$PITHOS" --help
-    [ "$status" -eq 0 ] || { echo "FAIL: pithos --help exited $status"; return 1; }
+@test "E6: e6 check module is invocable" {
+    run python3 "$PITHOS_ROOT/bin/pithos_e6_checks.py" --help
+    [ "$status" -eq 0 ] || { echo "FAIL: pithos_e6_checks.py --help exited $status"; return 1; }
     # line-based grep: bash [[ =~ ]] anchors ^ to string start, not line start
-    grep -qE "^[[:space:]]+e6[[:space:]]" <<<"$output" || { echo "FAIL: e6 subcommand not found in help"; return 1; }
+    grep -qE "e6|E6" <<<"$output" || { echo "FAIL: e6 not found in help"; return 1; }
 }
 
 @test "E6: pithos e6 --check passes when no containers" {

@@ -57,7 +57,7 @@ OUTER
 }
 
 @test "g1: --help lists modes and scope flags" {
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --help
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--dry-run"* ]]
   [[ "$output" == *"--apply"* ]]
@@ -67,7 +67,7 @@ OUTER
 }
 
 @test "g1 --dry-run: hermes absent => CHANGE, exit 10, no changes" {
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --dry-run
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --dry-run
   [ "$status" -eq 10 ]
   [[ "$output" == *"CHANGE hermes"* ]]
   [[ "$output" == *"--non-interactive"* ]]
@@ -76,14 +76,14 @@ OUTER
 
 @test "g1 --dry-run: hermes present => OK, exit 0" {
   install_fake_hermes "$FIXTURE/home/.local/bin"
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --dry-run
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"OK hermes: present"* ]]
   [[ "$output" == *"hermes update"* ]]
 }
 
 @test "g1 --dry-run --no-hermes: SKIP, exit 0" {
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --dry-run --no-hermes
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --dry-run --no-hermes
   [ "$status" -eq 0 ]
   [[ "$output" == *"SKIP hermes"* ]]
 }
@@ -91,7 +91,7 @@ OUTER
 @test "g1 --apply: hermes absent => installs as user, HER-1 passes, nothing under root" {
   install_fake_installer
   export PITHOS_HERMES_URL="file://$FIXTURE/install.sh"
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --apply
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --apply
   [ "$status" -eq 0 ]
   [ -x "$FIXTURE/home/.local/bin/hermes" ]
   [[ "$output" == *"installing (install.sh --non-interactive)"* ]]
@@ -102,7 +102,7 @@ OUTER
 
 @test "g1 --apply: hermes present => runs hermes update, HER-1 still passes" {
   install_fake_hermes "$FIXTURE/home/.local/bin"
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --apply
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --apply
   [ "$status" -eq 0 ]
   [ -f "$FIXTURE/update-ran" ]
   [[ "$output" == *"updating (hermes update)"* ]]
@@ -111,7 +111,7 @@ OUTER
 
 @test "g1 --check: hermes present => OK, exit 0" {
   install_fake_hermes "$FIXTURE/home/.local/bin"
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --check
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --check
   [ "$status" -eq 0 ]
   [[ "$output" == *"OK hermes --version: hermes 0.99.0-pithos-test"* ]]
   [[ "$output" == *"OK hermes path"* ]]
@@ -121,19 +121,19 @@ OUTER
 @test "g1 --check: hermes under the root prefix => FAIL, exit 4" {
   install_fake_hermes "$FIXTURE/root/.local/bin"
   export PITHOS_HERMES_BIN="$FIXTURE/root/.local/bin/hermes"
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --check
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --check
   [ "$status" -eq 4 ]
   [[ "$output" == *"FAIL hermes path: $FIXTURE/root/.local/bin/hermes is under $FIXTURE/root"* ]]
 }
 
 @test "g1 --check: hermes absent => FAIL, exit 4" {
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --check
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --check
   [ "$status" -eq 4 ]
   [[ "$output" == *"FAIL hermes --version: hermes not found"* ]]
 }
 
 @test "g1 --check --no-hermes: SKIP, exit 0" {
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --check --no-hermes
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --check --no-hermes
   [ "$status" -eq 0 ]
   [[ "$output" == *"SKIP hermes"* ]]
 }
@@ -142,7 +142,7 @@ OUTER
   export PITHOS_HERMES=no
   install_fake_installer
   export PITHOS_HERMES_URL="file://$FIXTURE/install.sh"
-  run "$PY" "$REPO_DIR/bin/pithos" g1 --apply
+  run "$PY" "$REPO_DIR/bin/pithos_g1_checks.py" --apply
   [ "$status" -eq 0 ]
   [[ "$output" == *"SKIP hermes"* ]]
   [ ! -e "$FIXTURE/home/.local/bin/hermes" ]

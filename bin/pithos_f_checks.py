@@ -395,34 +395,29 @@ def run_f_apply(args=None):
 
 
 if __name__ == "__main__":
-    import sys
+    import argparse
 
-    if len(sys.argv) > 1:
-        cmd = sys.argv[1]
+    parser = argparse.ArgumentParser(
+        prog="pithos_f_checks.py",
+        description="Pithos F1 checks — UFW firewall rules (FW-1/2/4)",
+    )
+    parser.add_argument("--check", action="store_true",
+                        help="Verify current UFW state (report only)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Preview what would be applied")
+    parser.add_argument("--apply", action="store_true",
+                        help="Enforce the desired UFW rules")
+    parser.add_argument("--serve-lan", action="store_true",
+                        help="Serve Ollama on the LAN (0.0.0.0) when adding rules")
+    parser.add_argument("mode", nargs="?", default=None,
+                        choices=["verify", "check", "dry-run", "apply", "help"],
+                        help="Positional mode (legacy invocation)")
+    args = parser.parse_args()
 
-        if cmd in ["-h", "--help", "help"]:
-            print("pithos_f_checks — F1 UFW firewall rules (FW-1/2/4)")
-            print("")
-            print("usage: pithos_f_checks.py <MODE>")
-            print("")
-            print("Modes:")
-            print("  verify     Verify current UFW state vs desired ruleset (report only)")
-            print("  check      Alias for verify")
-            print("  dry-run    Preview what would be applied")
-            print("  apply      Enforce the desired UFW rules")
-            print("")
-            print("Flag surface (CLI-SPEC §2.6 phase 10):")
-            print("  --check --dry-run --apply --serve-lan")
-            sys.exit(0)
-
-        if cmd in ["verify", "check"]:
-            run_verify()
-        elif cmd == "dry-run":
-            run_f_dry_run()
-        elif cmd == "apply":
-            run_f_apply()
-        else:
-            print(f"[F1] Unknown command: {cmd}")
-            sys.exit(1)
-    else:
-        run_verify()
+    if args.dry_run or args.mode == "dry-run":
+        # --dry-run wins over --apply ("apply --dry-run" is a dry run)
+        sys.exit(run_f_dry_run() or 0)
+    if args.apply or args.mode == "apply":
+        sys.exit(run_f_apply(args) or 1)
+    # --check / verify / help / no args: report current state (default per CLI-SPEC §2.6)
+    sys.exit(run_verify(args) or 0)

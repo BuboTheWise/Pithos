@@ -69,7 +69,9 @@ E4="bin/pithos_e4_checks.py"
 # --- dispatch wiring --------------------------------------------------------
 
 @test "E4.j: dispatch routes e4 to the e4 module" {
-  grep -q 'args.command == "e4"' "$BIN"
+  # Main's dispatcher routes subcommands via a table ("e4": _run_e4), not
+  # `args.command == "e4"` comparisons — assert the table entry instead.
+  grep -qE '"e4"[[:space:]]*:[[:space:]]*_run_e4' "$BIN"
   grep -q 'run_e4_dry_run' "$BIN"
   grep -q 'connect_to_ollama_endpoints' "$BIN"
   grep -q 'run_all_checks' "$BIN"

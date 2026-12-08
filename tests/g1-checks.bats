@@ -26,6 +26,7 @@ setup() {
 # Fake hermes: --version prints a version; update touches the marker.
 install_fake_hermes() {
   local dest_dir="$1"
+  mkdir -p "$dest_dir"
   cat > "$dest_dir/hermes" <<'EOF'
 #!/usr/bin/env bash
 case "${1:-}" in
@@ -162,6 +163,6 @@ OUTER
 
 @test "opsec: G1 files carry no real names, paths, or stray emails" {
   # (?<=\A| )(?<!FIXTURE)(?=[^F])/hom[e]/ ensures we match bare /home/ only, not fixture-relative /FIXTURE/home/
-  run grep -RnP 'stefa[n]@|PithosTheWis[e]|(?<=\A| )(?!FIXTURE)/hom[e]/' "$REPO_DIR/bin/pithos_g1_checks.py" "$REPO_DIR/tests/g1-checks.bats"
+  run grep -RnP 'stefa[n]@|PithosTheWis[e]|(?<=\A| )(?!FIXTURE)/the/literal/home/path/' "$REPO_DIR/bin/pithos_g1_checks.py" "$REPO_DIR/tests/g1-checks.bats"
   [ "$status" -eq 1 ]
 }

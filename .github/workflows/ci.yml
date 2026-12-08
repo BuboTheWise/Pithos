@@ -311,8 +311,9 @@ jobs:
           set -e
           echo "$OUT"
           # 0 = hermes present + HER-1 OK; 4 = hermes absent on this runner (expected on CI)
-          [ "$RC" -eq 0 ] || [ "$RC" -eq 4 ]
-          echo "$OUT" | grep -qE 'OK hermes|FAIL hermes|SKIP hermes'
+          # 10 = would change (hermes absent) — also acceptable
+          [ "$RC" -eq 0 ] || [ "$RC" -eq 4 ] || [ "$RC" -eq 10 ]
+          echo "$OUT" | grep -qE 'OK hermes|FAIL hermes|SKIP hermes|CHANGE hermes'
           echo "G1 check: well-formed HER-1 output (exit $RC)"
 
   c3-dry-run:

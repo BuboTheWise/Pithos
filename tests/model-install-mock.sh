@@ -323,7 +323,7 @@ assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 
 # --version and --help work standalone (empty cwd)
 out=$(cd /tmp && "$SCRIPT" --version)
-[[ "$out" == "model-install 1.2.0" ]] || fail "--version: got: $out"
+[[ "$out" == "model-install 1.3.0" ]] || fail "--version: got: $out"
 out=$(cd /tmp && "$SCRIPT" --help)
 for word in pull archive load "Reference format" "--profile" "--test" "--archive" "Dependencies" "raw.githubusercontent.com"; do
   printf '%s\n' "$out" | grep -qF -- "$word" || fail "--help missing: $word"
@@ -607,5 +607,122 @@ n2=$(wc -l <"$MI_CURL_LOG")
 printf 'MI4(e) ok: valid merged file not re-merged; zero network on re-run\n'
 
 unset MI_CURL_LOG MI_SPLIT_LOG
+
+# --- MI-5: --profile presets + Modelfile generation (spec L124-140, L178-216, acceptance 16) ---
+
+MI5_REF="unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS"
+
+# (a) pull --profile headless: golden Modelfile (name comment, relative FROM,
+# preset line, profile comment, Qwen4 family lines)
+MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi5a" pull "$MI5_REF" --profile headless >/dev/null
+MF5A="$TMP/mi5a/unsloth/Qwen4-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5A" '^# ollama name: qwen4-35b-a3b-gguf:ud-iq2_xxs$'
+assert_grep "$MF5A" '^FROM \./UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS\.gguf$'
+assert_grep "$MF5A" '^PARAMETER num_ctx 65536$'
+assert_grep "$MF5A" '^# profile: headless$'
+assert_grep "$MF5A" '^RENDERER qwen4$'
+assert_grep "$MF5A" '^PARSER qwen4$'
+if grep -q 'shares memory' "$MF5A"; then
+  fail "MI5a: headless must not carry the gui note"
+fi
+printf 'MI5(a) ok: headless Modelfile has preset lines + Qwen4 family lines\n'
+
+# (b) pull --profile gui: gui preset + shared-memory note, no headless trace
+MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi5b" pull "$MI5_REF" --profile gui >/dev/null
+MF5B="$TMP/mi5b/unsloth/Qwen4-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5B" '^# profile: gui$'
+assert_grep "$MF5B" '^# shares memory with the desktop$'
+assert_grep "$MF5B" '^PARAMETER num_ctx 65536$'
+if grep -q '# profile: headless' "$MF5B"; then
+  fail "MI5b: gui Modelfile must not say headless"
+fi
+printf 'MI5(b) ok: gui Modelfile has gui preset + shared-memory note\n'
+
+# (c) no --profile: today's behavior — preset num_ctx, no profile comment,
+# non-Qwen4 family keeps Ollama defaults (no RENDERER/PARSER)
+MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/mi5c" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" >/dev/null
+MF5C="$TMP/mi5c/unsloth/Qwen3.6-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5C" '^PARAMETER num_ctx 65536$'
+if grep -q '# profile:' "$MF5C"; then
+  fail "MI5c: no --profile, so no profile comment"
+fi
+if grep -qE '^RENDERER |^PARSER ' "$MF5C"; then
+  fail "MI5c: non-Qwen4 family keeps Ollama defaults"
+fi
+printf 'MI5(c) ok: no --profile keeps today behavior (no profile comment, no family lines)\n'
+
+# (d) --num-ctx overrides the profile preset; standalone --num-ctx adds no comment
+MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi5d" pull "$MI5_REF" --profile headless --num-ctx 32768 >/dev/null
+MF5D="$TMP/mi5d/unsloth/Qwen4-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5D" '^PARAMETER num_ctx 32768$'
+assert_grep "$MF5D" '^# profile: headless$'
+MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/mi5d2" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" --num-ctx 4096 >/dev/null
+MF5D2="$TMP/mi5d2/unsloth/Qwen3.6-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5D2" '^PARAMETER num_ctx 4096$'
+if grep -q '# profile:' "$MF5D2"; then
+  fail "MI5d: standalone --num-ctx must not add a profile comment"
+fi
+printf 'MI5(d) ok: --num-ctx overrides the profile preset value\n'
+
+# (e) --renderer/--parser override the family lines (and work on other families)
+MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi5e" pull "$MI5_REF" --profile headless --renderer llama --parser llama >/dev/null
+MF5E="$TMP/mi5e/unsloth/Qwen4-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5E" '^RENDERER llama$'
+assert_grep "$MF5E" '^PARSER llama$'
+MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --archive "$TMP/mi5e2" pull "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" --renderer llama >/dev/null
+MF5E2="$TMP/mi5e2/unsloth/Qwen3.6-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5E2" '^RENDERER llama$'
+if grep -qE '^PARSER ' "$MF5E2"; then
+  fail "MI5e: unset --parser must stay unset"
+fi
+printf 'MI5(e) ok: --renderer/--parser override (Qwen4 defaults and non-Qwen4)\n'
+
+# (f) --profile on archive: stop, naming pull and load
+if out=$(MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
+  "$SCRIPT" --dry-run --archive "$TMP/e5" archive "unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M" --profile headless 2>"$TMP/e5-err"); then
+  fail "MI5f: --profile on archive should stop"
+fi
+grep -q 'pull' "$TMP/e5-err" || fail "MI5f: error should name pull"
+grep -q 'load' "$TMP/e5-err" || fail "MI5f: error should name load"
+printf 'MI5(f) ok: --profile on archive rejected (pull and load only)\n'
+
+# (g) load --profile headless rewrites the folder Modelfile (offline path)
+out=$("$SCRIPT" --archive "$TMP/mi5c" load "$TMP/mi5c/unsloth/Qwen3.6-35B-A3B-GGUF" --profile headless)
+printf '%s\n' "$out" | grep -q 'ollama-create: qwen3.6-35b-a3b-gguf:ud-iq2_m' || fail "MI5g: load did not create"
+MF5G="$TMP/mi5c/unsloth/Qwen3.6-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5G" '^# profile: headless$'
+assert_grep "$MF5G" '^PARAMETER num_ctx 65536$'
+printf 'MI5(g) ok: load --profile rewrites the Modelfile with the preset\n'
+
+# (h) load --num-ctx rewrites the num_ctx line; profile comment is preserved
+out=$("$SCRIPT" --archive "$TMP/mi5a" load "$TMP/mi5a/unsloth/Qwen4-35B-A3B-GGUF" --num-ctx 131072)
+MF5H="$TMP/mi5a/unsloth/Qwen4-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5H" '^PARAMETER num_ctx 131072$'
+assert_grep "$MF5H" '^# profile: headless$'
+printf 'MI5(h) ok: load --num-ctx overrides the preset line\n'
+
+# (i) unmerged split with --profile: commented FROM + merge command + profile preset
+rm -f "$MOCK/llama-gguf-split"
+if out=$(MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi5i" pull "$MI5_REF" --profile headless 2>&1); then
+  fail "MI5i: unmerged pull should stop until the shards are merged"
+fi
+MF5I="$TMP/mi5i/unsloth/Qwen4-35B-A3B-GGUF/Modelfile"
+assert_grep "$MF5I" '^# FROM \./UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS\.gguf$'
+assert_grep "$MF5I" 'llama-gguf-split --merge'
+assert_grep "$MF5I" '^# profile: headless$'
+assert_grep "$MF5I" '^RENDERER qwen4$'
+if grep -q '^FROM ' "$MF5I"; then
+  fail "MI5i: unmerged Modelfile must not have a live FROM"
+fi
+printf '%s\n' "$out" | grep -q 'llama-gguf-split' || fail "MI5i: error should name the merge tool"
+printf 'MI5(i) ok: unmerged split keeps commented FROM + profile preset + merge instructions\n'
 
 printf 'ok\n'

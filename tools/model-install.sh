@@ -23,9 +23,10 @@
 # HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
+NUM_CTX_SET=0
 RENDERER=""
 PARSER=""
 RENDERER_SET=0
@@ -214,11 +215,15 @@ warn_fit() {
 }
 
 validate_profile() {
-  [[ -z "$PROFILE" ]] && return 0
+  [[ -n "$PROFILE" ]] || return 0
   case "$PROFILE" in
-    headless|gui) return 0 ;;
+    headless|gui) ;;
+    *) die "--profile must be headless or gui, got: $PROFILE" ;;
   esac
-  die "--profile must be headless or gui, got: $PROFILE"
+  case "$CMD" in
+    pull|load) return 0 ;;
+  esac
+  die "--profile is only for pull and load, not for $CMD"
 }
 
 validate_note() {
@@ -678,6 +683,9 @@ write_modelfile() {
     else
       log "modelfile: ${mf} FROM commented until shards are merged"
     fi
+    if [[ -n "$PROFILE" ]]; then
+      log "modelfile: profile preset: ${PROFILE} (PARAMETER num_ctx ${NUM_CTX})"
+    fi
     return 0
   fi
   {
@@ -689,7 +697,18 @@ write_modelfile() {
     else
       printf 'FROM ./%s\n' "$rel"
     fi
+    # Profile preset line (spec table): headless and gui both pin num_ctx 65536;
+    # --num-ctx overrides the preset value. The comment records which preset wrote it.
     printf 'PARAMETER num_ctx %s\n' "$NUM_CTX"
+    case "$PROFILE" in
+      headless)
+        printf '# profile: headless\n'
+        ;;
+      gui)
+        printf '# profile: gui\n'
+        printf '# shares memory with the desktop\n'
+        ;;
+    esac
     if [[ -n "$r" ]]; then
       printf 'RENDERER %s\n' "$r"
     fi
@@ -931,7 +950,7 @@ cmd_load() {
   mfile=$(sed -n 's/^FROM \.\/\?//p' "$dir/Modelfile" | head -n 1)
   if [[ -n "$mfile" && -f "$dir/$mfile" ]]; then
     [[ -s "$dir/$mfile" ]] || die "model file ${mfile} is empty; re-run to re-merge or re-download it"
-    magic=$(head -c 4 -- "$dir/$mfile" 2>/dev/null) || magic=""
+    magic=$(head -c 4 -- "$dir/$mfile" 2>/dev/null | tr -d '\000') || magic=""
     if [[ -n "$magic" && "$magic" != "GGUF" ]]; then
       log "warning: ${mfile} does not start with the GGUF magic bytes; without GGUF metadata, ollama load will fail"
     fi
@@ -946,6 +965,18 @@ cmd_load() {
   [[ -n "$name" ]] || die "pass --name (the Modelfile has no ollama name comment)"
   blob=$(cat "$dir/Modelfile")
   warn_qwen4 "$blob"
+  # If load carries --profile / --num-ctx / --renderer / --parser, the Modelfile
+  # is rewritten; preserve the recorded preset when this invocation has no
+  # --profile, so the provenance comment survives override rewrites.
+  if [[ -n "$PROFILE" || "$NUM_CTX_SET" -eq 1 || "$RENDERER_SET" -eq 1 || "$PARSER_SET" -eq 1 ]]; then
+    local existing
+    if [[ -z "$PROFILE" ]]; then
+      existing=$(sed -n 's/^# profile: //p' "$dir/Modelfile" | head -n 1)
+      case "$existing" in
+        headless|gui) PROFILE="$existing" ;;
+      esac
+    fi
+  fi
   if grep -q '^# FROM \./' "$dir/Modelfile"; then
     local first rel
     first=$(find "$dir" -name '*-00001-of-*.gguf' -printf '%P\n' | head -n 1)
@@ -965,6 +996,16 @@ cmd_load() {
     fi
     MERGE_READY=1
     write_modelfile "$dir" "$rel" 1 "$name" "$blob"
+  else
+    # `load` may carry --profile / --num-ctx / --renderer / --parser: apply the
+    # preset and overrides to the folder's Modelfile before creating the model
+    # (spec: the profile writes its preset lines into the generated Modelfile).
+    if [[ -n "$PROFILE" || "$NUM_CTX_SET" -eq 1 || "$RENDERER_SET" -eq 1 || "$PARSER_SET" -eq 1 ]]; then
+      local rel
+      rel=$(sed -n 's/^FROM \.\/\?//p' "$dir/Modelfile" | head -n 1)
+      [[ -n "$rel" ]] || die "cannot rewrite the Modelfile: no live FROM line in ${dir}/Modelfile"
+      write_modelfile "$dir" "$rel" 1 "$name" "$blob"
+    fi
   fi
   if [[ -f "$dir/Modelfile" ]]; then
     rel=$(sed -n 's/^FROM \.\///p' "$dir/Modelfile" | head -n 1)
@@ -994,7 +1035,7 @@ while [[ $# -gt 0 ]]; do
       NAME="$2"; shift 2 ;;
     --num-ctx)
       [[ $# -ge 2 ]] || die "--num-ctx needs a value"
-      NUM_CTX="$2"; shift 2 ;;
+      NUM_CTX="$2"; NUM_CTX_SET=1; shift 2 ;;
     --renderer)
       [[ $# -ge 2 ]] || die "--renderer needs a value"
       RENDERER="$2"; RENDERER_SET=1; shift 2 ;;

@@ -110,6 +110,14 @@ jobs:
             echo "[INFO] uninstall-checks.bats not found in tests/"
           fi
 
+          # Check for model-install-mock.sh and run it if present (model-install mock suite)
+          if [ -f "${{ github.workspace }}/tests/model-install-mock.sh" ]; then
+            echo "=== Running Model-Install Mock Tests ==="
+            bash "${{ github.workspace }}/tests/model-install-mock.sh" || exit 1
+          else
+            echo "[INFO] model-install-mock.sh not found in tests/"
+          fi
+
           # Check for h1-checks.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/h1-checks.bats" ]; then
             echo "=== Running H1 Framework Tests ==="

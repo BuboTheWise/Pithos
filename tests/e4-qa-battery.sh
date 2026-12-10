@@ -177,7 +177,7 @@ m=$(grep -niE 'stefa[n]@|PithosTheWis[e]|/hom[e]/[a-z]+' bin/pithos_e4_checks.py
 if [ -z "$m" ]; then t "OPSEC clean" 0 0; else t "OPSEC clean" 0 1 "$m"; fi
 
 echo "=== 13) dispatch wired: bin/pithos routes e4 -> run_e4_dry_run/apply/check ==="
-if grep -q 'args.command == "e4"' bin/pithos && grep -q 'run_e4_dry_run' bin/pithos \
+if grep -qE '"e4"[[:space:]]*:[[:space:]]*_run_e4' bin/pithos && grep -q 'run_e4_dry_run' bin/pithos \
    && grep -q 'connect_to_ollama_endpoints' bin/pithos && grep -q 'run_all_checks' bin/pithos; then
   t "bin/pithos dispatch wired" 0 0
 else t "bin/pithos dispatch wired" 0 1; fi

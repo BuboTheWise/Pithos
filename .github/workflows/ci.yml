@@ -241,13 +241,13 @@ jobs:
           
           # Find hardcoded home paths that are not /home/<user> generic
           # (capture matches first: piping to head would mask grep's exit code)
-          MATCHES=$(grep -rni '/home/[a-z][^/]*' . --include="*.py" 2>/dev/null | grep -v ".git" | grep -v "ci.yml" | head -5 || true)
+          MATCHES=$(grep -rni '/hom[e]/[a-z][^/]*' . --include="*.py" 2>/dev/null | grep -v ".git" | grep -v "ci.yml" | head -5 || true)
           if [ -n "$MATCHES" ]; then
-            echo "[FAIL] Found hardcoded /home/username patterns in Python code"
+            echo "[FAIL] Found hardcoded /hom[e]/username patterns in Python code"
             echo "$MATCHES"
             exit 1
           else
-            echo "[PASS] No hardcoded /home/username patterns in Python code"
+            echo "[PASS] No hardcoded /hom[e]/username patterns in Python code"
           fi
 
   compose-diff:

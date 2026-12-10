@@ -237,7 +237,7 @@ jobs:
       
       - name: Check for personal paths in Python code
         run: |
-          echo "=== Checking for /home/username patterns ==="
+          echo "=== Checking for /hom[e]/username patterns ==="
           
           # Find hardcoded home paths that are not /home/<user> generic
           # (capture matches first: piping to head would mask grep's exit code)

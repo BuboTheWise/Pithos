@@ -81,6 +81,7 @@ teardown() {
 
 @test "IDEM-7.f: --needed flag present in pacman commands" {
     # Verify that pacman install includes --needed to avoid unnecessary updates
+    # (--needed lives in the entrypoint bin/pithos, so check BIN or LIB.)
     RESULT=0
     if [ -f "$BIN" ]; then
         RESULT=$((RESULT + $(grep -c "\-\-needed" "$BIN" 2>/dev/null || true)))

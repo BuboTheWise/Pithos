@@ -680,7 +680,7 @@ assert d['exit_code'] == 0
   h1_env
   run_check ""
   # Allowed email only if present; denylist of personal names/usernames.
-  ! echo "$output" | grep -qiE "bu[b]o|nyarlathote[p]|cthu[g]ha|gl[a]ux|alethei[a]|/home/stefa[n]|/home/[a-z]+"
+  ! echo "$output" | grep -qiE "bu[b]o|nyarlathote[p]|cthu[g]ha|gl[a]ux|alethei[a]|/hom[e]/stefa[n]|/home/[a-z]+"
   if echo "$output" | grep -q "@"; then
     echo "$output" | grep -q "bubo.the.wise@gmail.com"
   fi

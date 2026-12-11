@@ -20,6 +20,13 @@ if [[ "${1:-}" == "--version" ]]; then
   printf 'ollama version is %s\n' "${MOCK_OLLAMA_VERSION:-0.40.21}"
   exit 0
 fi
+if [[ "${1:-}" == "list" ]]; then
+  printf 'NAME ID SIZE MODIFIED\n'
+  if [[ -n "${MOCK_OLLAMA_LIST:-}" ]]; then
+    printf '%s\n' "$MOCK_OLLAMA_LIST"
+  fi
+  exit 0
+fi
 if [[ "${1:-}" == "create" ]]; then
   printf '%s\n' "$*" >>"${MOCK_LOG:?}"
   exit 0
@@ -30,16 +37,39 @@ EOF
 cat >"$MOCK/llama-gguf-split" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-out=""
+if [[ -n "${MI_SPLIT_LOG:-}" ]]; then
+  printf '%s\n' "$*" >>"$MI_SPLIT_LOG"
+fi
+first=""
 prev=""
+out=""
 for arg in "$@"; do
   if [[ "$prev" == "--merge" ]]; then
-    :
+    first="$arg"
   fi
   prev="$arg"
   out="$arg"
 done
-printf 'merged\n' >"$out"
+if [[ "${MOCK_MERGE_FAIL:-}" == 1 ]]; then
+  printf 'partial\n' >"$out"
+  exit 1
+fi
+if [[ "${MOCK_MERGE_TINY:-}" == 1 ]]; then
+  printf 'x' >"$out"
+  exit 0
+fi
+bytes=0
+if [[ -n "$first" ]]; then
+  dir=$(dirname "$first")
+  shopt -s nullglob
+  for f in "$dir"/*-of-*.gguf; do
+    s=$(stat -c '%s' "$f")
+    bytes=$((bytes + s))
+  done
+  shopt -u nullglob
+fi
+(( bytes > 0 )) || bytes=1
+truncate -s "$bytes" "$out"
 EOF
 
 cat >"$MOCK/hf" <<'EOF'
@@ -49,6 +79,7 @@ exit 1
 EOF
 
 chmod +x "$MOCK/ollama" "$MOCK/llama-gguf-split" "$MOCK/hf"
+cp "$MOCK/llama-gguf-split" "$TMP/llama-gguf-split.good"
 
 write_fixture() {
   local dest="$1" tree="$2" model="$3"
@@ -325,7 +356,7 @@ assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 
 # --version and --help work standalone (empty cwd)
 out=$(cd /tmp && "$SCRIPT" --version)
-[[ "$out" == "model-install 1.5.0" ]] || fail "--version: got: $out"
+[[ "$out" == "model-install 1.6.0" ]] || fail "--version: got: $out"
 out=$(cd /tmp && "$SCRIPT" --help)
 for word in pull archive load "Reference format" "--profile" "--test" "--archive" "Dependencies" "raw.githubusercontent.com"; do
   printf '%s\n' "$out" | grep -qF -- "$word" || fail "--help missing: $word"
@@ -365,16 +396,39 @@ done
 cat >"$MOCK/llama-gguf-split" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-out=""
+if [[ -n "${MI_SPLIT_LOG:-}" ]]; then
+  printf '%s\n' "$*" >>"$MI_SPLIT_LOG"
+fi
+first=""
 prev=""
+out=""
 for arg in "$@"; do
   if [[ "$prev" == "--merge" ]]; then
-    :
+    first="$arg"
   fi
   prev="$arg"
   out="$arg"
 done
-printf 'merged\n' >"$out"
+if [[ "${MOCK_MERGE_FAIL:-}" == 1 ]]; then
+  printf 'partial\n' >"$out"
+  exit 1
+fi
+if [[ "${MOCK_MERGE_TINY:-}" == 1 ]]; then
+  printf 'x' >"$out"
+  exit 0
+fi
+bytes=0
+if [[ -n "$first" ]]; then
+  dir=$(dirname "$first")
+  shopt -s nullglob
+  for f in "$dir"/*-of-*.gguf; do
+    s=$(stat -c '%s' "$f")
+    bytes=$((bytes + s))
+  done
+  shopt -u nullglob
+fi
+(( bytes > 0 )) || bytes=1
+truncate -s "$bytes" "$out"
 EOF
 chmod +x "$MOCK/llama-gguf-split"
 # exact .gguf file name
@@ -580,10 +634,39 @@ chmod +x "$TMP/bin-mi4e/curl"
 cat >"$TMP/bin-mi4e/llama-gguf-split" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-printf '%s\n' "$*" >>"${MI_SPLIT_LOG:?}"
+if [[ -n "${MI_SPLIT_LOG:-}" ]]; then
+  printf '%s\n' "$*" >>"$MI_SPLIT_LOG"
+fi
+first=""
+prev=""
 out=""
-for arg in "$@"; do out="$arg"; done
-printf 'merged\n' >"$out"
+for arg in "$@"; do
+  if [[ "$prev" == "--merge" ]]; then
+    first="$arg"
+  fi
+  prev="$arg"
+  out="$arg"
+done
+if [[ "${MOCK_MERGE_FAIL:-}" == 1 ]]; then
+  printf 'partial\n' >"$out"
+  exit 1
+fi
+if [[ "${MOCK_MERGE_TINY:-}" == 1 ]]; then
+  printf 'x' >"$out"
+  exit 0
+fi
+bytes=0
+if [[ -n "$first" ]]; then
+  dir=$(dirname "$first")
+  shopt -s nullglob
+  for f in "$dir"/*-of-*.gguf; do
+    s=$(stat -c '%s' "$f")
+    bytes=$((bytes + s))
+  done
+  shopt -u nullglob
+fi
+(( bytes > 0 )) || bytes=1
+truncate -s "$bytes" "$out"
 EOF
 chmod +x "$TMP/bin-mi4e/llama-gguf-split"
 export MI_SPLIT_LOG="$TMP/mi4e-split.log"
@@ -981,6 +1064,91 @@ grep -q 'The archive is kept' "$TMP/m7f-err" || fail "MI7f: error should say the
 assert_file "$TMP/m7f/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 [[ ! -e "$TMP/m7f/unsloth/Qwen3.6-35B-A3B-GGUF/results" ]] || fail "MI7f: no results file when eval_count=0"
 printf 'MI7(f) ok: eval_count=0 fails the test, archive kept\n'
+
+# --- MI-9: safe split merge (acceptance 18) ---
+# MI5(i) removes the merge tool. Put the saved copy back.
+cp "$TMP/llama-gguf-split.good" "$MOCK/llama-gguf-split"
+chmod +x "$MOCK/llama-gguf-split"
+: >"$MOCK_LOG"
+unset MOCK_OLLAMA_LIST || true
+export MOCK_MERGE_FAIL=1
+if MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi9-fail" pull "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS" \
+  >"$TMP/mi9-fail.out" 2>"$TMP/mi9-fail.err"; then
+  fail "MI9a: a killed merge must not succeed"
+fi
+merged9="$TMP/mi9-fail/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf"
+[[ ! -e "$merged9" ]] || fail "MI9a: partial merged file must be deleted"
+if [[ -f "$TMP/mi9-fail/unsloth/Qwen4-35B-A3B-GGUF/SHA256SUMS" ]] && grep -q 'UD-IQ2_XXS.gguf$' "$TMP/mi9-fail/unsloth/Qwen4-35B-A3B-GGUF/SHA256SUMS"; then
+  fail "MI9a: partial merge must not be recorded in SHA256SUMS"
+fi
+grep -q 'does not run ollama pull' "$TMP/mi9-fail.err" || fail "MI9a: error should say ollama pull is not used"
+if grep -q '^create ' "$MOCK_LOG"; then
+  fail "MI9a: ollama create must not run after a failed merge"
+fi
+printf 'MI9(a) ok: failed merge deletes the partial and does not create\n'
+
+: >"$MOCK_LOG"
+export MOCK_MERGE_FAIL=0
+export MOCK_MERGE_TINY=1
+if MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi9-tiny" pull "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS" \
+  >"$TMP/mi9-tiny.out" 2>"$TMP/mi9-tiny.err"; then
+  fail "MI9b: a too-small merged file must not succeed"
+fi
+[[ ! -e "$TMP/mi9-tiny/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf" ]] || fail "MI9b: undersized merge must be deleted"
+grep -q '1%' "$TMP/mi9-tiny.err" || fail "MI9b: error should name the size check"
+printf 'MI9(b) ok: undersized merge is deleted and not checksummed\n'
+
+unset MOCK_MERGE_TINY || true
+: >"$MOCK_LOG"
+export MOCK_OLLAMA_LIST='qwen4:35b-a3b abcdef123456 36 GB now'
+if MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
+  "$SCRIPT" --archive "$TMP/mi9-lib" --name qwen4:35b-a3b \
+  pull "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS" \
+  >"$TMP/mi9-lib.out" 2>"$TMP/mi9-lib.err"; then
+  fail "MI9c: a much larger library tag must be refused"
+fi
+grep -q 'library model' "$TMP/mi9-lib.err" || fail "MI9c: error should name the library model"
+if grep -q 'create qwen4:35b-a3b' "$MOCK_LOG"; then
+  fail "MI9c: ollama create must not reuse the library tag"
+fi
+assert_file "$TMP/mi9-lib/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf"
+printf 'MI9(c) ok: library tag is refused and the archive is kept\n'
+unset MOCK_OLLAMA_LIST || true
+
+if MODEL_INSTALL_FIXTURE_DIR="$SPLIT" MODEL_INSTALL_MEM_AVAILABLE_BYTES=1 MODEL_INSTALL_SUDO_CMD=false \
+  "$SCRIPT" --archive "$TMP/mi9-mem" pull "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS" \
+  >"$TMP/mi9-mem.out" 2>"$TMP/mi9-mem.err"; then
+  fail "MI9d: short memory without sudo must stop"
+fi
+grep -q 'sudo is required' "$TMP/mi9-mem.err" || fail "MI9d: error should explain sudo"
+grep -q 'swapon' "$TMP/mi9-mem.err" || fail "MI9d: hand steps should include swapon"
+[[ ! -e "$TMP/mi9-mem/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf" ]] || fail "MI9d: merge must not run when swap cannot be added"
+printf 'MI9(d) ok: short memory without sudo stops before the merge\n'
+unset MODEL_INSTALL_MEM_AVAILABLE_BYTES || true
+unset MODEL_INSTALL_SUDO_CMD || true
+
+# Largest tensor from a tiny GGUF header: F32, 64 x 32 = 8192 bytes.
+python3 - "$TMP/mi9-tensor.gguf" <<'PY'
+import struct, sys
+name = b"blk.0.weight"
+def s(b):
+    return struct.pack("<Q", len(b)) + b
+body = b"GGUF" + struct.pack("<I", 3) + struct.pack("<Q", 1) + struct.pack("<Q", 1)
+body += s(b"general.architecture") + struct.pack("<I", 8) + s(b"qwen")
+body += s(name) + struct.pack("<I", 2) + struct.pack("<QQ", 64, 32)
+body += struct.pack("<I", 0) + struct.pack("<Q", 0)
+open(sys.argv[1], "wb").write(body)
+PY
+tensor_out=$(MODEL_INSTALL_GGUF_TENSOR="$TMP/mi9-tensor.gguf" "$SCRIPT")
+[[ "$tensor_out" == "8192" ]] || fail "MI9e: largest tensor should be 8192, got ${tensor_out}"
+printf 'MI9(e) ok: GGUF header reports the largest tensor\n'
+
+# The standalone re-run inherits PATH. Do not leave a merge tool on it:
+# the inner suite deletes its own copy and expects the command to be gone.
+rm -f "$MOCK/llama-gguf-split"
+unset MOCK_MERGE_FAIL MOCK_MERGE_TINY MOCK_OLLAMA_LIST || true
 
 # --- MI-8: acceptance 14 — standalone copy, zero repo context ---
 # This top-level pass exercised the in-repo copy. Copy ONLY the script

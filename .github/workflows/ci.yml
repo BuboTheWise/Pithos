@@ -118,6 +118,14 @@ jobs:
             echo "[INFO] g1-checks.bats not found in tests/"
           fi
 
+          # Check for pithos-m1-checklist.bats and run it if present (M1 exit-criteria checklist)
+          if [ -f "${{ github.workspace }}/tests/pithos-m1-checklist.bats" ]; then
+            echo "=== Running M1 Exit-Criteria Checklist Tests ==="
+            bats "${{ github.workspace }}/tests/pithos-m1-checklist.bats" || exit 1
+          else
+            echo "[INFO] pithos-m1-checklist.bats not found in tests/"
+          fi
+
           # Check for uninstall-checks.bats and run it if present
           if [ -f "${{ github.workspace }}/tests/uninstall-checks.bats" ]; then
             echo "=== Running Uninstall Tests ==="

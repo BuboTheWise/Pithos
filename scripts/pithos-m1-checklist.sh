@@ -8,6 +8,13 @@ if [[ -z "${RUN_ID:-}" ]]; then
   RUN_ID="$(date +%s)"
 fi
 
+# echo_header KEY STATUS:LINE
+# Emit one structured status line (KEY=STATUS:LINE) that main's JSON
+# builder parses with the ^([^=]+)=(PASS|FAIL|SKIP):(.*)$ pattern.
+echo_header() {
+  printf '%s=%s\n' "$1" "$2"
+}
+
 check_vulkan_driver() {
   echo "Checking Vulkan driver..." >&2
   
@@ -225,7 +232,7 @@ record_benchmark() {
 main() {
   TIMESTAMP=$(date -Iseconds)
   
-  printf '{"timestamp":"%s","run_id":"%s","results":[' "$TIMESTAMP" "${RUN_ID}" >&2
+  printf '{"timestamp":"%s","run_id":"%s","results":[\n' "$TIMESTAMP" "${RUN_ID}" >&2
   
   outputs=()
   

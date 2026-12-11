@@ -10,7 +10,8 @@
 # Idempotent: re-running pull or archive on a complete, checksum-verified
 # archive makes no network calls. A local file that fails its recorded
 # SHA256 is corrupt or truncated and is named in the error. A merged GGUF
-# that already exists and passes SHA256SUMS is never re-merged.
+# that already exists and passes SHA256SUMS is never re-merged. A partial
+# merge is deleted. The tool never runs `ollama pull`.
 #
 #   ./model-install.sh --help
 #   ./model-install.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
@@ -23,7 +24,7 @@
 # HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
-VERSION="1.5.0"
+VERSION="1.6.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
 NUM_CTX_SET=0
@@ -40,6 +41,10 @@ DELETE_SHARDS=0
 CMD=""
 REFS=()
 FIT_BYTES=$((13 * 1024 * 1024 * 1024))
+# Set while a merge is holding a temp swap file or a stopped ollama service.
+MERGE_SWAP_FILE=""
+MERGE_OLLAMA_RESTART=0
+MERGE_OLLAMA_USER_UNIT=0
 
 usage() {
   cat <<'EOF'
@@ -931,6 +936,327 @@ write_modelfile() {
   log "modelfile: $mf"
 }
 
+run_privileged() {
+  if [[ -n "${MODEL_INSTALL_SUDO_CMD:-}" ]]; then
+    # shellcheck disable=SC2086
+    $MODEL_INSTALL_SUDO_CMD "$@"
+  else
+    sudo -n "$@"
+  fi
+}
+
+merge_release() {
+  # Idempotent. Drop the temp swap and bring ollama back if this run stopped it.
+  if [[ -n "$MERGE_SWAP_FILE" ]]; then
+    local swap="$MERGE_SWAP_FILE"
+    MERGE_SWAP_FILE=""
+    run_privileged swapoff "$swap" >/dev/null 2>&1 || true
+    run_privileged rm -f -- "$swap" >/dev/null 2>&1 || true
+  fi
+  if [[ "$MERGE_OLLAMA_RESTART" -eq 1 ]]; then
+    MERGE_OLLAMA_RESTART=0
+    if [[ "$MERGE_OLLAMA_USER_UNIT" -eq 1 ]]; then
+      systemctl --user start ollama >/dev/null 2>&1 || true
+    else
+      run_privileged systemctl start ollama >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
+merge_cleanup_trap() {
+  local st=$?
+  trap - EXIT INT TERM
+  merge_release
+  exit "$st"
+}
+
+mem_available_bytes() {
+  # MemAvailable plus real disk swap. zram is RAM, so it does not count.
+  if [[ -n "${MODEL_INSTALL_MEM_AVAILABLE_BYTES:-}" ]]; then
+    printf '%s\n' "$MODEL_INSTALL_MEM_AVAILABLE_BYTES"
+    return 0
+  fi
+  local kb=0 name _typ size _rest
+  kb=$(awk '/^MemAvailable:/ { print $2; exit }' /proc/meminfo 2>/dev/null || true)
+  [[ "$kb" =~ ^[0-9]+$ ]] || kb=0
+  if [[ -r /proc/swaps ]]; then
+    while read -r name _typ size _rest; do
+      [[ "$name" == "Filename" ]] && continue
+      [[ "$name" == *zram* ]] && continue
+      [[ "$size" =~ ^[0-9]+$ ]] || continue
+      kb=$((kb + size))
+    done < /proc/swaps
+  fi
+  printf '%s\n' $((kb * 1024))
+}
+
+# Largest tensor in one GGUF, from the header. Prints bytes on stdout.
+# Unknown types or a truncated header return non-zero so the caller can
+# fall back to the shard's file size (never a too-small guess).
+gguf_largest_tensor() {
+  local file="$1"
+  [[ -f "$file" ]] || return 1
+  local bytes rc=0
+  set +e
+  set +o pipefail
+  bytes=$(od -An -tu1 -v -- "$file" | awk '
+function absorb(   i, k) {
+  k = split($0, raw, /[[:space:]]+/)
+  for (i = 1; i <= k; i++) if (raw[i] != "") b[++n] = raw[i] + 0
+}
+function nb() {
+  if (!primed) { primed = 1; absorb() }
+  while (bi > n) {
+    if (getline <= 0) return -1
+    absorb()
+  }
+  return b[bi++]
+}
+function u32(   i, x, s) {
+  x = 0; s = 1
+  for (i = 0; i < 4; i++) { v = nb(); if (v < 0) return -1; x += v * s; s *= 256 }
+  return x
+}
+function u64(   lo, hi) {
+  lo = u32(); hi = u32(); if (lo < 0 || hi < 0) return -1
+  return lo + hi * 4294967296
+}
+function skip_n(k,   i) { for (i = 0; i < k; i++) if (nb() < 0) return 0; return 1 }
+function skip_string(   len) { len = u64(); if (len < 0) return 0; return skip_n(len) }
+function skip_value(t,   st, cnt, i) {
+  if (t == 8) return skip_string()
+  if (t == 9) {
+    st = u32(); cnt = u64(); if (st < 0 || cnt < 0) return 0
+    for (i = 0; i < cnt; i++) if (!skip_value(st)) return 0
+    return 1
+  }
+  if (t == 0 || t == 1 || t == 7) return skip_n(1)
+  if (t == 2 || t == 3) return skip_n(2)
+  if (t == 4 || t == 5 || t == 6) return skip_n(4)
+  if (t == 10 || t == 11 || t == 12) return skip_n(8)
+  return 0
+}
+function type_bytes(id, n_elems,   ts, bl, blocks) {
+  ts = -1; bl = 1
+  if (id == 0) { ts = 4; bl = 1 }
+  else if (id == 1 || id == 30) { ts = 2; bl = 1 }
+  else if (id == 2 || id == 20) { ts = 18; bl = 32 }
+  else if (id == 3) { ts = 20; bl = 32 }
+  else if (id == 6) { ts = 22; bl = 32 }
+  else if (id == 7) { ts = 24; bl = 32 }
+  else if (id == 8) { ts = 34; bl = 32 }
+  else if (id == 9) { ts = 36; bl = 32 }
+  else if (id == 10) { ts = 84; bl = 256 }
+  else if (id == 11) { ts = 110; bl = 256 }
+  else if (id == 12) { ts = 144; bl = 256 }
+  else if (id == 13) { ts = 176; bl = 256 }
+  else if (id == 14) { ts = 210; bl = 256 }
+  else if (id == 15) { ts = 292; bl = 256 }
+  else if (id == 16) { ts = 66; bl = 256 }
+  else if (id == 17) { ts = 74; bl = 256 }
+  else if (id == 18) { ts = 98; bl = 256 }
+  else if (id == 19) { ts = 50; bl = 256 }
+  else if (id == 24) { ts = 1; bl = 1 }
+  else if (id == 25) { ts = 2; bl = 1 }
+  else if (id == 26) { ts = 4; bl = 1 }
+  else if (id == 27 || id == 28) { ts = 8; bl = 1 }
+  else return -1
+  if (n_elems <= 0) return 0
+  blocks = int((n_elems + bl - 1) / bl)
+  return blocks * ts
+}
+BEGIN { bi = 1; n = 0; primed = 0; maxb = -1 }
+{
+  if (!done) {
+    done = 1
+    magic = sprintf("%c%c%c%c", nb(), nb(), nb(), nb())
+    if (magic != "GGUF") exit 1
+    ver = u32(); if (ver != 2 && ver != 3) exit 1
+    nt = u64(); nkv = u64()
+    if (nt < 0 || nkv < 0) exit 1
+    for (k = 0; k < nkv; k++) {
+      if (!skip_string()) exit 1
+      vt = u32(); if (vt < 0) exit 1
+      if (!skip_value(vt)) exit 1
+    }
+    for (t = 0; t < nt; t++) {
+      if (!skip_string()) exit 1
+      nd = u32(); if (nd < 0 || nd > 8) exit 1
+      ne = 1
+      for (d = 0; d < nd; d++) {
+        dim = u64(); if (dim < 0) exit 1
+        ne = ne * dim
+      }
+      tid = u32(); if (u64() < 0) exit 1
+      tb = type_bytes(tid, ne)
+      if (tb < 0) exit 1
+      if (tb > maxb) maxb = tb
+    }
+    if (maxb < 0) exit 1
+    printf "%d\n", maxb
+    exit 0
+  }
+}
+') || rc=$?
+  set -o pipefail
+  set -e
+  [[ "$rc" -eq 0 && "$bytes" =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$bytes"
+}
+
+merge_need_bytes() {
+  # Largest tensor across the shards, or the largest shard if a header
+  # cannot be read. One number on stdout. A failed parse never lowers the
+  # number: the largest shard is the safe floor.
+  local dir="$1"
+  shift
+  local p sz need=0 max_shard=0 one failed=0
+  for p in "$@"; do
+    [[ -f "$dir/$p" ]] || continue
+    sz=$(stat -c '%s' "$dir/$p")
+    (( sz > max_shard )) && max_shard=$sz
+    one=$(gguf_largest_tensor "$dir/$p" 2>/dev/null || true)
+    if [[ "$one" =~ ^[0-9]+$ ]]; then
+      (( one > need )) && need=$one
+    else
+      failed=1
+    fi
+  done
+  if (( failed || need == 0 )); then
+    need=$max_shard
+  fi
+  printf '%s\n' "$need"
+}
+
+merge_hand_message() {
+  local swap_mib="$1"
+  cat >&2 <<EOF
+model-install: the merge needs more memory than this machine has free, and sudo
+is unavailable or was declined. Stop here. Do this by hand, then re-run:
+
+  sudo systemctl stop ollama
+  # on btrfs:
+  sudo btrfs filesystem mkswapfile --size ${swap_mib}M /var/tmp/model-install.swap
+  # otherwise:
+  sudo fallocate -l ${swap_mib}M /var/tmp/model-install.swap
+  sudo chmod 600 /var/tmp/model-install.swap
+  sudo mkswap /var/tmp/model-install.swap
+  sudo swapon /var/tmp/model-install.swap
+
+Re-run this command. When it finishes:
+
+  sudo swapoff /var/tmp/model-install.swap
+  sudo rm -f /var/tmp/model-install.swap
+  sudo systemctl start ollama
+
+This tool does not run ollama pull.
+EOF
+}
+
+ensure_merge_memory() {
+  local dir="$1"
+  shift
+  local need avail
+  need=$(merge_need_bytes "$dir" "$@")
+  avail=$(mem_available_bytes)
+  [[ "$need" =~ ^[0-9]+$ ]] || need=0
+  [[ "$avail" =~ ^[0-9]+$ ]] || avail=0
+  if (( need == 0 )); then
+    log "merge-memory: could not size the shards; continuing"
+    return 0
+  fi
+  if (( avail == 0 )); then
+    log "merge-memory: could not read MemAvailable; continuing without a swap file"
+    return 0
+  fi
+  log "merge-memory: largest tensor or shard ${need} bytes, available ${avail} bytes (MemAvailable plus disk swap, not zram)"
+  if (( avail >= need )); then
+    return 0
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "merge-memory: would stop ollama and add a temporary swap file"
+    return 0
+  fi
+  if systemctl is-active --quiet ollama 2>/dev/null; then
+    MERGE_OLLAMA_RESTART=1
+    MERGE_OLLAMA_USER_UNIT=0
+    if ! run_privileged systemctl stop ollama; then
+      local gap_mib=$(( (need - avail) / 1048576 + 1024 ))
+      merge_hand_message "$gap_mib"
+      die "could not stop the ollama service"
+    fi
+  elif systemctl --user is-active --quiet ollama 2>/dev/null; then
+    MERGE_OLLAMA_RESTART=1
+    MERGE_OLLAMA_USER_UNIT=1
+    systemctl --user stop ollama || die "could not stop the user ollama service. Stop it by hand, then re-run."
+  elif command -v pgrep >/dev/null 2>&1 && pgrep -x ollama >/dev/null 2>&1; then
+    die "ollama is running but not as a systemd service this script can stop. Stop it, then re-run. The merge was not started."
+  fi
+  avail=$(mem_available_bytes)
+  if (( avail >= need )); then
+    log "merge-memory: enough memory after stopping ollama"
+    return 0
+  fi
+  local gap=$(( need - avail ))
+  local margin=$(( need / 10 + 1024 * 1024 * 1024 ))
+  local swap_bytes=$(( gap + margin ))
+  local swap_mib=$(( (swap_bytes + 1048575) / 1048576 ))
+  local swapdir="" cand free_b
+  for cand in "$dir" /var/tmp "${TMPDIR:-/tmp}"; do
+    [[ -d "$cand" ]] || continue
+    free_b=$(df -B1 --output=avail -- "$cand" 2>/dev/null | tail -n 1 | tr -d '[:space:]' || true)
+    [[ "$free_b" =~ ^[0-9]+$ ]] || continue
+    if (( free_b > swap_bytes + 1048576 )); then
+      swapdir="$cand"
+      break
+    fi
+  done
+  if [[ -z "$swapdir" ]]; then
+    merge_hand_message "$swap_mib"
+    die "no directory has enough free space for a ${swap_mib} MiB swap file"
+  fi
+  local swap="${swapdir}/model-install.$$.swap"
+  if ! run_privileged true; then
+    merge_hand_message "$swap_mib"
+    die "sudo is required to add temporary swap"
+  fi
+  local fstype
+  fstype=$(stat -f -c '%T' -- "$swapdir" 2>/dev/null || true)
+  MERGE_SWAP_FILE="$swap"
+  if [[ "$fstype" == "btrfs" ]]; then
+    if ! run_privileged btrfs filesystem mkswapfile --size "${swap_mib}M" "$swap"; then
+      merge_hand_message "$swap_mib"
+      die "btrfs mkswapfile failed"
+    fi
+  else
+    if ! run_privileged fallocate -l "${swap_mib}M" "$swap"; then
+      merge_hand_message "$swap_mib"
+      die "fallocate failed"
+    fi
+    run_privileged chmod 600 "$swap" || true
+    if ! run_privileged mkswap "$swap"; then
+      merge_hand_message "$swap_mib"
+      die "mkswap failed"
+    fi
+  fi
+  run_privileged chmod 600 "$swap" || true
+  if ! run_privileged swapon "$swap"; then
+    merge_hand_message "$swap_mib"
+    die "swapon failed"
+  fi
+  log "merge-memory: temporary swap ${swap_mib} MiB at ${swap}"
+}
+
+merged_size_ok() {
+  # 0 when got is within 1% of the shard sum (at least 1 byte).
+  local got="$1" sum="$2" diff tol
+  (( sum > 0 )) || return 0
+  if (( got > sum )); then diff=$((got - sum)); else diff=$((sum - got)); fi
+  tol=$(( sum / 100 ))
+  (( tol < 1 )) && tol=1
+  (( diff <= tol ))
+}
+
 do_merge() {
   # sets MERGED_REL (path relative to repo dir) and MERGE_READY=1 when the file exists
   local dir="$1"
@@ -958,23 +1284,31 @@ do_merge() {
   out_rel="${out_rel#./}"
   MERGED_REL="$out_rel"
   out="$dir/$out_rel"
+  local mb sp shard_bytes=0
+  for sp in "${paths[@]}"; do
+    [[ "$(basename "$sp")" =~ -of-[0-9]{5}\.gguf$ ]] || continue
+    [[ -f "$dir/$sp" ]] || continue
+    mb=$(stat -c '%s' "$dir/$sp")
+    shard_bytes=$((shard_bytes + mb))
+  done
   if [[ -f "$out" ]]; then
-    # An existing merged file is never re-merged (spec L223).
+    # Skip only a merged file that passes SHA256SUMS and is the size of
+    # the shards. A partial file from a killed merge has no checksum, or
+    # the wrong size: delete it and merge again. Never record_sum it.
     if sum_ok "$dir" "$out_rel"; then
-      log "skip-merge: $out_rel (verified by SHA256SUMS)"
-      MERGE_READY=1
-      return 0
+      if merged_size_ok "$(stat -c '%s' "$out")" "$shard_bytes"; then
+        log "skip-merge: $out_rel (verified by SHA256SUMS)"
+        MERGE_READY=1
+        return 0
+      fi
+      die "merged file ${out_rel} matches SHA256SUMS but its size is not the sum of the shards. It is truncated. Delete ${out_rel} and its SHA256SUMS line (the shards remain), then re-run."
     fi
     if sums_has "$dir" "$out_rel"; then
       log "checksum: ${out_rel}: FAILED"
       die "merged file ${out_rel} failed its recorded SHA256 (corrupt or truncated). Delete it (the shards remain), then re-run to merge."
     fi
-    log "skip-merge: $out_rel (existing file kept; checksum recorded)"
-    if [[ "$DRY_RUN" -eq 0 ]]; then
-      record_sum "$dir" "$out_rel"
-    fi
-    MERGE_READY=1
-    return 0
+    log "merge: removing incomplete ${out_rel} (no SHA256SUMS entry)"
+    rm -f -- "$out"
   fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
     if command -v llama-gguf-split >/dev/null 2>&1; then
@@ -992,21 +1326,33 @@ do_merge() {
   fi
   # Error table "insufficient disk space": the merge output lands next to
   # the shards and is roughly their sum — check before it is written.
-  local mb sp shard_bytes=0
-  for sp in "${paths[@]}"; do
-    if [[ -f "$dir/$sp" ]]; then
-      mb=$(stat -c '%s' "$dir/$sp")
-      shard_bytes=$((shard_bytes + mb))
-    fi
-  done
   if (( shard_bytes > 0 )); then
     check_disk_space "$dir" "$shard_bytes"
   fi
+  ensure_merge_memory "$dir" "${paths[@]}"
   mkdir -p "$(dirname "$out")"
   log "merge: $out_rel"
-  llama-gguf-split --merge "$dir/$first" "$out"
-  [[ -s "$out" ]] || die "llama-gguf-split did not write $out"
+  local rc=0
+  llama-gguf-split --merge "$dir/$first" "$out" || rc=$?
+  if (( rc != 0 )); then
+    rm -f -- "$out"
+    merge_release
+    die "llama-gguf-split --merge failed (exit ${rc}). The partial merged file was deleted. The shards were kept. This tool does not run ollama pull."
+  fi
+  if [[ ! -s "$out" ]]; then
+    rm -f -- "$out"
+    merge_release
+    die "llama-gguf-split --merge wrote no output. The shards were kept. This tool does not run ollama pull."
+  fi
+  local got_bytes
+  got_bytes=$(stat -c '%s' "$out")
+  if ! merged_size_ok "$got_bytes" "$shard_bytes"; then
+    rm -f -- "$out"
+    merge_release
+    die "merged file ${out_rel} is not within 1% of the shard sizes (${got_bytes} bytes vs ${shard_bytes}). The partial file was deleted. The shards were kept."
+  fi
   record_sum "$dir" "$out_rel"
+  merge_release
   MERGE_READY=1
   if [[ "$DELETE_SHARDS" -eq 1 ]]; then
     log "warning: deleting published shards. The folder will no longer match the upstream files."
@@ -1141,6 +1487,47 @@ store_ref() {
   write_modelfile "$dir" "$MERGED_REL" "$MERGE_READY" "$MODEL_NAME" "${repo}:${tag}"
 }
 
+ollama_listed_bytes() {
+  # Print the SIZE column from `ollama list` for $1, in bytes. Non-zero if absent.
+  local name="$1" line num unit mul
+  line=$(ollama list 2>/dev/null | awk -v n="$name" 'NR > 1 && $1 == n { print; exit }')
+  [[ -n "$line" ]] || return 1
+  num=$(printf '%s\n' "$line" | awk '{ print $3 }')
+  unit=$(printf '%s\n' "$line" | awk '{ print $4 }')
+  [[ "$num" =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
+  case "$unit" in
+    [Kk][Bb]) mul=1024 ;;
+    [Mm][Bb]) mul=1048576 ;;
+    [Gg][Bb]) mul=1073741824 ;;
+    [Tt][Bb]) mul=1099511627776 ;;
+    *) return 1 ;;
+  esac
+  awk -v n="$num" -v m="$mul" 'BEGIN { printf "%.0f\n", n * m }'
+}
+
+ollama_library_mismatch() {
+  # 0 when ollama already has this name at a size far from the local GGUF.
+  local name="$1" file_bytes="$2" listed
+  listed=$(ollama_listed_bytes "$name" 2>/dev/null || true)
+  [[ "$listed" =~ ^[0-9]+$ ]] || return 1
+  (( file_bytes > 0 )) || return 1
+  # Same file, rounded by ollama, stays inside 25%. A library tag (for
+  # example 36 GB against a 23 GB local quant) does not.
+  if (( listed > file_bytes + file_bytes / 4 && listed > file_bytes + 512 * 1024 * 1024 )); then
+    return 0
+  fi
+  return 1
+}
+
+require_local_from() {
+  local dir="$1" name="$2" from
+  from=$(sed -n 's/^FROM \.\/\?//p' "$dir/Modelfile" | head -n 1)
+  if [[ -z "$from" || "$from" != *.gguf || ! -s "$dir/$from" ]]; then
+    die "Modelfile FROM is not a local .gguf. Refusing to create ${name}. This tool does not run ollama pull."
+  fi
+  printf '%s\n' "$from"
+}
+
 create_model() {
   local name="$1" dir="$2" blob="$3"
   if [[ "$MERGE_READY" -ne 1 ]]; then
@@ -1158,8 +1545,19 @@ create_model() {
   if ! command -v ollama >/dev/null 2>&1; then
     die "ollama is not on PATH. The archive is at ${dir}. From that folder: ollama create ${name} -f Modelfile"
   fi
+  local from file_bytes
+  from=$(require_local_from "$dir" "$name")
+  file_bytes=$(stat -c '%s' "$dir/$from")
+  if ollama_library_mismatch "$name" "$file_bytes"; then
+    die "ollama already has ${name}, and it is much larger than ${from}. Refusing to reuse a library model. Run: ollama rm ${name}   or pass --name with a different name. This tool does not run ollama pull."
+  fi
   log "ollama-create: ${name}"
-  (cd "$dir" && ollama create "$name" -f Modelfile)
+  if ! (cd "$dir" && ollama create "$name" -f Modelfile); then
+    die "ollama create ${name} failed. The archive was kept. This tool does not run ollama pull."
+  fi
+  if ollama_library_mismatch "$name" "$file_bytes"; then
+    die "ollama create finished, but ${name} is much larger than ${from}. That is a library model, not this file. Run: ollama rm ${name}   then re-run. This tool does not run ollama pull."
+  fi
   log "ollama-run: ollama run ${name}"
   next_checks "$blob"
   # --test runs only after `ollama create` succeeds (spec "Metrics test").
@@ -1242,22 +1640,18 @@ cmd_load() {
   fi
   if grep -q '^# FROM \./' "$dir/Modelfile"; then
     local first rel
-    first=$(find "$dir" -name '*-00001-of-*.gguf' -printf '%P\n' | head -n 1)
-    [[ -n "$first" ]] || die "Modelfile is waiting on a merge, and no -00001-of- shard is in ${dir}"
-    rel="$(dirname "$first")/$(merged_name_for "$(basename "$first")")"
-    rel="${rel#./}"
-    if [[ ! -s "$dir/$rel" ]]; then
-      if [[ "$DRY_RUN" -eq 1 ]]; then
-        log "merge: $rel"
-      elif command -v llama-gguf-split >/dev/null 2>&1; then
-        llama-gguf-split --merge "$dir/$first" "$dir/$rel"
-        record_sum "$dir" "$rel"
-      else
-        split_hint
-        die "cannot load until the shards are merged"
-      fi
+    local -a shards=()
+    while IFS= read -r first; do
+      [[ -n "$first" ]] && shards+=("$first")
+    done < <(find "$dir" -name '*-of-*.gguf' -printf '%P\n')
+    [[ ${#shards[@]} -gt 0 ]] || die "Modelfile is waiting on a merge, and no split shard is in ${dir}"
+    # shellcheck disable=SC2068
+    do_merge "$dir" ${shards[@]+"${shards[@]}"}
+    if [[ "$MERGE_READY" -ne 1 ]]; then
+      split_hint
+      die "cannot load until the shards are merged"
     fi
-    MERGE_READY=1
+    rel="$MERGED_REL"
     write_modelfile "$dir" "$rel" 1 "$name" "$blob"
   else
     # `load` may carry --profile / --num-ctx / --renderer / --parser: apply the
@@ -1317,6 +1711,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Test hook: print the largest tensor and exit. Not a user command.
+if [[ -n "${MODEL_INSTALL_GGUF_TENSOR:-}" ]]; then
+  gguf_largest_tensor "$MODEL_INSTALL_GGUF_TENSOR"
+  exit $?
+fi
+trap merge_cleanup_trap EXIT INT TERM
 [[ -n "$CMD" ]] || { usage; exit 1; }
 [[ ${#REFS[@]} -gt 0 ]] || die "${CMD} needs a ref or path"
 validate_options

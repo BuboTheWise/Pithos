@@ -2,7 +2,11 @@
 # pithos-m1-checklist.sh - M1 exit-criteria checklist automation script
 # Outputs machine-readable JSON and human-readable status messages
 set -euo pipefail
-readonly RUN_ID="${RUN_ID:-$(date +%s)}"
+
+# RUN_ID: use env-provided value if present, otherwise generate one-time ID
+if [[ -z "${RUN_ID:-}" ]]; then
+  RUN_ID="$(date +%s)"
+fi
 
 check_vulkan_driver() {
   echo "Checking Vulkan driver..." >&2
@@ -219,10 +223,9 @@ record_benchmark() {
 
 # Main execution with JSON header and footer
 main() {
-  readonly RUN_ID="${RUN_ID:-$(date +%s)}"
   TIMESTAMP=$(date -Iseconds)
   
-  printf '{"timestamp":"%s","run_id":"%s","results":[' "$TIMESTAMP" "${RUN_ID:-unknown}" >&2
+  printf '{"timestamp":"%s","run_id":"%s","results":[' "$TIMESTAMP" "${RUN_ID}" >&2
   
   outputs=()
   

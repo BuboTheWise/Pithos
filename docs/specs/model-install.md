@@ -76,7 +76,7 @@ Target script: `tools/model-install.sh`. Milestone 1 renames the v1 script `tool
 Installing a model is `pull`. It archives the published files (the built-in archive), then creates the Ollama model.
 
 1. Resolve the ref and download the GGUF file(s) into the archive (same as `archive`). If those files are already in the archive and pass `SHA256SUMS`, skip the file listing and the download. Do not use the network.
-2. If the quant is split, merge the shards into one file with `llama-gguf-split --merge <first-shard> <merged>.gguf`.
+2. If the quant is split, merge the shards into one file with `llama-gguf-split --merge <first-shard> <merged>.gguf`. Before that, compare MemAvailable plus real disk swap (not zram) with the largest tensor in the shards (from the GGUF header, or the largest shard if the header cannot be read). If memory is short, stop the ollama service for the merge and add a temporary swap file (btrfs `mkswapfile`, otherwise `fallocate` + `mkswap` + `swapon`) sized to the gap plus margin. That needs sudo. If sudo is unavailable or declined, stop and print the commands to do it by hand. A non-zero exit from `llama-gguf-split` deletes the partial merged file and does not record a checksum. A merged file is recorded only when its size is within 1% of the sum of the shard sizes. The script never runs `ollama pull`. If the Modelfile has no live `FROM` of a local `.gguf`, or the Ollama name is already a much larger library model, it stops.
 3. Write the `Modelfile` (see below).
 4. Run `ollama create <name> -f Modelfile` from the model folder.
 5. Print `ollama run <name>`.
@@ -219,7 +219,7 @@ PARSER qwen4
 
 - `pull` and `archive` make no network calls when the local GGUF files for that ref pass `SHA256SUMS`. No file listing and no download. If a file has no checksum yet, record one after a successful download so a later run can skip.
 - v1 does **not** do this. `store_ref`, used by `pull` and `archive`, calls `resolve_files` on every run. That fetches the Hugging Face file listing even when the files are already present, and the skip check is file size, not `SHA256SUMS`. `load` does not call `resolve_files`.
-- A merged file that exists is not merged again.
+- A merged file that passes `SHA256SUMS` and is within 1% of the shard sizes is not merged again. A partial merge (no checksum, or the wrong size) is deleted and merged again. Its checksum is not recorded.
 - Re-running `pull` on an archived model re-runs `ollama create`, which is harmless.
 - Interrupted downloads: partial files are kept as `<file>.part` and resumed on re-run. They are never recorded in `SHA256SUMS`.
 
@@ -484,6 +484,9 @@ ollama create qwen4:35b-a3b -f Modelfile
 | Neither `curl` nor `wget` is present and a download is needed | Stop with install hints for both |
 | Downloaded file's SHA256 differs from the upstream `lfs.oid` | Delete or rename the bad file, stop, say which file failed |
 | Split quant and `llama-gguf-split` missing | `archive`: keep shards, commented `FROM`. `pull`/`load`: archived, stop before `ollama create`, print the merge command |
+| `llama-gguf-split` exits non-zero, or the merged file is not within 1% of the shard sizes | Delete the partial merged file. Do not record its checksum. Stop. The shards stay. Do not run `ollama pull` |
+| Not enough RAM for the largest tensor (MemAvailable plus disk swap, not zram) | Stop ollama, add a temporary swap file with sudo, and remove it when the script exits. If sudo is unavailable or declined, stop and print the hand commands |
+| Modelfile `FROM` is not a local `.gguf`, or the Ollama name is already a much larger library model | Stop before `ollama create`. Do not run `ollama pull` |
 | `ollama` missing | `archive` works. `pull`/`load`: archive kept, stop, print the by-hand `ollama create` line |
 | Ollama older than 0.40.21 and the model is Qwen4 | Warn, continue |
 | Not enough disk space for shards plus merged file (split ~2x) | Stop before merging with a clear message (check free space first) |
@@ -515,6 +518,7 @@ Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file
 15. **No repo ties:** `rg` on the script finds no `source`/`.` of other repo files and no repo-relative paths. Once the plain-HTTPS download work is done, it also runs with `python3` and `hf` absent from `PATH`.
 16. **Profile preset:** `pull` or `load` with `--profile headless` writes `PARAMETER num_ctx 65536` and `# profile: headless`. `--profile gui` writes the same `num_ctx` plus `# profile: gui` and `# shares memory with the desktop`. With no `--profile`, the Modelfile has no profile comment and keeps today's `num_ctx` behavior. `--num-ctx` overrides the preset number.
 17. **Metrics test:** `--test` writes `results/<date>-<profile>.md` containing `profile`, `model_ref`, `quant`, `file_sha256`, `ollama_version`, `context`, `eval_rate_tok_s`, `prompt_eval_rate_tok_s`, `load_duration_ms`, `processor`, `size`, and `note`. Rates and load time are computed from the `/api/generate` (or `/api/chat`) JSON fields, not from `ollama run --verbose` text, and they match what `--verbose` prints. Processor and size come from `ollama ps` or `/api/ps`. The file contains no hostname, username, or path. `--note` text is stored. A note containing `/` or `@` is rejected. The test uses `curl` and bash/`sed` only. `jq` is optional.
+18. **Safe merge:** a non-zero `llama-gguf-split` deletes the partial merged file and records no checksum. A merged file whose size is not within 1% of the shard sum is deleted and not checksummed. A name that `ollama list` already shows far larger than the local GGUF is refused, and `ollama create` is not called. `ollama pull` is never run. When MemAvailable plus disk swap (not zram) is below the largest tensor, the script stops instead of merging if sudo cannot add swap.
 
 ## v1 gaps to review (as of `main` at `6324d40`)
 

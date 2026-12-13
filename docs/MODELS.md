@@ -48,7 +48,7 @@ tools/model-install.sh archive hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 # Offline, from the copied folder (or: tools/model-install.sh load <that-directory>)
 cd ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF
 sha256sum -c SHA256SUMS
-ollama create qwen3.6-35b-a3b-gguf:ud-iq2_m -f Modelfile
+ollama create qwen3.6-35b-a3b:ud-iq2_m -f Modelfile
 ```
 
 A hand-written Modelfile still works for one file: `FROM ./<file>.gguf`, then `ollama create <name> -f Modelfile`. Qwen4 needs Ollama >= 0.40.21. After create, `ollama ps` shows the CPU/GPU split. On Qwen4, a CPU slice that is only the n-gram/engram lookup table (about 10.7 GiB) is expected; that figure is not a Pithos measurement. Compute layers on the CPU are not.
@@ -63,12 +63,12 @@ No `python3` and no `hf` CLI are needed: the file listing is read with `curl` + 
 
 ### Results by reference profile
 
-|Speed and `ollama ps` numbers for the two reference profiles come from result files under `docs/results/<model>/`, produced by `--test` on the [model install tool](specs/model-install.md) and added by pull request. Desktop/gui is Bubo. Headless is `<profile>`. Copy the result file in. Do not commit weights.
+|Speed and `ollama ps` numbers for the two reference profiles come from result files under `docs/results/<model>/`, produced by `--test` on the [model install tool](specs/model-install.md) and added by pull request. Desktop/gui is a desktop machine. Headless is a BC-250 node. Copy the result file in. Do not commit weights.
 
 | Profile | Who | Published result |
 |---|---|---|
-| `gui` (desktop) | Bubo | none yet |
-| `headless` | `<profile>` | none yet |
+| `gui` (desktop) | desktop machine | none yet |
+| `headless` | BC-250 node | none yet |
 
 ## Untested
 

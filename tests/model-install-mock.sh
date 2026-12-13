@@ -31,8 +31,64 @@ if [[ "${1:-}" == "create" ]]; then
   printf '%s\n' "$*" >>"${MOCK_LOG:?}"
   exit 0
 fi
+if [[ "${1:-}" == "show" ]]; then
+  [[ -n "${MOCK_OLLAMA_SHOW:-}" ]] && printf '%s\n' "$MOCK_OLLAMA_SHOW"
+  exit 0
+fi
+if [[ "${1:-}" == "ps" ]]; then
+  printf 'NAME ID SIZE PROCESSOR CONTEXT UNTIL\n'
+  [[ -n "${MOCK_OLLAMA_PS:-}" ]] && printf '%s\n' "$MOCK_OLLAMA_PS"
+  exit 0
+fi
+if [[ "${1:-}" == "run" ]]; then
+  printf '%s\n' "$*" >>"${MOCK_LOG:?}"
+  printf '2 + 2 is 4.\n'
+  printf 'eval rate:            %s tokens/s\n' "${MOCK_EVAL_RATE:-21.50}" >&2
+  exit "${MOCK_RUN_RC:-0}"
+fi
+if [[ "${1:-}" == "stop" ]]; then
+  printf '%s\n' "$*" >>"${MOCK_LOG:?}"
+  exit 0
+fi
 exit 0
 EOF
+
+# journalctl: recent-window queries ("... ago") read MOCK_JOURNAL_RECENT,
+# -k reads MOCK_JOURNAL_KERNEL, everything else MOCK_JOURNAL_SMOKE.
+cat >"$MOCK/journalctl" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *ago*) f="${MOCK_JOURNAL_RECENT:-}" ;;
+  *" -k "*|-k*) f="${MOCK_JOURNAL_KERNEL:-}" ;;
+  *) f="${MOCK_JOURNAL_SMOKE:-}" ;;
+esac
+[[ -n "$f" && -f "$f" ]] && cat "$f"
+exit 0
+EOF
+# systemctl: show prints MOCK_SYSTEMCTL_ENV; is-active follows MOCK_OLLAMA_ACTIVE;
+# start/stop are logged.
+cat >"$MOCK/systemctl" <<'EOF'
+#!/usr/bin/env bash
+args="$*"
+case "$args" in
+  *show*) printf '%s\n' "${MOCK_SYSTEMCTL_ENV:-}"; exit 0 ;;
+  *--user*is-active*) exit 3 ;;
+  *is-active*) [[ "${MOCK_OLLAMA_ACTIVE:-0}" == 1 ]] && exit 0; exit 3 ;;
+  *stop*|*start*) printf 'systemctl %s\n' "$args" >>"${MOCK_LOG:?}"; exit 0 ;;
+esac
+exit 0
+EOF
+# ss: MOCK_SS_LINES established connections.
+cat >"$MOCK/ss" <<'EOF'
+#!/usr/bin/env bash
+[[ -n "${MOCK_SS_LINES:-}" ]] && printf '%s\n' "$MOCK_SS_LINES"
+exit 0
+EOF
+chmod +x "$MOCK/journalctl" "$MOCK/systemctl" "$MOCK/ss"
+export MODEL_INSTALL_GPU_BUSY_GLOB="$TMP/no-gpu/gpu_busy_percent"
+export MODEL_INSTALL_SPLIT_SEARCH=""
+export MODEL_INSTALL_SMOKE_SETTLE=0
+export MODEL_INSTALL_API_BASE="http://127.0.0.1:9"
 
 cat >"$MOCK/llama-gguf-split" <<'EOF'
 #!/usr/bin/env bash
@@ -117,7 +173,7 @@ export MOCK_OLLAMA_VERSION="0.40.21"
 out=$(MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
   "$SCRIPT" --dry-run --archive "$ARCH" pull "hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M")
 printf '%s\n' "$out" | grep -q 'resolve: Qwen3.6-35B-A3B-UD-IQ2_M.gguf 32' || fail "dry-run did not resolve the single file"
-printf '%s\n' "$out" | grep -q 'ollama-run: ollama run qwen3.6-35b-a3b-gguf:ud-iq2_m' || fail "dry-run missing ollama run line"
+printf '%s\n' "$out" | grep -q 'ollama-run: ollama run qwen3.6-35b-a3b:ud-iq2_m' || fail "dry-run missing ollama run line"
 [[ ! -d "$ARCH" ]] || fail "dry-run created the archive"
 
 MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
@@ -156,9 +212,9 @@ out=$(MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
   "$SCRIPT" --archive "$ARCH" pull "hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS")
 printf '%s\n' "$out" | grep -q 'Ollama 0.40.0 is older than 0.40.21' || fail "missing Qwen4 version warning"
 printf '%s\n' "$out" | grep -q 'Qwen4 on a BC-250 is untested' || fail "missing untested note"
-printf '%s\n' "$out" | grep -q 'ollama-run: ollama run qwen4-35b-a3b-gguf:ud-iq2_xxs' || fail "missing run line"
+printf '%s\n' "$out" | grep -q 'ollama-run: ollama run qwen4-35b-a3b:ud-iq2_xxs' || fail "missing run line"
 printf '%s\n' "$out" | grep -q 'n-gram/engram' || fail "missing CPU split note"
-grep -q '^create qwen4-35b-a3b-gguf:ud-iq2_xxs -f Modelfile$' "$MOCK_LOG" || fail "ollama create was not called"
+grep -q '^create qwen4-35b-a3b:ud-iq2_xxs -f Modelfile$' "$MOCK_LOG" || fail "ollama create was not called"
 Q4="$ARCH/unsloth/Qwen4-35B-A3B-GGUF"
 assert_file "$Q4/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf"
 assert_file "$Q4/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS.gguf"
@@ -176,7 +232,7 @@ printf '%s\n' "$out" | grep -q 'skip-merge:' || fail "no skip-merge"
 # offline load does not need hf
 rm -f "$MOCK/hf"
 out=$("$SCRIPT" --archive "$ARCH" load "$Q4")
-printf '%s\n' "$out" | grep -q 'ollama-create: qwen4-35b-a3b-gguf:ud-iq2_xxs' || fail "load did not create"
+printf '%s\n' "$out" | grep -q 'ollama-create: qwen4-35b-a3b:ud-iq2_xxs' || fail "load did not create"
 if printf '%s\n' "$out" | grep -q 'hf should not run'; then
   fail "load called hf"
 fi
@@ -266,6 +322,9 @@ build_bin() {
   rm -f "$bin/hf" "$bin/python3" "$bin/python" "$bin/ollama" "$bin/llama-gguf-split"
   rm -f "$bin/curl" "$bin/wget"   # caller installs a fake curl in their place
   ln -sf "$MOCK/ollama" "$bin/ollama"
+  ln -sf "$MOCK/journalctl" "$bin/journalctl"
+  ln -sf "$MOCK/systemctl" "$bin/systemctl"
+  ln -sf "$MOCK/ss" "$bin/ss"
 }
 
 # (1) lfs.oid MATCH: the download is verified against lfs.oid, renamed to final,
@@ -356,7 +415,7 @@ assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 
 # --version and --help work standalone (empty cwd)
 out=$(cd /tmp && "$SCRIPT" --version)
-[[ "$out" == "model-install 1.6.0" ]] || fail "--version: got: $out"
+[[ "$out" == "model-install 1.7.0" ]] || fail "--version: got: $out"
 out=$(cd /tmp && "$SCRIPT" --help)
 for word in pull archive load "Reference format" "--profile" "--test" "--archive" "Dependencies" "raw.githubusercontent.com"; do
   printf '%s\n' "$out" | grep -qF -- "$word" || fail "--help missing: $word"
@@ -559,7 +618,7 @@ mkdir -p "$MB"
 head -c 18 /dev/zero | tr '\0' 'x' >"$MB/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 good=$(printf '%s' 'model-file-content' | sha256sum | awk '{print $1}')
 printf '%s  %s\n' "$good" "Qwen3.6-35B-A3B-UD-IQ2_M.gguf" >"$MB/SHA256SUMS"
-printf 'FROM ./Qwen3.6-35B-A3B-UD-IQ2_M.gguf\n# ollama name: qwen3.6-35b-a3b-gguf:ud-iq2_m\n' >"$MB/Modelfile"
+printf 'FROM ./Qwen3.6-35B-A3B-UD-IQ2_M.gguf\n# ollama name: qwen3.6-35b-a3b:ud-iq2_m\n' >"$MB/Modelfile"
 : >"$MI_CURL_LOG"
 if out=$(env -u MODEL_INSTALL_FIXTURE_DIR PATH="$TMP/bin-mi4a" FIXTURE_FOR_CURL="$VFIX" \
   "$SCRIPT" --archive "$TMP/mi4b" pull "$MI4_REF" 2>&1); then
@@ -583,7 +642,7 @@ fi
 printf '%s\n' "$out" | grep -q 'Qwen3.6-35B-A3B-UD-IQ2_M.gguf' || fail "MI4c: error must name the file"
 printf '%s\n' "$out" | grep -q 'corrupt or truncated' || fail "MI4c: error must say corrupt or truncated"
 n=$(wc -l <"$MI_CURL_LOG")
-[[ "$n" -eq 1 ]] || fail "MI4c: expected exactly the listing call, got $n"
+[[ "$n" -le 1 ]] || fail "MI4c: expected at most the listing call, got $n"   # v1.7 refuses before any network call
 printf 'MI4(c) ok: sha mismatch refused, naming the file\n'
 
 # (d) .part present -> never recorded in SHA256SUMS; resume completes
@@ -702,7 +761,7 @@ MI5_REF="unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS"
 MODEL_INSTALL_FIXTURE_DIR="$SPLIT" \
   "$SCRIPT" --archive "$TMP/mi5a" pull "$MI5_REF" --profile headless >/dev/null
 MF5A="$TMP/mi5a/unsloth/Qwen4-35B-A3B-GGUF/Modelfile"
-assert_grep "$MF5A" '^# ollama name: qwen4-35b-a3b-gguf:ud-iq2_xxs$'
+assert_grep "$MF5A" '^# ollama name: qwen4-35b-a3b:ud-iq2_xxs$'
 assert_grep "$MF5A" '^FROM \./UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS\.gguf$'
 assert_grep "$MF5A" '^PARAMETER num_ctx 65536$'
 assert_grep "$MF5A" '^# profile: headless$'
@@ -780,7 +839,7 @@ printf 'MI5(f) ok: --profile on archive rejected (pull and load only)\n'
 
 # (g) load --profile headless rewrites the folder Modelfile (offline path)
 out=$("$SCRIPT" --archive "$TMP/mi5c" load "$TMP/mi5c/unsloth/Qwen3.6-35B-A3B-GGUF" --profile headless)
-printf '%s\n' "$out" | grep -q 'ollama-create: qwen3.6-35b-a3b-gguf:ud-iq2_m' || fail "MI5g: load did not create"
+printf '%s\n' "$out" | grep -q 'ollama-create: qwen3.6-35b-a3b:ud-iq2_m' || fail "MI5g: load did not create"
 MF5G="$TMP/mi5c/unsloth/Qwen3.6-35B-A3B-GGUF/Modelfile"
 assert_grep "$MF5G" '^# profile: headless$'
 assert_grep "$MF5G" '^PARAMETER num_ctx 65536$'
@@ -852,7 +911,7 @@ EOF
   chmod +x "$1"
 }
 
-MI6_MODEL="qwen3.6-35b-a3b-gguf:ud-iq2_m"
+MI6_MODEL="qwen3.6-35b-a3b:ud-iq2_m"
 MI6_REF="unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M"
 MI6_MODEL_DIR="unsloth/Qwen3.6-35B-A3B-GGUF"
 GOK="$TMP/gen-ok.json"
@@ -988,7 +1047,7 @@ if out=$(env PATH="$NODEL2" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
   fail "MI7b: pull without ollama should stop"
 fi
 grep -q 'ollama is not on PATH' "$TMP/m7b-err" || fail "MI7b: error should say ollama is missing"
-grep -q 'ollama create qwen3.6-35b-a3b-gguf:ud-iq2_m -f Modelfile' "$TMP/m7b-err" || fail "MI7b: error should give the create command"
+grep -q 'ollama create qwen3.6-35b-a3b:ud-iq2_m -f Modelfile' "$TMP/m7b-err" || fail "MI7b: error should give the create command"
 assert_file "$TMP/m7b/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 assert_file "$TMP/m7b/unsloth/Qwen3.6-35B-A3B-GGUF/Modelfile"
 MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \
@@ -1049,7 +1108,7 @@ printf 'MI7(e) ok: load without Modelfile stops\n'
 # (f) --test failure: eval_count is 0/missing — the test fails, archive kept
 GNOEC="$TMP/gen-noevalcount.json"
 printf '{"model":"%s","response":"The capital of France is Paris.","done":true}\n' \
-  "qwen3.6-35b-a3b-gguf:ud-iq2_m" >"$GNOEC"
+  "qwen3.6-35b-a3b:ud-iq2_m" >"$GNOEC"
 mkdir -p "$TMP/t7f-bin"
 cp -a "$MOCK/ollama" "$TMP/t7f-bin/"
 mi6_curl_ok "$TMP/t7f-bin/curl"
@@ -1144,6 +1203,216 @@ PY
 tensor_out=$(MODEL_INSTALL_GGUF_TENSOR="$TMP/mi9-tensor.gguf" "$SCRIPT")
 [[ "$tensor_out" == "8192" ]] || fail "MI9e: largest tensor should be 8192, got ${tensor_out}"
 printf 'MI9(e) ok: GGUF header reports the largest tensor\n'
+
+# --- MI-10: v1.7 busy-box workflow (items 1-8 of the v1.7 change) ---
+cp "$TMP/llama-gguf-split.good" "$MOCK/llama-gguf-split"
+chmod +x "$MOCK/llama-gguf-split"
+unset MOCK_MERGE_FAIL MOCK_MERGE_TINY MOCK_OLLAMA_LIST || true
+export MOCK_OLLAMA_VERSION="0.40.21"
+SPLITXS="$TMP/fix-split-xs"
+write_fixture "$SPLITXS" \
+  '[{"path":"UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf","size":6,"type":"file"},{"path":"UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf","size":10,"type":"file"},{"path":"UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf","size":4,"type":"file"},{"path":"UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf","size":8,"type":"file"}]' \
+  '{"sha":"x"}'
+XSREF="hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XS"
+XSM="UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS.gguf"
+# A sudo stand-in: logs the command, refuses "true" when MI_SUDO_DENY_SWAP=1.
+cat >"$TMP/sudo-stub" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${MI_SUDO_LOG:?}"
+if [[ "${MI_SUDO_DENY_SWAP:-0}" == 1 && "$1" == "true" ]]; then exit 1; fi
+exit 0
+EOS
+chmod +x "$TMP/sudo-stub"
+export MI_SUDO_LOG="$TMP/sudo.log"
+
+# (a) item 5 + 3: default name has the quant; Qwen4 family defaults; --param
+: >"$MOCK_LOG"
+MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --profile headless \
+  --param draft_num_predict=2 --param presence_penalty=1.2 --param min_p= >"$TMP/m10a.out" 2>&1 \
+  || { cat "$TMP/m10a.out"; fail "MI10a: pull failed"; }
+R10="$TMP/m10/unsloth/Qwen4-35B-A3B-GGUF"
+grep -q '^create qwen4-35b-a3b:ud-iq2_xs -f Modelfile$' "$MOCK_LOG" || fail "MI10a: default name must be qwen4-35b-a3b:ud-iq2_xs"
+for l in '^FROM \./UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS\.gguf$' '^RENDERER qwen4$' '^PARSER qwen4$' '^PARAMETER num_ctx 65536$' \
+  '^PARAMETER temperature 1\.0$' '^PARAMETER top_p 0\.95$' '^PARAMETER top_k 20$' '^PARAMETER presence_penalty 1\.2$' \
+  '^PARAMETER draft_num_predict 2$' '^# source: hf\.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XS$'; do
+  assert_grep "$R10/Modelfile" "$l"
+done
+grep -q 'min_p' "$R10/Modelfile" && fail "MI10a: --param min_p= must drop the default"
+grep -c 'presence_penalty' "$R10/Modelfile" | grep -qx 1 || fail "MI10a: --param must replace, not duplicate"
+assert_file "$R10/Modelfile.ud-iq2_xs"
+MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10x" pull "$XSREF" >/dev/null 2>&1
+grep -q '^PARAMETER min_p 0\.01$' "$TMP/m10x/unsloth/Qwen4-35B-A3B-GGUF/Modelfile" || fail "MI10a: default min_p missing"
+grep -q 'draft_num_predict' "$TMP/m10x/unsloth/Qwen4-35B-A3B-GGUF/Modelfile" && fail "MI10a: draft_num_predict must not be hardcoded"
+if "$SCRIPT" --archive "$TMP/m10x" pull "$XSREF" --param 'Bad Key=1' >/dev/null 2>&1; then fail "MI10a: bad --param accepted"; fi
+printf 'MI10(a) ok: quant in default name, Qwen4 sampling defaults, --param replace/drop/add\n'
+
+# (b) item 2: second quant in the same folder, and resume after a killed merge
+: >"$MOCK_LOG"
+MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10" pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS >/dev/null 2>&1 || fail "MI10b: XXS pull failed"
+assert_file "$R10/Modelfile.ud-iq2_xxs"; assert_file "$R10/Modelfile.ud-iq2_xs"
+assert_grep "$R10/Modelfile.ud-iq2_xs" 'UD-IQ2_XS\.gguf$'
+out=$("$SCRIPT" --archive "$TMP/m10" pull "$XSREF" 2>&1) || { printf '%s\n' "$out"; fail "MI10b: offline re-run failed"; }
+printf '%s\n' "$out" | grep -q 'offline: local archive passed' || fail "MI10b: re-run should be offline"
+printf '%s\n' "$out" | grep -q 'name: reusing qwen4-35b-a3b:ud-iq2_xs' || fail "MI10b: re-run should reuse the recorded name"
+printf '%s\n' "$out" | grep -q 'skip-merge' || fail "MI10b: re-run should skip the merge"
+: >"$MOCK_LOG"
+if MOCK_MERGE_FAIL=1 MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10r" pull "$XSREF" >"$TMP/m10r1" 2>&1; then fail "MI10b: failed merge must fail"; fi
+R10R="$TMP/m10r/unsloth/Qwen4-35B-A3B-GGUF"
+[[ ! -e "$R10R/$XSM" && ! -e "$R10R/$XSM.merging" ]] || fail "MI10b: partial merge left behind"
+grep -q '^create' "$MOCK_LOG" && fail "MI10b: create ran after a failed merge"
+out=$("$SCRIPT" --archive "$TMP/m10r" pull "$XSREF" 2>&1) || { printf '%s\n' "$out"; fail "MI10b: resume failed"; }
+printf '%s\n' "$out" | grep -q 'offline:' || fail "MI10b: resume must reuse the verified shards with no network"
+assert_file "$R10R/$XSM"; assert_file "$R10R/Modelfile"
+grep -q '^create qwen4-35b-a3b:ud-iq2_xs' "$MOCK_LOG" || fail "MI10b: resume must continue to Modelfile and create"
+printf 'MI10(b) ok: two quants share a folder; killed merge resumes offline to Modelfile and create\n'
+
+# (c) item 1/8: an unrecorded merged file is never deleted; a complete one is adopted
+R10H="$TMP/m10h/unsloth/Qwen4-35B-A3B-GGUF"
+MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10h" archive "$XSREF" >/dev/null 2>&1
+rm -f "$R10H/$XSM"; sums_tmp=$(mktemp); grep -v 'UD-IQ2_XS.gguf$' "$R10H/SHA256SUMS" >"$sums_tmp"; cp "$sums_tmp" "$R10H/SHA256SUMS"
+printf 'GGUFpart' >"$R10H/$XSM"
+if "$SCRIPT" --archive "$TMP/m10h" pull "$XSREF" >"$TMP/m10c.out" 2>&1; then fail "MI10c: truncated unrecorded merge must stop"; fi
+assert_file "$R10H/$XSM"; grep -q 'deletes nothing it did not create' "$TMP/m10c.out" || fail "MI10c: should explain and not delete"
+{ printf 'GGUF'; head -c 12 /dev/zero; } >"$R10H/$XSM"
+"$SCRIPT" --archive "$TMP/m10h" pull "$XSREF" >"$TMP/m10c2.out" 2>&1 || { cat "$TMP/m10c2.out"; fail "MI10c: complete hand merge should be adopted"; }
+grep -q 'adopting existing' "$TMP/m10c2.out" || fail "MI10c: adoption not logged"
+printf 'MI10(c) ok: unrecorded partial kept and reported; complete hand merge adopted\n'
+
+# (d) item 1: short memory -> btrfs temp swap, ollama untouched, swap removed
+: >"$MOCK_LOG"; : >"$MI_SUDO_LOG"
+MOCK_OLLAMA_ACTIVE=1 MODEL_INSTALL_MEM_AVAILABLE_BYTES=1 MODEL_INSTALL_SUDO_CMD="$TMP/sudo-stub" MODEL_INSTALL_FSTYPE=btrfs \
+  MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10d" pull "$XSREF" >"$TMP/m10d.out" 2>&1 \
+  || { cat "$TMP/m10d.out"; fail "MI10d: swap merge failed"; }
+grep -q '^btrfs filesystem mkswapfile --size [0-9]*M .*model-install\.[0-9]*\.swap$' "$MI_SUDO_LOG" || { cat "$MI_SUDO_LOG"; fail "MI10d: btrfs mkswapfile not used"; }
+{ grep -q '^swapon ' "$MI_SUDO_LOG" && grep -q '^swapoff ' "$MI_SUDO_LOG" && grep -q '^rm -f -- .*\.swap$' "$MI_SUDO_LOG"; } || fail "MI10d: swap not added and removed"
+grep -q 'systemctl stop' "$MI_SUDO_LOG" "$MOCK_LOG" && fail "MI10d: ollama must keep running when swap works"
+grep -q 'fallocate' "$MI_SUDO_LOG" && fail "MI10d: btrfs must not use fallocate"
+: >"$MI_SUDO_LOG"
+MODEL_INSTALL_MEM_AVAILABLE_BYTES=1 MODEL_INSTALL_SUDO_CMD="$TMP/sudo-stub" MODEL_INSTALL_FSTYPE=ext4 \
+  MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10d2" archive "$XSREF" >/dev/null 2>&1 || fail "MI10d: ext4 swap merge failed"
+{ grep -q '^fallocate -l' "$MI_SUDO_LOG" && grep -q '^mkswap ' "$MI_SUDO_LOG" && grep -q '^swapoff ' "$MI_SUDO_LOG"; } || fail "MI10d: ext4 path wrong"
+printf 'MI10(d) ok: short memory adds btrfs mkswapfile (or fallocate+mkswap) swap, ollama untouched, swap removed\n'
+
+# (e) item 1/4: no swap possible -> stop ollama only when idle, always restart; busy -> abort
+: >"$MOCK_LOG"; : >"$MI_SUDO_LOG"
+if MI_SUDO_DENY_SWAP=1 MOCK_OLLAMA_ACTIVE=1 MODEL_INSTALL_MEM_AVAILABLE_BYTES=1 MODEL_INSTALL_SUDO_CMD="$TMP/sudo-stub" \
+  MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10e" pull "$XSREF" >"$TMP/m10e.out" 2>&1; then fail "MI10e: still short after stop must fail"; fi
+grep -q '^systemctl stop ollama$' "$MI_SUDO_LOG" || { cat "$TMP/m10e.out"; fail "MI10e: idle ollama should be stopped"; }
+grep -q '^systemctl start ollama$' "$MI_SUDO_LOG" || fail "MI10e: ollama must be started again on failure"
+grep -q 'swapon' "$TMP/m10e.out" || fail "MI10e: hand steps missing"
+: >"$MI_SUDO_LOG"
+if MOCK_SS_LINES="ESTAB 0 0 127.0.0.1:11434 127.0.0.1:50000" MI_SUDO_DENY_SWAP=1 MOCK_OLLAMA_ACTIVE=1 MODEL_INSTALL_MEM_AVAILABLE_BYTES=1 \
+  MODEL_INSTALL_SUDO_CMD="$TMP/sudo-stub" MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10e2" pull "$XSREF" >"$TMP/m10e2.out" 2>&1; then
+  fail "MI10e: busy box must not stop ollama"; fi
+grep -q 'systemctl stop' "$MI_SUDO_LOG" && fail "MI10e: ollama stopped while busy"
+grep -q 'looks busy' "$TMP/m10e2.out" || fail "MI10e: busy message missing"
+printf 'MI10(e) ok: ollama stopped only when idle and always restarted; busy box aborts\n'
+
+# (f) item 1: Ctrl-C during the merge removes the partial and the swap, exits 130
+cat >"$TMP/slow-split" <<'EOS'
+#!/usr/bin/env bash
+out="${@: -1}"; printf 'GGUFpartial' >"$out"; sleep 30
+EOS
+chmod +x "$TMP/slow-split"; : >"$MI_SUDO_LOG"
+MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10f" archive "$XSREF" --gguf-split "$TMP/llama-gguf-split.good" >/dev/null 2>&1
+rm -f "$TMP/m10f/unsloth/Qwen4-35B-A3B-GGUF/$XSM"; grep -v 'UD-IQ2_XS.gguf$' "$TMP/m10f/unsloth/Qwen4-35B-A3B-GGUF/SHA256SUMS" >"$sums_tmp"; cp "$sums_tmp" "$TMP/m10f/unsloth/Qwen4-35B-A3B-GGUF/SHA256SUMS"
+rc=$(MODEL_INSTALL_MEM_AVAILABLE_BYTES=1 MODEL_INSTALL_SUDO_CMD="$TMP/sudo-stub" MODEL_INSTALL_FSTYPE=btrfs python3 - "$SCRIPT" "$TMP/m10f" "$XSREF" "$TMP/slow-split" "$TMP/m10f/unsloth/Qwen4-35B-A3B-GGUF/$XSM.merging" <<'PY'
+import os, signal, subprocess, sys, time
+script, arch, ref, split, tmp = sys.argv[1:]
+p = subprocess.Popen([script, "--archive", arch, "pull", ref, "--gguf-split", split],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+for _ in range(200):
+    if os.path.exists(tmp): break
+    time.sleep(0.05)
+time.sleep(0.3)
+p.send_signal(signal.SIGINT)
+print(p.wait(timeout=20))
+PY
+)
+[[ "$rc" == 130 ]] || fail "MI10f: Ctrl-C should exit 130, got $rc"
+[[ ! -e "$TMP/m10f/unsloth/Qwen4-35B-A3B-GGUF/$XSM.merging" && ! -e "$TMP/m10f/unsloth/Qwen4-35B-A3B-GGUF/$XSM" ]] || fail "MI10f: partial merge left after Ctrl-C"
+{ grep -q '^swapoff ' "$MI_SUDO_LOG" && grep -q '^rm -f -- .*\.swap$' "$MI_SUDO_LOG"; } || fail "MI10f: swap not removed after Ctrl-C"
+printf 'MI10(f) ok: Ctrl-C kills the merge, deletes the partial, removes the swap, exits 130\n'
+
+# (g) item 3: name clash with other blobs refused unless --force; same blobs fine
+: >"$MOCK_LOG"
+if MOCK_OLLAMA_LIST='qwen4:35b-a3b abc 36 GB now' MOCK_OLLAMA_SHOW="FROM /var/lib/ollama/blobs/sha256-$(printf 'b%.0s' {1..64})" \
+  "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --name qwen4:35b-a3b >"$TMP/m10g.out" 2>&1; then fail "MI10g: clash must be refused"; fi
+grep -q 'different blobs' "$TMP/m10g.out" || fail "MI10g: clash message"
+grep -q '^create' "$MOCK_LOG" && fail "MI10g: create ran on a clash"
+xs_sha=$(awk -v p="$XSM" '$2 == p { print $1 }' "$R10/SHA256SUMS")
+MOCK_OLLAMA_LIST='qwen4-35b-a3b:ud-iq2_xs abc 16 GB now' MOCK_OLLAMA_SHOW="FROM /var/lib/ollama/blobs/sha256-${xs_sha}" \
+  "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --name qwen4-35b-a3b:ud-iq2_xs >"$TMP/m10g2.out" 2>&1 || fail "MI10g: same blobs must be allowed"
+grep -q 'from this same GGUF' "$TMP/m10g2.out" || fail "MI10g: same-blob note missing"
+MOCK_OLLAMA_LIST='qwen4:35b-a3b abc 36 GB now' "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --name qwen4:35b-a3b --force >/dev/null 2>&1 || fail "MI10g: --force must override"
+"$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --name qwen4-35b-a3b:ud-iq2_xs >/dev/null 2>&1 || fail "MI10g: restore name"
+printf 'MI10(g) ok: different-blob name refused, same blob allowed, --force overrides\n'
+
+# (h) item 4: busy signals block create; --wait gives up; --force continues
+printf '[GIN] 2026/12/11 - 10:00:00 | 200 | 5.1s | 127.0.0.1 | POST "/v1/chat/completions"\n' >"$TMP/j-busy"
+: >"$MOCK_LOG"
+if MOCK_JOURNAL_RECENT="$TMP/j-busy" "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" >"$TMP/m10h.out" 2>&1; then fail "MI10h: busy journal must block create"; fi
+grep -q 'journal: 1 API request' "$TMP/m10h.out" || fail "MI10h: journal signal not reported"
+grep -q '^create' "$MOCK_LOG" && fail "MI10h: create ran while busy"
+mkdir -p "$TMP/gpu"; printf '85\n' >"$TMP/gpu/gpu_busy_percent"
+if MODEL_INSTALL_GPU_SAMPLE_SLEEP=0 MODEL_INSTALL_GPU_BUSY_GLOB="$TMP/gpu/gpu_busy_percent" MODEL_INSTALL_WAIT_STEP=1 \
+  "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --wait 2 >"$TMP/m10h2.out" 2>&1; then fail "MI10h: busy GPU must block"; fi
+{ grep -q 'gpu: busy 85%' "$TMP/m10h2.out" && grep -q 'waiting 1s' "$TMP/m10h2.out"; } || fail "MI10h: gpu signal / wait not reported"
+MOCK_JOURNAL_RECENT="$TMP/j-busy" "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --force >/dev/null 2>&1 || fail "MI10h: --force must continue"
+printf 'MI10(h) ok: journal and GPU busy signals block create; --wait polls; --force overrides\n'
+
+# (i) item 6: smoke test pass, partial offload fail, OOM fail
+printf '%s\n' 'load_tensors: offloaded 41/41 layers to GPU' 'load_tensors: CPU_Mapped model buffer size = 10946.00 MiB' \
+  'level=INFO msg="new model will fit in available VRAM" predicted="13.1 GiB"' >"$TMP/j-ok"
+: >"$MOCK_LOG"
+MOCK_JOURNAL_SMOKE="$TMP/j-ok" "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --smoke-test >"$TMP/m10i.out" 2>&1 || { cat "$TMP/m10i.out"; fail "MI10i: smoke test should pass"; }
+for l in 'eval rate: 21.50 tokens/s' 'offloaded 41/41 layers' 'CPU_Mapped buffers: 10946.00 MiB' 'predicted=' 'smoke-test: PASS'; do
+  grep -qF "$l" "$TMP/m10i.out" || fail "MI10i: missing '$l'"; done
+grep -q '^stop qwen4-35b-a3b:ud-iq2_xs' "$MOCK_LOG" || fail "MI10i: smoke test should unload the model"
+sed 's#41/41#30/41#' "$TMP/j-ok" >"$TMP/j-part"
+if MOCK_JOURNAL_SMOKE="$TMP/j-part" "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --smoke-test >"$TMP/m10i2.out" 2>&1; then fail "MI10i: partial offload must fail"; fi
+grep -q 'only 30 of 41 layers' "$TMP/m10i2.out" || fail "MI10i: partial offload message"
+{ cat "$TMP/j-ok"; printf 'ggml_vulkan: Device memory allocation of size 123 failed: ErrorOutOfDeviceMemory\n'; } >"$TMP/j-oom"
+if MOCK_JOURNAL_SMOKE="$TMP/j-oom" "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --smoke-test >"$TMP/m10i3.out" 2>&1; then fail "MI10i: OOM must fail"; fi
+grep -q 'smoke-test: OOM' "$TMP/m10i3.out" || fail "MI10i: OOM not reported"
+: >"$MOCK_LOG"
+if MOCK_SS_LINES="ESTAB x" MOCK_JOURNAL_SMOKE="$TMP/j-ok" "$SCRIPT" --archive "$TMP/m10" load "$R10" --smoke-test >/dev/null 2>&1; then fail "MI10i: busy must block the smoke test"; fi
+grep -q '^run ' "$MOCK_LOG" && fail "MI10i: model was loaded while busy"
+printf 'MI10(i) ok: smoke test reports rate/offload/CPU_Mapped/predicted; fails on partial offload or OOM; skipped when busy\n'
+
+# (j) item 7: --prune-shards deletes only after verified merge+create; re-run needs no shards
+"$SCRIPT" --archive "$TMP/m10" pull "$XSREF" >/dev/null 2>&1
+assert_file "$R10/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf"
+"$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --prune-shards >"$TMP/m10j.out" 2>&1 || { cat "$TMP/m10j.out"; fail "MI10j: prune run failed"; }
+[[ ! -e "$R10/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf" && ! -e "$R10/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf" ]] || fail "MI10j: shards not pruned"
+assert_file "$R10/$XSM"; assert_file "$R10/UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf"
+grep -q 'UD-IQ2_XS-0000' "$R10/SHA256SUMS" && fail "MI10j: pruned shards still in SHA256SUMS"
+out=$("$SCRIPT" --archive "$TMP/m10" pull "$XSREF" 2>&1) || { printf '%s\n' "$out"; fail "MI10j: re-run after prune failed"; }
+printf '%s\n' "$out" | grep -q 'offline:' || fail "MI10j: re-run after prune must not download"
+printf 'MI10(j) ok: --prune-shards frees only this quant after create; re-run uses the merged file offline\n'
+
+# (k) item 8: disk check on a finished archive counts nothing; missing tool message
+cat >"$TMP/df-small" <<'EOS'
+#!/usr/bin/env bash
+printf 'Avail\n100\n'
+EOS
+mkdir -p "$TMP/dfbin"; cp "$TMP/df-small" "$TMP/dfbin/df"; chmod +x "$TMP/dfbin/df"
+PATH="$TMP/dfbin:$PATH" "$SCRIPT" --archive "$TMP/m10" pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS >"$TMP/m10k.out" 2>&1 \
+  || { cat "$TMP/m10k.out"; fail "MI10k: finished archive must not fail the disk check"; }
+mkdir -p "$TMP/df0bin"; printf '#!/usr/bin/env bash\nprintf "Avail\\n0\\n"\n' >"$TMP/df0bin/df"; chmod +x "$TMP/df0bin/df"
+if PATH="$TMP/df0bin:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --archive "$TMP/m10k2" pull "$XSREF" >"$TMP/m10k2.out" 2>&1; then fail "MI10k: real shortage must still stop"; fi
+grep -q 'not enough disk space' "$TMP/m10k2.out" || { cat "$TMP/m10k2.out"; fail "MI10k: shortage message missing"; }
+if "$SCRIPT" --archive "$TMP/m10" pull "$XSREF" --gguf-split /nonexistent/llama-gguf-split >"$TMP/m10k3.out" 2>&1; then fail "MI10k: bad --gguf-split accepted"; fi
+grep -q 'not an executable' "$TMP/m10k3.out" || fail "MI10k: --gguf-split message missing"
+if command -v mawk >/dev/null 2>&1; then
+  mkdir -p "$TMP/mawkbin"; ln -sf "$(command -v mawk)" "$TMP/mawkbin/awk"
+  PATH="$TMP/mawkbin:$PATH" MODEL_INSTALL_FIXTURE_DIR="$SPLITXS" "$SCRIPT" --dry-run --archive "$TMP/m10m" pull "$XSREF" >"$TMP/m10m.out" 2>&1 \
+    || { cat "$TMP/m10m.out"; fail "MI10k: listing must parse with mawk"; }
+  grep -q 'resolve: UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf 10' "$TMP/m10m.out" || fail "MI10k: mawk parse wrong"
+fi
+printf 'MI10(k) ok: re-run disk check, real shortage, POSIX awk listing\n'
+unset MOCK_OLLAMA_LIST MOCK_OLLAMA_SHOW || true
 
 # The standalone re-run inherits PATH. Do not leave a merge tool on it:
 # the inner suite deletes its own copy and expects the command to be gone.

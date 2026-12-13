@@ -24,7 +24,7 @@
 # HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
-VERSION="1.6.0"
+VERSION="1.7.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
 NUM_CTX_SET=0
@@ -37,7 +37,20 @@ PROFILE=""
 TEST=0
 NOTE=""
 DRY_RUN=0
-DELETE_SHARDS=0
+PRUNE=0
+FORCE=0
+WAIT_IDLE=0
+SMOKE=0
+PARAMS=()
+GGUF_SPLIT=""
+PRUNE_LIST=()
+MERGE_PID=""
+MERGE_TMP_OUT=""
+SWAP_FAIL=""
+SWAP_MIB=0
+MODEL_DIR_FOR_SMOKE=""
+REF_TAG=""
+REF_REPO=""
 CMD=""
 REFS=()
 FIT_BYTES=$((13 * 1024 * 1024 * 1024))
@@ -82,7 +95,9 @@ Idempotency:
   in SHA256SUMS; re-run to resume.
 
 Options:
-  --name <name>       Ollama model name (default: repo plus tag, lowercased)
+  --name <name>       Ollama model name (default: repo without -GGUF, then the
+                      quant, lowercased, e.g. qwen4-35b-a3b:ud-iq2_xs, so it
+                      never collides with an Ollama library tag)
   --num-ctx <n>       PARAMETER num_ctx (default 65536); overrides --profile
   --profile <p>       headless | gui — pull and load only; writes that
                       profile's preset lines into the Modelfile
@@ -92,16 +107,51 @@ Options:
                       username (no / or @)
   --renderer <name>   Override the Modelfile RENDERER line
   --parser <name>     Override the Modelfile PARSER line
+  --param key=value   Extra Modelfile PARAMETER (repeatable). Replaces a family
+                      default with the same key; key= (empty) drops a default.
+                      Example: --param draft_num_predict=2
+  --force             Replace an existing Ollama model built from other blobs,
+                      and continue even when the server looks busy
+  --wait <seconds>    When the server is busy, poll until idle for this long
+                      before giving up (default 0: stop at once)
+  --smoke-test        pull and load only, when idle: one short prompt with
+                      --verbose; report eval rate, offloaded layers, CPU_Mapped
+                      buffers, the scheduler predicted-memory line, any OOM.
+                      Fails unless every layer is on the GPU and no OOM
+  --prune-shards      After a verified merge and a successful create, delete
+                      this quant's downloaded shards (saves 12-24 GB). Nothing
+                      is ever deleted without this flag
+  --gguf-split <path> llama-gguf-split to use (or $LLAMA_GGUF_SPLIT). Default:
+                      PATH, then /usr/bin, /usr/local/bin, /opt/llama.cpp/bin
   --archive <dir>     Archive root. Precedence: --archive > $PITHOS_MODEL_ARCHIVE
                       > ~/models/archive
   --dry-run           Print the plan and write nothing
   -h, --help
   --version           Print the version
 
+Busy box:
+  Before ollama create, a model load (--test, --smoke-test) or stopping
+  ollama, the tool checks for active work: open connections to the ollama
+  port (ss), API requests in the last 120 s (journalctl -u ollama, for
+  example /v1/chat/completions), and GPU load. `ollama ps` and /api/ps are
+  shown for information only. Busy: stop (or --wait / --force). Downloads
+  and merges never touch ollama. A merge that needs more memory adds a
+  temporary swap file (btrfs: btrfs filesystem mkswapfile) and removes it
+  afterwards, also on failure or Ctrl-C. Ollama is stopped only when swap
+  cannot be added and the box is idle, and it is always started again.
+
+Modelfile:
+  Qwen4: RENDERER qwen4, PARSER qwen4, num_ctx 65536, temperature 1.0,
+  top_p 0.95, top_k 20, min_p 0.01, presence_penalty 1.5. Also written as
+  Modelfile.<quant> so several quants can live in one repo folder.
+
 Dependencies:
-  bash (4+), awk, curl or wget, sha256sum — required
+  bash (4+), awk (any POSIX awk), curl or wget, sha256sum — required
   ollama — pull and load only (Qwen4 needs >= 0.40.21)
-  llama-gguf-split — split quants only (merge shards)
+  llama-gguf-split — split quants only (merge shards; CachyOS/Arch package
+                     llama.cpp puts it at /usr/bin/llama-gguf-split)
+  sudo — only for a temporary swap file or stopping ollama during a merge
+  ss, journalctl — busy checks (optional; without any signal, use --force)
   No python3, no `hf` CLI: the listing is read with curl + awk and downloads
   use curl (or wget) over plain HTTPS.
 
@@ -134,7 +184,9 @@ EOF
 
 split_hint() {
   cat >&2 <<'EOF'
-model-install: `llama-gguf-split` is not on PATH.
+model-install: `llama-gguf-split` was not found (PATH, /usr/bin, /usr/local/bin,
+/opt/llama.cpp/bin). Point to it with --gguf-split <path> or LLAMA_GGUF_SPLIT.
+On CachyOS/Arch: sudo pacman -S llama.cpp   (installs /usr/bin/llama-gguf-split)
 Ollama needs one GGUF. Merge the shards with: llama-gguf-split --merge <first-shard> <output>
 Get the binary from the official llama.cpp GitHub releases
 (https://github.com/ggml-org/llama.cpp/releases). The ubuntu-vulkan-x64
@@ -178,8 +230,14 @@ parse_ref() {
 default_name() {
   local repo="$1" tag="$2" base stem
   base=$(basename "$repo")
-  stem="${tag%.gguf}"
+  base="${base%-GGUF}"; base="${base%-gguf}"
+  stem="${tag##*/}"
+  stem="${stem%.gguf}"
   stem="${stem%.GGUF}"
+  # An exact file name repeats the repo stem: keep only the quant part.
+  local bl sl
+  bl=$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]'); sl=$(printf '%s' "$stem" | tr '[:upper:]' '[:lower:]')
+  [[ "$sl" == "$bl"-* ]] && stem="${stem:$(( ${#base} + 1 ))}"
   printf '%s:%s' \
     "$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')" \
     "$(printf '%s' "$stem" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')"
@@ -508,7 +566,9 @@ fetch_json() {
 # SHA256 we verify against); non-LFS files may carry a top-level oid. We prefer
 # lfs.oid, then top-level oid, then blank (no upstream hash to verify against).
 parse_tree_json() {
+  # POSIX awk only (mawk, busybox, gawk): match() + substr, no capture arrays.
   awk '
+    function grab(str, re) { if (match(str, re)) return substr(str, RSTART, RLENGTH); return "" }
     { s = s $0 "\n" }
     END {
       # Split on top-level array-element boundaries: a `}` closing an object, a
@@ -520,10 +580,14 @@ parse_tree_json() {
         o = parts[i]
         if (o !~ /"type"[ \t\r\n]*:[ \t\r\n]*"file"/) continue
         path=""; size=""; oid=""
-        if (match(o, /"path"[ \t\r\n]*:[ \t\r\n]*"([^"\\]*)"/, m)) path=m[1]
-        if (match(o, /"lfs"[ \t\r\n]*:[ \t\r\n]*\{[^}]*"oid"[ \t\r\n]*:[ \t\r\n]*"([0-9a-fA-F]+)"/, m)) oid=m[1]
-        if (oid=="" && match(o, /"oid"[ \t\r\n]*:[ \t\r\n]*"([0-9a-fA-F]+)"/, m)) oid=m[1]
-        if (match(o, /"size"[ \t\r\n]*:[ \t\r\n]*([0-9]+)[,}]/, m)) size=m[1]
+        path = grab(o, "\"path\"[ \t\r\n]*:[ \t\r\n]*\"[^\"\\\\]*\"")
+        sub(/^"path"[ \t\r\n]*:[ \t\r\n]*"/, "", path); sub(/"$/, "", path)
+        l = grab(o, "\"lfs\"[ \t\r\n]*:[ \t\r\n]*[{][^}]*")
+        oid = grab(l, "\"oid\"[ \t\r\n]*:[ \t\r\n]*\"[0-9a-fA-F]+\"")
+        if (oid == "") oid = grab(o, "\"oid\"[ \t\r\n]*:[ \t\r\n]*\"[0-9a-fA-F]+\"")
+        sub(/^"oid"[ \t\r\n]*:[ \t\r\n]*"/, "", oid); sub(/"$/, "", oid)
+        size = grab(o, "\"size\"[ \t\r\n]*:[ \t\r\n]*[0-9]+")
+        sub(/^"size"[ \t\r\n]*:[ \t\r\n]*/, "", size)
         if (path=="") continue
         if (size=="") size="0"
         printf "%s\t%s\t%s\n", path, size, oid
@@ -616,7 +680,7 @@ pick_ggufs() {
   if [[ "$tag_l" == *.gguf ]]; then
     local -a hits=()
     for i in "${!UP[@]}"; do
-      if [[ "${UP[$i]}",,, == "$tag_l" || "${LB[$i]}" == "$tag_l" ]]; then hits+=("$i"); fi
+      if [[ "${UP[$i],,}" == "$tag_l" || "${LB[$i]}" == "$tag_l" ]]; then hits+=("$i"); fi
     done
     if (( ${#hits[@]} == 1 )); then
       emit_fam "${hits[0]}"; return $?
@@ -740,9 +804,21 @@ record_sum() {
   printf '%s\n' "$hash" >>"$sums"
 }
 
+declare -A VERIFIED=()
 sum_ok() {
-  local dir="$1" rel="$2" line
+  local dir="$1" rel="$2" line key
   [[ -f "$dir/SHA256SUMS" && -f "$dir/$rel" ]] || return 1
+  # Hash a 20 GB file once per run, not three times.
+  key="$(stat -c '%s:%Y' -- "$dir/$rel"):$(sums_entry "$dir" "$rel")"
+  [[ "${VERIFIED["$dir/$rel"]:-}" == "$key" ]] && return 0
+  if sum_ok_hash "$dir" "$rel"; then
+    VERIFIED["$dir/$rel"]="$key"
+    return 0
+  fi
+  return 1
+}
+sum_ok_hash() {
+  local dir="$1" rel="$2" line
   line=$(awk -v p="$rel" '{
     n = index($0, "  ")
     if (n > 0 && substr($0, n + 2) == p) { print; exit }
@@ -903,10 +979,15 @@ write_modelfile() {
     if [[ -n "$PROFILE" ]]; then
       log "modelfile: profile preset: ${PROFILE} (PARAMETER num_ctx ${NUM_CTX})"
     fi
+    local pl
+    while IFS= read -r pl; do [[ -n "$pl" ]] && log "modelfile: ${pl}"; done < <(modelfile_params "$blob")
     return 0
   fi
   {
     printf '# ollama name: %s\n' "$name"
+    if [[ -n "${REF_REPO:-}" && -n "${REF_TAG:-}" ]]; then
+      printf '# source: hf.co/%s:%s\n' "$REF_REPO" "$REF_TAG"
+    fi
     if [[ "$ready" -eq 0 ]]; then
       printf '# Split GGUF. Merge the shards, then uncomment FROM:\n'
       printf '#   llama-gguf-split --merge <first-shard> %s\n' "$rel"
@@ -932,17 +1013,34 @@ write_modelfile() {
     if [[ -n "$p" ]]; then
       printf 'PARSER %s\n' "$p"
     fi
+    modelfile_params "$blob"
   } >"$mf"
   log "modelfile: $mf"
+  if [[ -n "${REF_TAG:-}" ]]; then
+    cp -f -- "$mf" "$dir/Modelfile.$(tag_slug "${REF_TAG##*/}")"
+  fi
 }
 
 run_privileged() {
   if [[ -n "${MODEL_INSTALL_SUDO_CMD:-}" ]]; then
     # shellcheck disable=SC2086
     $MODEL_INSTALL_SUDO_CMD "$@"
-  else
-    sudo -n "$@"
+    return
   fi
+  if [[ "$(id -u)" -eq 0 ]]; then
+    "$@"
+    return
+  fi
+  if sudo -n true 2>/dev/null; then
+    sudo -n "$@"
+    return
+  fi
+  # Interactive terminal: let sudo ask for the password once.
+  if [[ -t 0 && -t 2 ]]; then
+    sudo "$@"
+    return
+  fi
+  return 1
 }
 
 merge_release() {
@@ -964,9 +1062,23 @@ merge_release() {
 }
 
 merge_cleanup_trap() {
-  local st=$?
+  local st=$? sig="${1:-EXIT}"
   trap - EXIT INT TERM
+  if [[ -n "$MERGE_PID" ]]; then
+    kill "$MERGE_PID" 2>/dev/null || true
+    wait "$MERGE_PID" 2>/dev/null || true
+    MERGE_PID=""
+  fi
+  if [[ -n "$MERGE_TMP_OUT" ]]; then
+    rm -f -- "$MERGE_TMP_OUT"
+    printf 'model-install: cleanup: removed the unfinished merge %s\n' "$MERGE_TMP_OUT" >&2
+    MERGE_TMP_OUT=""
+  fi
   merge_release
+  case "$sig" in
+    INT) exit 130 ;;
+    TERM) exit 143 ;;
+  esac
   exit "$st"
 }
 
@@ -1173,78 +1285,48 @@ ensure_merge_memory() {
   if (( avail >= need )); then
     return 0
   fi
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    log "merge-memory: would stop ollama and add a temporary swap file"
-    return 0
-  fi
-  if systemctl is-active --quiet ollama 2>/dev/null; then
-    MERGE_OLLAMA_RESTART=1
-    MERGE_OLLAMA_USER_UNIT=0
-    if ! run_privileged systemctl stop ollama; then
-      local gap_mib=$(( (need - avail) / 1048576 + 1024 ))
-      merge_hand_message "$gap_mib"
-      die "could not stop the ollama service"
-    fi
-  elif systemctl --user is-active --quiet ollama 2>/dev/null; then
-    MERGE_OLLAMA_RESTART=1
-    MERGE_OLLAMA_USER_UNIT=1
-    systemctl --user stop ollama || die "could not stop the user ollama service. Stop it by hand, then re-run."
-  elif command -v pgrep >/dev/null 2>&1 && pgrep -x ollama >/dev/null 2>&1; then
-    die "ollama is running but not as a systemd service this script can stop. Stop it, then re-run. The merge was not started."
-  fi
-  avail=$(mem_available_bytes)
-  if (( avail >= need )); then
-    log "merge-memory: enough memory after stopping ollama"
-    return 0
-  fi
   local gap=$(( need - avail ))
   local margin=$(( need / 10 + 1024 * 1024 * 1024 ))
   local swap_bytes=$(( gap + margin ))
-  local swap_mib=$(( (swap_bytes + 1048575) / 1048576 ))
-  local swapdir="" cand free_b
-  for cand in "$dir" /var/tmp "${TMPDIR:-/tmp}"; do
-    [[ -d "$cand" ]] || continue
-    free_b=$(df -B1 --output=avail -- "$cand" 2>/dev/null | tail -n 1 | tr -d '[:space:]' || true)
-    [[ "$free_b" =~ ^[0-9]+$ ]] || continue
-    if (( free_b > swap_bytes + 1048576 )); then
-      swapdir="$cand"
-      break
-    fi
-  done
-  if [[ -z "$swapdir" ]]; then
-    merge_hand_message "$swap_mib"
-    die "no directory has enough free space for a ${swap_mib} MiB swap file"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "merge-memory: would add a temporary swap file of about $(( swap_bytes / 1048576 )) MiB (ollama keeps running)"
+    return 0
   fi
-  local swap="${swapdir}/model-install.$$.swap"
-  if ! run_privileged true; then
-    merge_hand_message "$swap_mib"
-    die "sudo is required to add temporary swap"
+  # 1) Temporary swap: quiet, ollama and its clients keep running.
+  if add_temp_swap "$dir" "$swap_bytes"; then
+    return 0
   fi
-  local fstype
-  fstype=$(stat -f -c '%T' -- "$swapdir" 2>/dev/null || true)
-  MERGE_SWAP_FILE="$swap"
-  if [[ "$fstype" == "btrfs" ]]; then
-    if ! run_privileged btrfs filesystem mkswapfile --size "${swap_mib}M" "$swap"; then
-      merge_hand_message "$swap_mib"
-      die "btrfs mkswapfile failed"
-    fi
-  else
-    if ! run_privileged fallocate -l "${swap_mib}M" "$swap"; then
-      merge_hand_message "$swap_mib"
-      die "fallocate failed"
-    fi
-    run_privileged chmod 600 "$swap" || true
-    if ! run_privileged mkswap "$swap"; then
-      merge_hand_message "$swap_mib"
-      die "mkswap failed"
+  log "merge-memory: no temporary swap: ${SWAP_FAIL}"
+  # 2) Last resort: stop ollama, only when the box is idle (or --force).
+  local unit=""
+  if command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet ollama 2>/dev/null; then unit=system
+    elif systemctl --user is-active --quiet ollama 2>/dev/null; then unit=user
     fi
   fi
-  run_privileged chmod 600 "$swap" || true
-  if ! run_privileged swapon "$swap"; then
-    merge_hand_message "$swap_mib"
-    die "swapon failed"
+  if [[ -n "$unit" ]]; then
+    require_idle "stopping ollama for the merge"
+    if [[ "$unit" == system ]]; then
+      run_privileged systemctl stop ollama || { merge_hand_message "$SWAP_MIB"; die "could not stop the ollama service (${SWAP_FAIL})"; }
+      MERGE_OLLAMA_USER_UNIT=0
+    else
+      systemctl --user stop ollama || { merge_hand_message "$SWAP_MIB"; die "could not stop the user ollama service"; }
+      MERGE_OLLAMA_USER_UNIT=1
+    fi
+    MERGE_OLLAMA_RESTART=1
+    log "merge-memory: stopped ollama (it is started again when the merge ends, also on failure or Ctrl-C)"
+    avail=$(mem_available_bytes)
+    if (( avail >= need )); then
+      log "merge-memory: enough memory after stopping ollama"
+      return 0
+    fi
+  elif command -v pgrep >/dev/null 2>&1 && pgrep -x ollama >/dev/null 2>&1; then
+    merge_hand_message "$SWAP_MIB"
+    die "ollama is running but not as a systemd service this script can stop, and ${SWAP_FAIL}. The merge was not started."
   fi
-  log "merge-memory: temporary swap ${swap_mib} MiB at ${swap}"
+  merge_release
+  merge_hand_message "$SWAP_MIB"
+  die "not enough memory for the merge: ${SWAP_FAIL}. The merge was not started; the shards are kept."
 }
 
 merged_size_ok() {
@@ -1291,10 +1373,12 @@ do_merge() {
     mb=$(stat -c '%s' "$dir/$sp")
     shard_bytes=$((shard_bytes + mb))
   done
+  PRUNE_LIST=()
+  for sp in "${paths[@]}"; do
+    [[ "$(basename "$sp")" =~ -[0-9]{5}-of-[0-9]{5}\.gguf$ ]] && PRUNE_LIST+=("$sp")
+  done
   if [[ -f "$out" ]]; then
-    # Skip only a merged file that passes SHA256SUMS and is the size of
-    # the shards. A partial file from a killed merge has no checksum, or
-    # the wrong size: delete it and merge again. Never record_sum it.
+    # Skip only a merged file that passes SHA256SUMS and is the size of the shards.
     if sum_ok "$dir" "$out_rel"; then
       if merged_size_ok "$(stat -c '%s' "$out")" "$shard_bytes"; then
         log "skip-merge: $out_rel (verified by SHA256SUMS)"
@@ -1307,60 +1391,76 @@ do_merge() {
       log "checksum: ${out_rel}: FAILED"
       die "merged file ${out_rel} failed its recorded SHA256 (corrupt or truncated). Delete it (the shards remain), then re-run to merge."
     fi
-    log "merge: removing incomplete ${out_rel} (no SHA256SUMS entry)"
-    rm -f -- "$out"
+    # Not recorded by this tool: a hand merge, or an older version's partial.
+    local magic
+    magic=$(head -c 4 -- "$out" 2>/dev/null || true)
+    if (( shard_bytes > 0 )) && [[ "$magic" == "GGUF" ]] && merged_size_ok "$(stat -c '%s' "$out")" "$shard_bytes"; then
+      log "merge: adopting existing ${out_rel} (size matches the shards, GGUF header present); recording its checksum"
+      [[ "$DRY_RUN" -eq 1 ]] || record_sum "$dir" "$out_rel"
+      MERGE_READY=1
+      return 0
+    fi
+    die "${out_rel} exists but is not a complete merge (wrong size or no GGUF header) and has no SHA256SUMS entry. This tool deletes nothing it did not create. Remove it, then re-run: rm '${out}'"
   fi
+  if [[ -e "$out.merging" ]]; then
+    # This tool's own temp file from a killed run.
+    log "merge: removing ${out_rel}.merging left by an interrupted run"
+    [[ "$DRY_RUN" -eq 1 ]] || rm -f -- "$out.merging"
+  fi
+  find_gguf_split || true
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    if command -v llama-gguf-split >/dev/null 2>&1; then
-      log "merge: $out_rel"
+    if [[ -n "$GGUF_SPLIT" ]]; then
+      log "merge: $out_rel (via ${GGUF_SPLIT})"
+      ensure_merge_memory "$dir" "${paths[@]}"
       MERGE_READY=1
     else
-      log "merge: skipped, llama-gguf-split is not on PATH"
+      log "merge: skipped, llama-gguf-split was not found"
       MERGE_READY=0
     fi
     return 0
   fi
-  if ! command -v llama-gguf-split >/dev/null 2>&1; then
+  if [[ -z "$GGUF_SPLIT" ]]; then
     MERGE_READY=0
     return 0
   fi
-  # Error table "insufficient disk space": the merge output lands next to
-  # the shards and is roughly their sum — check before it is written.
   if (( shard_bytes > 0 )); then
     check_disk_space "$dir" "$shard_bytes"
   fi
   ensure_merge_memory "$dir" "${paths[@]}"
   mkdir -p "$(dirname "$out")"
-  log "merge: $out_rel"
+  # Write to <merged>.merging and rename only after the checks pass, so a
+  # killed merge can never look like a finished file.
+  MERGE_TMP_OUT="$out.merging"
+  log "merge: $out_rel (via ${GGUF_SPLIT})"
   local rc=0
-  llama-gguf-split --merge "$dir/$first" "$out" || rc=$?
+  "$GGUF_SPLIT" --merge "$dir/$first" "$MERGE_TMP_OUT" &
+  MERGE_PID=$!
+  wait "$MERGE_PID" || rc=$?
+  MERGE_PID=""
   if (( rc != 0 )); then
-    rm -f -- "$out"
+    rm -f -- "$MERGE_TMP_OUT"; MERGE_TMP_OUT=""
     merge_release
-    die "llama-gguf-split --merge failed (exit ${rc}). The partial merged file was deleted. The shards were kept. This tool does not run ollama pull."
+    local why=""
+    (( rc == 137 )) && why=" (killed, most likely by the kernel OOM killer)"
+    die "llama-gguf-split --merge failed (exit ${rc})${why}. The partial merged file was deleted. The shards were kept. Re-run to resume. This tool does not run ollama pull."
   fi
-  if [[ ! -s "$out" ]]; then
-    rm -f -- "$out"
+  if [[ ! -s "$MERGE_TMP_OUT" ]]; then
+    rm -f -- "$MERGE_TMP_OUT"; MERGE_TMP_OUT=""
     merge_release
     die "llama-gguf-split --merge wrote no output. The shards were kept. This tool does not run ollama pull."
   fi
   local got_bytes
-  got_bytes=$(stat -c '%s' "$out")
+  got_bytes=$(stat -c '%s' "$MERGE_TMP_OUT")
   if ! merged_size_ok "$got_bytes" "$shard_bytes"; then
-    rm -f -- "$out"
+    rm -f -- "$MERGE_TMP_OUT"; MERGE_TMP_OUT=""
     merge_release
     die "merged file ${out_rel} is not within 1% of the shard sizes (${got_bytes} bytes vs ${shard_bytes}). The partial file was deleted. The shards were kept."
   fi
+  mv -f -- "$MERGE_TMP_OUT" "$out"
+  MERGE_TMP_OUT=""
   record_sum "$dir" "$out_rel"
   merge_release
   MERGE_READY=1
-  if [[ "$DELETE_SHARDS" -eq 1 ]]; then
-    log "warning: deleting published shards. The folder will no longer match the upstream files."
-    for p in "${paths[@]}"; do
-      rm -f "$dir/$p"
-      sums_drop "$dir/SHA256SUMS" "$p"
-    done
-  fi
 }
 
 modelfile_mentions_tag() {
@@ -1413,32 +1513,41 @@ store_ref() {
   parse_ref "$ref"
   repo="$REF_REPO"
   tag="$REF_TAG"
+  dir=$(repo_dir "$repo")
+  MODEL_DIR="$dir"
+  MODEL_DIR_FOR_SMOKE="$dir"
+  local slug prev_name=""
+  slug=$(tag_slug "${tag##*/}")
+  if [[ -f "$dir/Modelfile.$slug" ]]; then
+    prev_name=$(sed -n 's/^# ollama name: //p' "$dir/Modelfile.$slug" | head -n 1)
+  fi
   if [[ -n "$NAME" ]]; then
     MODEL_NAME="$NAME"
+  elif [[ -n "$prev_name" ]]; then
+    # Re-run without --name: keep the name this quant was created under.
+    MODEL_NAME="$prev_name"
+    log "name: reusing ${MODEL_NAME} from Modelfile.${slug}"
   else
     MODEL_NAME=$(default_name "$repo" "$tag")
   fi
-  dir=$(repo_dir "$repo")
-  MODEL_DIR="$dir"
-  # Idempotency (spec L218-224): if the local archive carries checksums,
-  # passes sha256sum -c, and its Modelfile is for this ref, use no network
-  # at all — no listing, no download, no sidecar fetch. A local file that
-  # fails its recorded hash is corrupt or truncated: name it and stop
-  # (acceptance 9).
-  local offline=0 check_out check_rc
-  if [[ -d "$dir" && -f "$dir/SHA256SUMS" && -s "$dir/SHA256SUMS" && -f "$dir/Modelfile" ]]; then
-    check_rc=0
-    check_out=$(cd "$dir" && sha256sum -c -- SHA256SUMS 2>&1) || check_rc=$?
-    if (( check_rc != 0 )); then
-      local l
-      while IFS= read -r l; do
-        [[ -n "$l" ]] && log "checksum: $l"
-      done <<<"$check_out"
-      die "local archive failed SHA256SUMS (the line above is corrupt or truncated). Delete that file and its SHA256SUMS line, then re-run to re-download it."
-    fi
-    if modelfile_mentions_tag "$dir" "$tag"; then
+  # Idempotency: when this ref's files are already in the archive and pass
+  # SHA256SUMS, use no network at all. Only this quant's files are checked,
+  # so other quants in the same folder do not matter.
+  local offline=0 local_tsv sel sel_rc rel
+  local_tsv=$(local_gguf_tsv "$dir")
+  if [[ -n "$local_tsv" ]]; then
+    sel_rc=0
+    sel=$(pick_ggufs "$tag" <<<"$local_tsv" 2>/dev/null) || sel_rc=$?
+    if (( sel_rc == 0 )) && [[ -n "$sel" ]]; then
+      while IFS=$'\t' read -r rel _ _; do
+        [[ -n "$rel" ]] || continue
+        if ! sum_ok "$dir" "$rel"; then
+          log "checksum: ${rel}: FAILED"
+          die "local ${rel} failed its recorded SHA256 (corrupt or truncated). Delete ${rel} and its SHA256SUMS line, then re-run to re-download it."
+        fi
+      done <<<"$sel"
       offline=1
-      RESOLVED=$(build_resolved_from_sums "$dir")
+      RESOLVED="$sel"
       log "offline: local archive passed SHA256SUMS — no network calls (no listing, no download)"
     fi
   fi
@@ -1448,20 +1557,34 @@ store_ref() {
   files="$RESOLVED"
   total=0
   shard_bytes=0
+  local need=0 have part first_shard="" merged_rel=""
   while IFS=$'\t' read -r path size oid; do
     [[ -n "$path" ]] || continue
     total=$((total + size))
-    # Split-set shards (…-NNNNN-of-MMMM.gguf): the merge output will
-    # roughly equal their sum, so count that against free space too.
-    if [[ "$(basename "$path")" =~ -of-[0-9]{5}\.gguf$ ]]; then
+    if [[ "$(basename "$path")" =~ -[0-9]{5}-of-[0-9]{5}\.gguf$ ]]; then
       shard_bytes=$((shard_bytes + size))
+      [[ "$(basename "$path")" =~ -00001-of- ]] && first_shard="$path"
     fi
+    # Disk need counts only what is still missing: a file already recorded
+    # at its full size costs nothing, a .part only its remainder.
+    have=0
+    if [[ -f "$dir/$path" ]] && sums_has "$dir" "$path" && [[ "$(stat -c '%s' "$dir/$path")" -eq "$size" ]]; then
+      have=$size
+    elif [[ -f "$dir/$path.part" ]]; then
+      part=$(stat -c '%s' "$dir/$path.part")
+      (( part <= size )) && have=$part
+    fi
+    need=$((need + size - have))
   done <<<"$files"
-  # Error table "insufficient disk space": count the full download (plus
-  # the merge output for split sets) against free space BEFORE any
-  # download starts. ~10% headroom for temp files.
-  if [[ "$DRY_RUN" -eq 0 ]] && (( total > 0 )); then
-    check_disk_space "$dir" $(( total + shard_bytes ))
+  if [[ -n "$first_shard" ]]; then
+    merged_rel="$(dirname "$first_shard")/$(merged_name_for "$(basename "$first_shard")")"
+    merged_rel="${merged_rel#./}"
+    if ! { [[ -f "$dir/$merged_rel" ]] && sums_has "$dir" "$merged_rel"; }; then
+      need=$((need + shard_bytes))
+    fi
+  fi
+  if [[ "$DRY_RUN" -eq 0 ]] && (( need > 0 )); then
+    check_disk_space "$dir" "$need"
   fi
   while IFS=$'\t' read -r path size oid; do
     [[ -n "$path" ]] || continue
@@ -1487,38 +1610,6 @@ store_ref() {
   write_modelfile "$dir" "$MERGED_REL" "$MERGE_READY" "$MODEL_NAME" "${repo}:${tag}"
 }
 
-ollama_listed_bytes() {
-  # Print the SIZE column from `ollama list` for $1, in bytes. Non-zero if absent.
-  local name="$1" line num unit mul
-  line=$(ollama list 2>/dev/null | awk -v n="$name" 'NR > 1 && $1 == n { print; exit }')
-  [[ -n "$line" ]] || return 1
-  num=$(printf '%s\n' "$line" | awk '{ print $3 }')
-  unit=$(printf '%s\n' "$line" | awk '{ print $4 }')
-  [[ "$num" =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
-  case "$unit" in
-    [Kk][Bb]) mul=1024 ;;
-    [Mm][Bb]) mul=1048576 ;;
-    [Gg][Bb]) mul=1073741824 ;;
-    [Tt][Bb]) mul=1099511627776 ;;
-    *) return 1 ;;
-  esac
-  awk -v n="$num" -v m="$mul" 'BEGIN { printf "%.0f\n", n * m }'
-}
-
-ollama_library_mismatch() {
-  # 0 when ollama already has this name at a size far from the local GGUF.
-  local name="$1" file_bytes="$2" listed
-  listed=$(ollama_listed_bytes "$name" 2>/dev/null || true)
-  [[ "$listed" =~ ^[0-9]+$ ]] || return 1
-  (( file_bytes > 0 )) || return 1
-  # Same file, rounded by ollama, stays inside 25%. A library tag (for
-  # example 36 GB against a 23 GB local quant) does not.
-  if (( listed > file_bytes + file_bytes / 4 && listed > file_bytes + 512 * 1024 * 1024 )); then
-    return 0
-  fi
-  return 1
-}
-
 require_local_from() {
   local dir="$1" name="$2" from
   from=$(sed -n 's/^FROM \.\/\?//p' "$dir/Modelfile" | head -n 1)
@@ -1532,37 +1623,55 @@ create_model() {
   local name="$1" dir="$2" blob="$3"
   if [[ "$MERGE_READY" -ne 1 ]]; then
     split_hint
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "dry-run: a real run would stop here until the shards are merged"
+      return 0
+    fi
     die "archived the shards and wrote a Modelfile comment. Merge them, then: ollama create ${name} -f Modelfile"
   fi
   if [[ "$DRY_RUN" -eq 1 ]]; then
+    if command -v ollama >/dev/null 2>&1 && ollama_has_model "$name"; then
+      log "name-check: ${name} already exists in ollama; a real run compares its blobs and refuses a different model without --force"
+    fi
+    require_idle "ollama create"
     log "ollama-create: ${name}"
     log "ollama-run: ollama run ${name}"
-    if [[ "$TEST" -eq 1 ]]; then
-      log "metrics test: would run (dry-run — nothing written)"
-    fi
+    [[ "$TEST" -eq 1 ]] && log "metrics test: would run (dry-run — nothing written)"
+    [[ "$SMOKE" -eq 1 ]] && log "smoke-test: would run after create"
+    [[ "$PRUNE" -eq 1 ]] && log "prune-shards: would delete this quant's shards after a verified create"
     return 0
   fi
   if ! command -v ollama >/dev/null 2>&1; then
     die "ollama is not on PATH. The archive is at ${dir}. From that folder: ollama create ${name} -f Modelfile"
   fi
-  local from file_bytes
+  local from sha
   from=$(require_local_from "$dir" "$name")
-  file_bytes=$(stat -c '%s' "$dir/$from")
-  if ollama_library_mismatch "$name" "$file_bytes"; then
-    die "ollama already has ${name}, and it is much larger than ${from}. Refusing to reuse a library model. Run: ollama rm ${name}   or pass --name with a different name. This tool does not run ollama pull."
-  fi
+  sha=$(sums_entry "$dir" "$from" | awk '{print $1}')
+  [[ -n "$sha" ]] || sha=$(sha256sum -- "$dir/$from" | awk '{print $1}')
+  check_name_clash "$name" "$sha"
+  ollama_env_hint
+  require_idle "ollama create"
   log "ollama-create: ${name}"
   if ! (cd "$dir" && ollama create "$name" -f Modelfile); then
-    die "ollama create ${name} failed. The archive was kept. This tool does not run ollama pull."
+    die "ollama create ${name} failed. The archive was kept. Re-run to retry. This tool does not run ollama pull."
   fi
-  if ollama_library_mismatch "$name" "$file_bytes"; then
-    die "ollama create finished, but ${name} is much larger than ${from}. That is a library model, not this file. Run: ollama rm ${name}   then re-run. This tool does not run ollama pull."
+  local d
+  d=$(ollama_model_digest "$name" || true)
+  if [[ -n "$d" && "$d" != "$sha" ]]; then
+    die "ollama create finished, but ${name} points at blob ${d:0:12}, not ${from} (${sha:0:12}). That is a library model or another file. Run: ollama rm ${name}   then re-run. This tool does not run ollama pull."
   fi
   log "ollama-run: ollama run ${name}"
   next_checks "$blob"
-  # --test runs only after `ollama create` succeeds (spec "Metrics test").
   if [[ "$TEST" -eq 1 ]]; then
+    require_idle "the metrics test (it loads ${name})"
     metrics_test "$name" "$dir"
+  fi
+  if [[ "$SMOKE" -eq 1 ]]; then
+    MODEL_DIR_FOR_SMOKE="$dir"
+    smoke_test "$name"
+  fi
+  if [[ "$PRUNE" -eq 1 ]]; then
+    prune_shards "$dir"
   fi
 }
 
@@ -1603,7 +1712,14 @@ cmd_load() {
     parse_ref "$target"
     dir=$(repo_dir "$REF_REPO")
     [[ -d "$dir" ]] || die "no archive at ${dir}"
+    local qmf
+    qmf="$dir/Modelfile.$(tag_slug "${REF_TAG##*/}")"
+    if [[ -f "$qmf" ]]; then
+      cp -f -- "$qmf" "$dir/Modelfile"
+      log "load: using $(basename "$qmf")"
+    fi
   fi
+  MODEL_DIR_FOR_SMOKE="$dir"
   [[ -f "$dir/Modelfile" ]] || die "no Modelfile in ${dir} — that folder is not an archive folder (run pull or archive first)"
   # Warn (do not stop) if the model file does not even carry GGUF magic
   # bytes: a file with no GGUF metadata cannot be loaded by ollama.
@@ -1674,6 +1790,349 @@ cmd_load() {
   create_model "$name" "$dir" "$blob"
 }
 
+# --- v1.7: busy-box safety, name clash, env hint, smoke test, prune ---
+BUSY_WINDOW="${MODEL_INSTALL_BUSY_WINDOW:-120}"
+WAIT_STEP="${MODEL_INSTALL_WAIT_STEP:-15}"
+API_BASE="${MODEL_INSTALL_API_BASE:-${MODEL_INSTALL_TEST_API_BASE:-http://localhost:11434}}"
+GPU_BUSY_GLOB="${MODEL_INSTALL_GPU_BUSY_GLOB:-/sys/class/drm/card*/device/gpu_busy_percent}"
+GPU_BUSY_PCT="${MODEL_INSTALL_GPU_BUSY_PCT:-30}"
+SMOKE_PROMPT="${MODEL_INSTALL_SMOKE_PROMPT:-Answer in one short sentence: what is 2 + 2?}"
+
+# One line per sign of active work on the ollama server. Empty = idle.
+# A line starting "unknown:" means no signal could be read at all.
+busy_reasons() {
+  local port readable=0 n j f v max=0 k
+  port="${API_BASE##*:}"; port="${port%%/*}"
+  [[ "$port" =~ ^[0-9]+$ ]] || port=11434
+  # 1) Requests in flight: established TCP connections to the server port.
+  if command -v ss >/dev/null 2>&1; then
+    readable=1
+    n=$(ss -Htn state established "( sport = :${port} )" 2>/dev/null | grep -c . || true)
+    [[ "$n" =~ ^[0-9]+$ ]] || n=0
+    (( n > 0 )) && printf 'ss: %s open client connection(s) on port %s (a request is in flight)\n' "$n" "$port"
+  fi
+  # 2) Recent API requests in the ollama journal (Hermes uses /v1/chat/completions).
+  # GIN logs a request when it finishes, so this catches an agent mid-session.
+  if command -v journalctl >/dev/null 2>&1; then
+    j=$(journalctl -u ollama --since "${BUSY_WINDOW} seconds ago" --no-pager -o cat 2>/dev/null || true)
+    if [[ -n "$j" ]] && ! printf '%s\n' "$j" | grep -q -- '-- No entries --\|No journal files'; then
+      readable=1
+    elif journalctl -u ollama -n 1 --no-pager -o cat >/dev/null 2>&1; then
+      readable=1
+    fi
+    n=$(printf '%s\n' "$j" | grep -cE '"/(v1/chat/completions|v1/completions|v1/responses|v1/embeddings|api/chat|api/generate|api/embed)"' || true)
+    [[ "$n" =~ ^[0-9]+$ ]] || n=0
+    (( n > 0 )) && printf 'journal: %s API request(s) in the last %ss (journalctl -u ollama)\n' "$n" "$BUSY_WINDOW"
+  fi
+  # 3) GPU load (amdgpu exposes gpu_busy_percent). Sampled three times.
+  for f in $GPU_BUSY_GLOB; do
+    [[ -r "$f" ]] || continue
+    readable=1
+    for k in 1 2 3; do
+      v=$(cat "$f" 2>/dev/null || echo 0)
+      [[ "$v" =~ ^[0-9]+$ ]] && (( v > max )) && max=$v
+      [[ "$k" -lt 3 ]] && sleep "${MODEL_INSTALL_GPU_SAMPLE_SLEEP:-0.5}"
+    done
+  done
+  (( max >= GPU_BUSY_PCT )) && printf 'gpu: busy %s%% (threshold %s%%)\n' "$max" "$GPU_BUSY_PCT"
+  if (( readable == 0 )); then
+    printf 'unknown: could not read ss, the ollama journal, or GPU load, so idle cannot be confirmed\n'
+  fi
+  return 0
+}
+
+# Loaded models, for information. `ollama ps` can show nothing while a
+# request is being served, so it never decides idle on its own.
+loaded_models_info() {
+  local ps rows
+  if ps=$(curl -fsS --max-time 3 "$API_BASE/api/ps" 2>/dev/null); then
+    rows=$(printf '%s\n' "$ps" | grep -oE '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' | sort -u | tr '\n' ' ')
+    log "busy-check: /api/ps loaded: ${rows:-none}"
+  fi
+  if command -v ollama >/dev/null 2>&1; then
+    rows=$(ollama ps 2>/dev/null | awk 'NR > 1 && NF { print $1 }' | tr '\n' ' ')
+    log "busy-check: ollama ps loaded: ${rows:-none}"
+  fi
+}
+
+# Stop unless the box is idle. --force continues, --wait <s> polls.
+require_idle() {
+  local what="$1" r waited=0 line
+  while :; do
+    r=$(busy_reasons)
+    if [[ -z "$r" ]]; then
+      log "busy-check: idle, continuing with ${what}"
+      return 0
+    fi
+    while IFS= read -r line; do
+      [[ -n "$line" ]] && log "busy-check: $line"
+    done <<<"$r"
+    loaded_models_info
+    if [[ "$FORCE" -eq 1 ]]; then
+      log "busy-check: --force given, continuing with ${what} anyway"
+      return 0
+    fi
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      log "busy-check: a real run would stop before ${what}"
+      return 0
+    fi
+    if (( waited >= WAIT_IDLE )); then
+      die "the ollama server looks busy, so ${what} did not run (rule: never load or test models while an agent is using the box). Re-run when it is idle (downloads and merges already done are kept), add --wait <seconds>, or pass --force."
+    fi
+    log "busy-check: waiting ${WAIT_STEP}s (waited ${waited}s of ${WAIT_IDLE}s)"
+    sleep "$WAIT_STEP"
+    waited=$((waited + WAIT_STEP))
+  done
+}
+
+norm_model_name() {
+  if [[ "$1" == *:* ]]; then printf '%s\n' "$1"; else printf '%s:latest\n' "$1"; fi
+}
+
+ollama_has_model() {
+  local n
+  n=$(norm_model_name "$1")
+  ollama list 2>/dev/null | awk -v n="$n" 'NR > 1 { m = $1; if (m !~ /:/) m = m ":latest"; if (m == n) f = 1 } END { exit !f }'
+}
+
+ollama_model_digest() {
+  ollama show --modelfile "$1" 2>/dev/null | sed -n 's/^FROM .*sha256[-:]\([0-9a-f]\{64\}\).*/\1/p' | head -n 1
+}
+
+# Refuse to replace an existing Ollama model that was built from other blobs
+# (for example the Ollama library build with the same tag) unless --force.
+check_name_clash() {
+  local name="$1" sha="$2" d
+  ollama_has_model "$name" || return 0
+  d=$(ollama_model_digest "$name" || true)
+  if [[ -n "$d" && "$d" == "$sha" ]]; then
+    log "name-check: ${name} already exists from this same GGUF (sha256 ${sha:0:12}); re-creating it updates the Modelfile settings"
+    return 0
+  fi
+  if [[ "$FORCE" -eq 1 ]]; then
+    log "warning: ${name} exists from different blobs (${d:-unknown digest}); --force given, replacing it"
+    return 0
+  fi
+  die "ollama already has a model named ${name} built from different blobs (${d:-digest unknown}), for example an Ollama library model with the same tag. Refusing to replace it. Use another --name (the default includes the quant), run: ollama rm ${name}, or pass --force."
+}
+
+# Print a hint (never edit systemd) when the service lacks the BC-250 settings.
+ollama_env_hint() {
+  command -v systemctl >/dev/null 2>&1 || return 0
+  local env
+  env=$(systemctl show ollama -p Environment --value 2>/dev/null || true)
+  [[ -n "$env" ]] || env=$(systemctl --user show ollama -p Environment --value 2>/dev/null || true)
+  local -a miss=()
+  [[ "$env" == *OLLAMA_FLASH_ATTENTION=1* ]] || miss+=("OLLAMA_FLASH_ATTENTION=1")
+  [[ "$env" == *OLLAMA_KV_CACHE_TYPE=q8_0* ]] || miss+=("OLLAMA_KV_CACHE_TYPE=q8_0")
+  if (( ${#miss[@]} == 0 )); then
+    log "ollama-env: flash attention and the q8_0 KV cache are set"
+    return 0
+  fi
+  log "hint: the ollama service environment does not show ${miss[*]}. At 64k context that costs about 1 GiB. To set them (this tool never edits systemd):"
+  log "hint:   sudo systemctl edit ollama   # add under [Service]:"
+  log "hint:   Environment=\"OLLAMA_FLASH_ATTENTION=1\""
+  log "hint:   Environment=\"OLLAMA_KV_CACHE_TYPE=q8_0\""
+  log "hint:   then: sudo systemctl restart ollama   (only when the box is idle)"
+}
+
+family_defaults() { # blob -> "key value" lines
+  if is_qwen4 "$1"; then
+    # Known-good BC-250 settings; Unsloth recommends min_p and presence_penalty
+    # for low-bit quants to stop loops. draft_num_predict is left to --param.
+    printf '%s\n' "temperature 1.0" "top_p 0.95" "top_k 20" "min_p 0.01" "presence_penalty 1.5"
+  fi
+}
+
+modelfile_params() { # blob -> PARAMETER lines (family defaults, then --param)
+  local blob="$1" kv k v
+  local -A over=()
+  for kv in ${PARAMS[@]+"${PARAMS[@]}"}; do
+    over["${kv%%=*}"]=1
+  done
+  while read -r k v; do
+    [[ -n "$k" ]] || continue
+    [[ -n "${over[$k]:-}" ]] && continue
+    printf 'PARAMETER %s %s\n' "$k" "$v"
+  done < <(family_defaults "$blob")
+  for kv in ${PARAMS[@]+"${PARAMS[@]}"}; do
+    k="${kv%%=*}"; v="${kv#*=}"
+    [[ -n "$v" ]] || continue
+    printf 'PARAMETER %s %s\n' "$k" "$v"
+  done
+}
+
+tag_slug() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-'
+}
+
+find_gguf_split() {
+  GGUF_SPLIT=""
+  local c
+  if [[ -n "${LLAMA_GGUF_SPLIT:-}" ]]; then
+    [[ -x "$LLAMA_GGUF_SPLIT" ]] || die "llama-gguf-split was set to ${LLAMA_GGUF_SPLIT} (--gguf-split or LLAMA_GGUF_SPLIT), but that is not an executable file"
+    GGUF_SPLIT="$LLAMA_GGUF_SPLIT"
+    return 0
+  fi
+  c=$(command -v llama-gguf-split 2>/dev/null || true)
+  if [[ -n "$c" ]]; then GGUF_SPLIT="$c"; return 0; fi
+  for c in ${MODEL_INSTALL_SPLIT_SEARCH-/usr/bin/llama-gguf-split /usr/local/bin/llama-gguf-split /opt/llama.cpp/bin/llama-gguf-split}; do
+    if [[ -x "$c" ]]; then GGUF_SPLIT="$c"; return 0; fi
+  done
+  return 1
+}
+
+smoke_journal() { # since -> journal text for the ollama unit
+  journalctl -u ollama --since "$1" --no-pager -o cat 2>/dev/null || true
+}
+
+# --smoke-test: one short prompt with --verbose, then read the server log.
+smoke_test() {
+  local name="$1" since out err rc=0 j eval_rate offl n m cpu_mapped predicted oom koom row fail=0
+  require_idle "the smoke test (it loads ${name})"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "smoke-test: would run: ollama run ${name} --verbose"
+    return 0
+  fi
+  since=$(date '+%Y-%m-%d %H:%M:%S')
+  out=$(mktemp); err=$(mktemp)
+  log "smoke-test: ollama run ${name} --verbose (prompt: ${SMOKE_PROMPT})"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "${MODEL_INSTALL_SMOKE_TIMEOUT:-900}" ollama run "$name" --verbose "$SMOKE_PROMPT" >"$out" 2>"$err" </dev/null || rc=$?
+  else
+    ollama run "$name" --verbose "$SMOKE_PROMPT" >"$out" 2>"$err" </dev/null || rc=$?
+  fi
+  sleep "${MODEL_INSTALL_SMOKE_SETTLE:-2}"
+  j=$(smoke_journal "$since")
+  eval_rate=$(grep -E '^[[:space:]]*eval rate:' "$err" | tail -n 1 | sed 's/^[[:space:]]*eval rate:[[:space:]]*//')
+  offl=$(printf '%s\n' "$j" | grep -oE 'offloaded [0-9]+/[0-9]+ layers to GPU' | tail -n 1)
+  cpu_mapped=$(printf '%s\n' "$j" | grep -E 'CPU_Mapped' | sed -n 's/.*CPU_Mapped[^=]*=[[:space:]]*\([0-9.]* [KMG]iB\).*/\1/p' | tr '\n' ' ')
+  predicted=$(printf '%s\n' "$j" | grep -i 'predicted' | tail -n 3)
+  oom=$(printf '%s\n%s\n' "$j" "$(cat "$err")" | grep -iE 'out of memory|OutOfDeviceMemory|oom-kill|failed to allocate|unable to allocate|cudaMalloc failed' | tail -n 3 || true)
+  koom=$(journalctl -k --since "$since" --no-pager -o cat 2>/dev/null | grep -iE 'Out of memory: Killed process|oom-kill' | tail -n 3 || true)
+  row=$(ollama ps 2>/dev/null | awk -v n="$name" '$1 == n { print; exit }')
+  log "smoke-test: exit ${rc}; eval rate: ${eval_rate:-not reported}"
+  log "smoke-test: ${offl:-offload line not found in journalctl -u ollama}"
+  log "smoke-test: CPU_Mapped buffers: ${cpu_mapped:-none}"
+  if is_qwen4 "$name $(cat "$MODEL_DIR_FOR_SMOKE/Modelfile" 2>/dev/null)"; then
+    log "smoke-test: (Qwen4: a CPU_Mapped engram table of about 11 GB is expected and is not a failure)"
+  fi
+  if [[ -n "$predicted" ]]; then
+    while IFS= read -r m; do log "smoke-test: scheduler: ${m}"; done <<<"$predicted"
+  else
+    log "smoke-test: scheduler predicted-memory line not found"
+  fi
+  [[ -n "$row" ]] && log "smoke-test: ollama ps: ${row}"
+  if [[ -n "$oom$koom" ]]; then
+    while IFS= read -r m; do [[ -n "$m" ]] && log "smoke-test: OOM: ${m}"; done <<<"$oom
+$koom"
+    fail=1
+  fi
+  if [[ -n "$offl" ]]; then
+    n=$(printf '%s\n' "$offl" | sed -E 's/offloaded ([0-9]+)\/([0-9]+).*/\1/')
+    m=$(printf '%s\n' "$offl" | sed -E 's/offloaded ([0-9]+)\/([0-9]+).*/\2/')
+    if [[ "$n" != "$m" ]]; then
+      log "smoke-test: FAIL: only ${n} of ${m} layers are on the GPU"
+      fail=1
+    fi
+  else
+    log "smoke-test: FAIL: could not confirm the layer offload (is journalctl -u ollama readable? join the systemd-journal group)"
+    fail=1
+  fi
+  (( rc == 0 )) || { log "smoke-test: FAIL: ollama run exited ${rc}: $(tail -n 2 "$err" | tr '\n' ' ')"; fail=1; }
+  rm -f "$out" "$err"
+  ollama stop "$name" >/dev/null 2>&1 && log "smoke-test: unloaded ${name} (ollama stop) so the serving model can load again" || true
+  (( fail == 0 )) || die "smoke test failed for ${name}. The archive and the Ollama model were kept."
+  log "smoke-test: PASS (${name})"
+}
+
+# --prune-shards: delete this quant's published shards after a verified
+# merge and a successful create. Nothing is deleted without the flag.
+prune_shards() {
+  local dir="$1" p sz freed=0
+  if (( ${#PRUNE_LIST[@]} == 0 )); then
+    log "prune-shards: no shards to delete"
+    return 0
+  fi
+  if [[ -z "${MERGED_REL:-}" ]] || ! sum_ok "$dir" "$MERGED_REL"; then
+    die "prune-shards: the merged file is not verified by SHA256SUMS, so nothing was deleted"
+  fi
+  for p in "${PRUNE_LIST[@]}"; do
+    [[ "$p" == "$MERGED_REL" ]] && continue
+    [[ "$(basename "$p")" =~ -[0-9]{5}-of-[0-9]{5}\.gguf$ ]] || continue
+    [[ -f "$dir/$p" ]] || continue
+    sz=$(stat -c '%s' "$dir/$p")
+    rm -f -- "$dir/$p"
+    sums_drop "$dir/SHA256SUMS" "$p"
+    freed=$((freed + sz))
+    log "prune-shards: deleted ${p}"
+  done
+  log "prune-shards: freed about $(awk -v b="$freed" 'BEGIN { printf "%.1f", b / 1073741824 }') GiB. The merged file stays in the archive; re-runs reuse it with no download."
+}
+
+# Local GGUF entries in SHA256SUMS (path<TAB>size<TAB>sha) whose files exist,
+# minus merged outputs of shards that are also listed. No network.
+local_gguf_tsv() {
+  local dir="$1" line rel
+  local -A merged=()
+  [[ -f "$dir/SHA256SUMS" ]] || return 0
+  while IFS= read -r line; do
+    rel="${line#*  }"
+    if [[ "$(basename "$rel")" =~ -00001-of-[0-9]{5}\.gguf$ ]]; then
+      merged["$(dirname "$rel")/$(merged_name_for "$(basename "$rel")")"]=1
+    fi
+  done <"$dir/SHA256SUMS"
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    rel="${line#*  }"
+    case "$rel" in *.gguf) ;; *) continue ;; esac
+    [[ -f "$dir/$rel" ]] || continue
+    [[ -n "${merged["$(dirname "$rel")/$(basename "$rel")"]:-}" ]] && continue
+    printf '%s\t%s\t%s\n' "$rel" "$(stat -c '%s' "$dir/$rel")" "${line%%  *}"
+  done <"$dir/SHA256SUMS"
+}
+
+add_temp_swap() { # dir need_bytes -> 0 when a temp swap is on
+  local dir="$1" swap_bytes="$2" swap_mib cand free_b swapdir="" fst
+  swap_mib=$(( (swap_bytes + 1048575) / 1048576 ))
+  SWAP_MIB="$swap_mib"
+  for cand in /var/tmp "$dir" "${TMPDIR:-/tmp}"; do
+    [[ -d "$cand" ]] || continue
+    fst="${MODEL_INSTALL_FSTYPE:-$(stat -f -c '%T' -- "$cand" 2>/dev/null || true)}"
+    [[ "$fst" == "tmpfs" || "$fst" == "ramfs" ]] && continue
+    free_b=$(df -B1 --output=avail -- "$cand" 2>/dev/null | tail -n 1 | tr -d '[:space:]' || true)
+    [[ "$free_b" =~ ^[0-9]+$ ]] || continue
+    if (( free_b > swap_bytes + 1073741824 )); then swapdir="$cand"; break; fi
+  done
+  if [[ -z "$swapdir" ]]; then
+    SWAP_FAIL="no directory has enough free space for a ${swap_mib} MiB swap file"
+    return 1
+  fi
+  if ! run_privileged true; then
+    SWAP_FAIL="sudo is required to add temporary swap"
+    return 1
+  fi
+  local swap="${swapdir}/model-install.$$.swap" fstype
+  fstype="${MODEL_INSTALL_FSTYPE:-$(stat -f -c '%T' -- "$swapdir" 2>/dev/null || true)}"
+  MERGE_SWAP_FILE="$swap"
+  if [[ "$fstype" == "btrfs" ]]; then
+    # mkswapfile makes the file NOCOW and uncompressed, which btrfs needs.
+    run_privileged btrfs filesystem mkswapfile --size "${swap_mib}M" "$swap" || { SWAP_FAIL="btrfs filesystem mkswapfile failed"; merge_release; return 1; }
+  else
+    run_privileged fallocate -l "${swap_mib}M" "$swap" || { SWAP_FAIL="fallocate failed"; merge_release; return 1; }
+    run_privileged chmod 600 "$swap" || true
+    run_privileged mkswap "$swap" || { SWAP_FAIL="mkswap failed"; merge_release; return 1; }
+  fi
+  run_privileged chmod 600 "$swap" || true
+  if ! run_privileged swapon "$swap"; then
+    SWAP_FAIL="swapon failed"
+    merge_release
+    return 1
+  fi
+  log "merge-memory: temporary swap ${swap_mib} MiB at ${swap} (${fstype:-unknown fs}); ollama keeps running"
+  return 0
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
@@ -1686,7 +2145,27 @@ while [[ $# -gt 0 ]]; do
     --note)
       [[ $# -ge 2 ]] || die "--note needs a value"
       NOTE="$2"; shift 2 ;;
-    --delete-shards) DELETE_SHARDS=1; shift ;;
+    --delete-shards|--prune-shards) PRUNE=1; shift ;;
+    --force) FORCE=1; shift ;;
+    --smoke-test) SMOKE=1; shift ;;
+    --wait)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || die "--wait needs a number of seconds"
+      WAIT_IDLE="$2"; shift 2 ;;
+    --gguf-split)
+      [[ $# -ge 2 ]] || die "--gguf-split needs a path"
+      LLAMA_GGUF_SPLIT=$(expand_path "$2")
+      [[ -f "$LLAMA_GGUF_SPLIT" && -x "$LLAMA_GGUF_SPLIT" ]] || die "--gguf-split: ${LLAMA_GGUF_SPLIT} is not an executable file (on CachyOS/Arch: sudo pacman -S llama.cpp gives /usr/bin/llama-gguf-split)"
+      shift 2 ;;
+    --param)
+      [[ $# -ge 2 ]] || die "--param needs key=value"
+      [[ "$2" =~ ^[a-z_][a-z0-9_]*=[^[:cntrl:]]*$ ]] || die "--param must be key=value (lowercase key, one line), got: $2"
+      if [[ "${2%%=*}" == num_ctx ]]; then
+        [[ "${2#*=}" =~ ^[0-9]+$ ]] || die "--param num_ctx needs a number"
+        NUM_CTX="${2#*=}"; NUM_CTX_SET=1
+      else
+        PARAMS+=("$2")
+      fi
+      shift 2 ;;
     --name)
       [[ $# -ge 2 ]] || die "--name needs a value"
       NAME="$2"; shift 2 ;;
@@ -1716,8 +2195,14 @@ if [[ -n "${MODEL_INSTALL_GGUF_TENSOR:-}" ]]; then
   gguf_largest_tensor "$MODEL_INSTALL_GGUF_TENSOR"
   exit $?
 fi
-trap merge_cleanup_trap EXIT INT TERM
+trap 'merge_cleanup_trap EXIT' EXIT
+trap 'merge_cleanup_trap INT' INT
+trap 'merge_cleanup_trap TERM' TERM
 [[ -n "$CMD" ]] || { usage; exit 1; }
+if [[ "$(id -u)" -eq 0 && -z "${MODEL_INSTALL_ALLOW_ROOT:-}" ]]; then
+  die "run this as your normal user, not root or sudo. It writes under your home and asks sudo itself only for a temporary swap file or to stop ollama during a merge."
+fi
+if [[ "$SMOKE" -eq 1 && "$CMD" == archive ]]; then die "--smoke-test is only for pull and load"; fi
 [[ ${#REFS[@]} -gt 0 ]] || die "${CMD} needs a ref or path"
 validate_options
 ARCHIVE_ROOT=$(expand_path "$ARCHIVE_ROOT")

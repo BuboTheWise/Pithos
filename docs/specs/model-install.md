@@ -36,7 +36,7 @@ Both profiles are 16 GB shared-memory BC-250 boards.
 | Profile | Setup | Baseline today |
 |---|---|---|
 | Desktop profile | GUI plus model | `qwen3.5:9b`, 6.7 GB in use |
-| Headless profile (`<profile>`) | No desktop, model only, Arch Linux with Ollama | Qwen3.6-35B-A3B UD-IQ2_M, 12 GB in use, 64k context |
+| Headless profile (BC-250 node) | No desktop, model only, Arch Linux with Ollama | Qwen3.6-35B-A3B UD-IQ2_M, 12 GB in use, 64k context |
 
 Weights plus KV cache have to stay under roughly 13 GiB, less with a desktop running. The tool uses ~13 GiB only for a one-line fit warning on local loads.
 
@@ -117,7 +117,7 @@ ollama create <name> -f Modelfile
 
 | Option | Meaning |
 |---|---|
-| `--name <name>` | Ollama model name. Default: repo name plus tag, lowercased, e.g. `qwen3.6-35b-a3b-gguf:ud-iq2_m` |
+| `--name <name>` | Ollama model name. Default: repo name (without `-GGUF`) plus quant, lowercased, e.g. `qwen3.6-35b-a3b:ud-iq2_m` |
 | `--num-ctx <n>` | `PARAMETER num_ctx` written to the Modelfile. Default `65536`. Overrides the profile preset when both are set |
 | `--profile headless\|gui` | On `pull` and `load` only. Writes that profile's preset lines into the Modelfile. With no `--profile`, the Modelfile keeps today's behavior |
 | `--test` | On `pull` and `load` only, after the model is created. Runs the built-in metrics test and writes a results file. Not a new subcommand |
@@ -125,6 +125,12 @@ ollama create <name> -f Modelfile
 | `--archive <dir>` | Archive root. Overrides `$PITHOS_MODEL_ARCHIVE`. Default `~/models/archive` |
 | `--dry-run` | Print the plan (files to download, merge, Modelfile, create, test). Write nothing |
 | `--renderer`, `--parser` | Override the family lines in the Modelfile |
+| `--param key=value` | Repeatable. Adds or replaces a `PARAMETER` line (v1.7). `num_ctx=N` is the same as `--num-ctx N` |
+| `--force` | Override the busy-box check and the name-clash refusal (v1.7) |
+| `--wait <seconds>` | Wait up to that long for an idle box instead of aborting (v1.7) |
+| `--smoke-test` | On `pull` and `load`, idle box only: short `--verbose` prompt, report offload, `CPU_Mapped`, predicted memory and OOM; non-zero exit on partial offload or OOM (v1.7) |
+| `--prune-shards` | Delete this quant's shards after a verified merge and create. Alias `--delete-shards` (v1.7) |
+| `--gguf-split <path>` | Path to `llama-gguf-split` (v1.7) |
 
 ### Profiles
 
@@ -132,8 +138,8 @@ ollama create <name> -f Modelfile
 
 | Profile | Matches | Preset lines | Note in the Modelfile |
 |---|---|---|---|
-| `headless` | Headless profile (`<profile>`): no desktop | `PARAMETER num_ctx 65536` | `# profile: headless` |
-| `gui` | Desktop profile (Bubo): GUI plus model | `PARAMETER num_ctx 65536` | `# profile: gui` and `# shares memory with the desktop` |
+| `headless` | Headless profile (BC-250 node): no desktop | `PARAMETER num_ctx 65536` | `# profile: headless` |
+| `gui` | Desktop profile: GUI plus model | `PARAMETER num_ctx 65536` | `# profile: gui` and `# shares memory with the desktop` |
 
 Both presets use the same context. The gui line is a reminder that the desktop is using the same 16 GB, not a different context size. `--num-ctx` replaces `num_ctx` when it is also passed. Family `RENDERER` and `PARSER` lines are unchanged.
 
@@ -188,7 +194,7 @@ Rules:
 Single file (Qwen3.6, the tested headless-profile model):
 
 ```
-# ollama name: qwen3.6-35b-a3b-gguf:ud-iq2_m
+# ollama name: qwen3.6-35b-a3b:ud-iq2_m
 FROM ./Qwen3.6-35B-A3B-UD-IQ2_M.gguf
 PARAMETER num_ctx 65536
 ```
@@ -280,7 +286,7 @@ A results file has no hostname, username, or path, so it can be committed.
 
 1. Copy `results/<date>-<profile>.md` from the archive folder into the repo at `docs/results/<model>/<date>-<profile>.md`.
 2. Open a pull request with that file. Do not commit weights.
-|3. `docs/MODELS.md` keeps a tested-models table per reference profile, built from those files. Desktop/gui is Bubo. Headless is `<profile>`.
+|3. `docs/MODELS.md` keeps a tested-models table per reference profile, built from those files. Desktop/gui is a desktop machine. Headless is a BC-250 node.
 
 The tool does not push to the repo. Publishing is a copy and a pull request.
 
@@ -365,9 +371,9 @@ Rules:
 - Keep the model card and license in the folder when available, so a recipient has the terms with no internet.
 - The project does not commit weights to the repo and does not host models.
 
-## First use case: `<profile>` installs the Qwen4 test model (acceptance test #1)
+## First use case: the BC-250 node installs the Qwen4 test model (acceptance test #1)
 
-`<profile>` is the headless-profile BC-250 workhorse: Arch Linux, Ollama, currently running `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`. The first real test is to download just the script onto `<profile>` and use it to install the Qwen4 test model, `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ2_XXS. Installing archives the shards as part of the job. The sequence also runs `archive` on its own first, to show that subcommand.
+The BC-250 node is the headless-profile workhorse: Arch Linux, Ollama, currently running `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M`. The first real test is to download just the script onto the BC-250 node and use it to install the Qwen4 test model, `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ2_XXS. Installing archives the shards as part of the job. The sequence also runs `archive` on its own first, to show that subcommand.
 
 **What is needed**
 
@@ -440,7 +446,7 @@ Step 4 skips the downloads from step 3 and goes straight to the merge. When the 
 7. Record for the open question on Qwen4 memory: the PROCESSOR split, memory in use, and prompt and generation tok/s in the results file. Those tok/s match what `ollama run --verbose` prints. These are observations, not pass/fail.
 8. `--profile headless --test` writes `results/<YYYY-MM-DD>-headless.md` in the model folder. The file has every required key, `profile=headless`, and no hostname, username, or path. That file is the first one to publish under `docs/results/`.
 
-**Disk note:** if `<profile>` does not have about 47 GB free, `--delete-shards` is not the answer, because it removes the archival copy. Free space, or use another disk as the archive root (`--archive` or `$PITHOS_MODEL_ARCHIVE`).
+**Disk note:** if the BC-250 node does not have about 47 GB free, `--delete-shards` is not the answer, because it removes the archival copy. Free space, or use another disk as the archive root (`--archive` or `$PITHOS_MODEL_ARCHIVE`).
 
 ## Worked examples
 
@@ -450,13 +456,13 @@ Step 4 skips the downloads from step 3 and goes straight to the merge. When the 
 <tool> pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 # resolves: Qwen3.6-35B-A3B-UD-IQ2_M.gguf (11.52 GB)
 # -> ~/models/archive/unsloth/Qwen3.6-35B-A3B-GGUF/{Qwen3.6-35B-A3B-UD-IQ2_M.gguf, Modelfile, SHA256SUMS}
-# -> ollama create qwen3.6-35b-a3b-gguf:ud-iq2_m -f Modelfile
-# prints: ollama run qwen3.6-35b-a3b-gguf:ud-iq2_m
+# -> ollama create qwen3.6-35b-a3b:ud-iq2_m -f Modelfile
+# prints: ollama run qwen3.6-35b-a3b:ud-iq2_m
 ```
 
 ### Split file: Qwen4-35B-A3B UD-IQ2_XXS (untested on a BC-250)
 
-The full standalone sequence for this model on `<profile>`, with pass criteria, is in [First use case](#first-use-case-<profile>-installs-the-qwen4-test-model-acceptance-test-1).
+The full standalone sequence for this model on the BC-250 node, with pass criteria, is in [First use case](#first-use-case-the-bc-250-node-installs-the-qwen4-test-model-acceptance-test-1).
 
 ```fish
 <tool> archive hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS
@@ -501,7 +507,7 @@ ollama create qwen4:35b-a3b -f Modelfile
 
 Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file listings (v1: `tests/gguf-ollama-mock.sh`). Real-file tests run by hand on a Linux box with Ollama.
 
-1. **First use case (<profile>, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-agent-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto <profile>, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` with `--name qwen4:35b-a3b --profile headless --test`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows `qwen4:35b-a3b`; `ollama ps` shows it loaded; `--test` exits 0 and `/api/generate` returns `done` true, `eval_count` greater than 0, and a non-empty response containing `Paris`, with `eval_rate_tok_s` recorded; an offline re-run of `load` succeeds; `results/<date>-headless.md` has the required keys and no hostname, username, or path.
+1. **First use case (BC-250 node, Qwen4 split model, standalone script):** follow [First use case](#first-use-case-the-bc-250-node-installs-the-qwen4-test-model-acceptance-test-1). `wget` the single script onto the BC-250 node, archive and pull `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` with `--name qwen4:35b-a3b --profile headless --test`, and check: merged GGUF, `SHA256SUMS` and `Modelfile` in the archive; `ollama list` shows `qwen4:35b-a3b`; `ollama ps` shows it loaded; `--test` exits 0 and `/api/generate` returns `done` true, `eval_count` greater than 0, and a non-empty response containing `Paris`, with `eval_rate_tok_s` recorded; an offline re-run of `load` succeeds; `results/<date>-headless.md` has the required keys and no hostname, username, or path.
 2. **Ref parsing:** `hf.co/org/repo:TAG`, `org/repo:TAG`, and a `huggingface.co` URL all resolve to the same files.
 3. **Tag resolution:** a quant tag, a quant subfolder and an exact `.gguf` name each select the right file or split set. Ambiguous and unknown tags stop and list candidates.
 4. **Single-file archive:** `archive unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` creates `unsloth/Qwen3.6-35B-A3B-GGUF/` with the GGUF, `SHA256SUMS`, `Modelfile`, and does not call `ollama create`. `sha256sum -c SHA256SUMS` passes.
@@ -518,7 +524,25 @@ Automated tests use mocked download/`ollama`/`llama-gguf-split` and fixture file
 15. **No repo ties:** `rg` on the script finds no `source`/`.` of other repo files and no repo-relative paths. Once the plain-HTTPS download work is done, it also runs with `python3` and `hf` absent from `PATH`.
 16. **Profile preset:** `pull` or `load` with `--profile headless` writes `PARAMETER num_ctx 65536` and `# profile: headless`. `--profile gui` writes the same `num_ctx` plus `# profile: gui` and `# shares memory with the desktop`. With no `--profile`, the Modelfile has no profile comment and keeps today's `num_ctx` behavior. `--num-ctx` overrides the preset number.
 17. **Metrics test:** `--test` writes `results/<date>-<profile>.md` containing `profile`, `model_ref`, `quant`, `file_sha256`, `ollama_version`, `context`, `eval_rate_tok_s`, `prompt_eval_rate_tok_s`, `load_duration_ms`, `processor`, `size`, and `note`. Rates and load time are computed from the `/api/generate` (or `/api/chat`) JSON fields, not from `ollama run --verbose` text, and they match what `--verbose` prints. Processor and size come from `ollama ps` or `/api/ps`. The file contains no hostname, username, or path. `--note` text is stored. A note containing `/` or `@` is rejected. The test uses `curl` and bash/`sed` only. `jq` is optional.
-18. **Safe merge:** a non-zero `llama-gguf-split` deletes the partial merged file and records no checksum. A merged file whose size is not within 1% of the shard sum is deleted and not checksummed. A name that `ollama list` already shows far larger than the local GGUF is refused, and `ollama create` is not called. `ollama pull` is never run. When MemAvailable plus disk swap (not zram) is below the largest tensor, the script stops instead of merging if sudo cannot add swap.
+18. **Safe merge:** a non-zero `llama-gguf-split` deletes the partial merged file and records no checksum. A merged file whose size is not within 1% of the shard sum is deleted and not checksummed. A `--name` that Ollama already has, built from different blobs (for example an Ollama library model), is refused unless `--force`, and `ollama create` is not called. `ollama pull` is never run. When MemAvailable plus disk swap (not zram) is below the largest tensor, the script stops instead of merging if sudo cannot add swap.
+19. **Interrupted merge (v1.7):** the merge writes `<merged>.gguf.merging` and renames it only after the size check. Ctrl-C or TERM kills the merge, deletes the partial file, removes any temporary swap, restarts Ollama if the script stopped it, and exits 130 or 143. An OOM kill (exit 137) is reported as such.
+20. **Resume (v1.7):** a re-run reuses shards and a merged file that pass `SHA256SUMS` and goes straight on to the Modelfile and create, offline. A complete hand-made merge (GGUF magic, size within 1% of the shards) is adopted. Any other unrecorded file at the merged path is refused, never deleted.
+21. **Busy box (v1.7):** stopping Ollama, `ollama create`, `--test` and `--smoke-test` need an idle box. Busy means established connections on the Ollama port, API requests in the Ollama journal within the last `MODEL_INSTALL_BUSY_WINDOW` seconds (default 120), or GPU busy at 30% or more. No readable signal counts as busy. `ollama ps` and `/api/ps` are shown for information only, because `ollama ps` can be empty while serving. `--wait N` polls up to N seconds. `--force` overrides. Download and merge with Ollama running do not need an idle box.
+22. **Family defaults and `--param` (v1.7):** Qwen4 Modelfiles get `RENDERER qwen4`, `PARSER qwen4`, `num_ctx 65536`, `temperature 1.0`, `top_p 0.95`, `top_k 20`, `min_p 0.01`, `presence_penalty 1.5`. `--param key=value` (repeatable) adds or replaces a `PARAMETER` line. Nothing else (for example `draft_num_predict`) is ever written unless passed with `--param`.
+23. **Smoke test (v1.7):** `--smoke-test` (idle box only) runs a short `ollama run --verbose` prompt and reports eval rate, offloaded N/M layers, `CPU_Mapped` sizes, the scheduler `predicted` line and any OOM from the Ollama and kernel journals. It exits non-zero when not all layers are on the GPU or on OOM. A large `CPU_Mapped` buffer alone (about 11 GB for Qwen4's engram table) is not a failure.
+24. **Prune (v1.7):** `--prune-shards` (alias `--delete-shards`) deletes this quant's shards and their `SHA256SUMS` lines only after a verified merge and a successful create. Without the flag nothing is deleted.
+
+## v1.7: trying new quants on a busy node
+
+v1.7 targets the workflow of trying new GGUF quants on a 16 GB BC-250 node that is serving an agent over the Ollama API.
+
+- **Default name includes the quant:** `<repo without -GGUF, lowercase>:<quant, lowercase>`, for example `qwen4-35b-a3b:ud-iq2_xs`. `--name` overrides it.
+- **One Modelfile per quant:** `Modelfile.<quant>` sits next to `Modelfile` (the last one written). Each records `# source:` and `# ollama name:`; a re-run without `--name` reuses the recorded name. `load <ref>` copies the matching `Modelfile.<quant>` to `Modelfile`.
+- **Merge memory:** when MemAvailable plus disk swap is short, the script first adds a temporary swap file with Ollama still running (`btrfs filesystem mkswapfile` on btrfs, `fallocate` + `mkswap` elsewhere; `/var/tmp` preferred, tmpfs skipped) and removes it after the merge. It stops Ollama only as a last resort, only when the box is idle, and always restarts it.
+- **Disk check:** counts only bytes still missing, plus the merge output when the merged file is not yet recorded, so a re-run of a finished archive never fails it.
+- **Tools:** the listing parser runs on any POSIX awk (mawk or gawk). `llama-gguf-split` is found via `--gguf-split PATH`, `$LLAMA_GGUF_SPLIT`, `PATH`, then `/usr/bin`, `/usr/local/bin`, `/opt/llama.cpp/bin` (CachyOS/Arch: `sudo pacman -S llama.cpp` gives `/usr/bin/llama-gguf-split`).
+- **Ollama environment hint:** before create, the script prints whether `OLLAMA_FLASH_ATTENTION` and `OLLAMA_KV_CACHE_TYPE` are set on the service and how to set them with `systemctl edit ollama`. It never edits systemd units.
+- **Root:** the script refuses to run as root (`MODEL_INSTALL_ALLOW_ROOT=1` overrides) and uses sudo, interactively when there is a terminal, only for swap and service control.
 
 ## v1 gaps to review (as of `main` at `6324d40`)
 
@@ -537,7 +561,7 @@ Found by reading the v1 code and mock test, not by running it on hardware:
 
 1. **Qwen4 on 16 GB:** does Ollama leave Qwen4's ~10.7 GiB lookup table on the SSD and map it as needed, or load it into memory? If it maps it, the UD-IQ2_XXS build may fit a 16 GB board. If not, it won't. Nobody has published this result yet. This does not block archiving.
 2. **Disk use for split models:** keep both the shards and the merged file (~2x the published size, about 47 GB for Qwen4 UD-IQ2_XXS)? Proposed: yes, by default.
-3. **Multiple quants per repo:** one `Modelfile` per repo folder, or one per quant (for example `Modelfile.<tag>`)? Proposed: keep one per folder for v1 unless builders ask.
+3. **Multiple quants per repo:** resolved in v1.7: one `Modelfile.<quant>` per quant, plus `Modelfile` for the last one written.
 4. **Checksum on skip:** decided for the network gate. `pull` and `archive` skip the network only when the local files pass `SHA256SUMS`. A size-only skip is the v1 behavior, not the requirement.
 5. **Other families:** which families besides Qwen4 need `RENDERER`/`PARSER` lines?
 6. **Tool name:** decided. The target script is `tools/model-install.sh`. Milestone 1 renames v1 `tools/gguf-ollama.sh` to that name. Subcommands stay `pull`, `archive`, and `load`.

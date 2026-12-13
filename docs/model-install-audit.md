@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-The merged MI-1 through MI-5 commits successfully delivered to `tools/model-install.sh` version 1.4.0 meet the spec requirements per [`docs/specs/model-install.md`](./docs/specs/model-install.md). CI for main branch is green (MI-3, MI-4, MI-5 passed). Local mock tests pass. Shellcheck shows only minor style warnings (SC1010). No defects require fix; chain ownership remains with agent.
+The merged MI-1 through MI-5 commits successfully delivered to `tools/model-install.sh` version 1.4.0 meet the spec requirements per [`docs/specs/model-install.md`](./docs/specs/model-install.md). CI for main branch is green (MI-3, MI-4, MI-5 passed). Local mock tests pass. Shellcheck shows only minor style warnings (SC1010). No defects require fix; chain ownership remains with the dev team.
 
 ---
 
@@ -177,7 +177,7 @@ MI-3 LFS oid verification + mock suite also passed via commit 08b0d8f.
 ### Drift or Defects
 
 - **None found**: No deviations from spec requirements, no product defects requiring fix.
-- **Shellcheck SC1010**: Style-only; not a functional defect. Chain ownership with agent handles cosmetic refinements.
+- **Shellcheck SC1010**: Style-only; not a functional defect. The dev team handles cosmetic refinements.
 
 ---
 

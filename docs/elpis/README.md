@@ -21,23 +21,83 @@ Elpis is the optional companion to the [Pithos clamshell unit](../HARDWARE.md): 
 
 ---
 
-## 1. Decisions
+## 1. System architecture
+
+Elpis is a companion case, separate from the compute clamshell ([HARDWARE.md](../HARDWARE.md)): it holds power storage and conversion, and feeds the computer through an ordinary AC cord. Chaining 2-4 cases in parallel is optional (section 6); each case stays complete on its own.
+
+**Blocks of one case:**
+
+```mermaid
+flowchart LR
+  subgraph IN["SOLAR/AC IN port"]
+    SRC["Renogy E.Flex 200 W x2<br/>or Mean Well GST280A24 brick"]
+  end
+  MPPT["SmartSolar MPPT 100/30<br/>charge control"]
+  subgraph STO["Energy storage"]
+    BAT["LiFePO4 12.8 V 100 Ah"]
+    SHUNT["SmartShunt 500 A"]
+  end
+  subgraph DIST["Distribution (port plate)"]
+    SW["POWER switch<br/>Blue Sea m-Series"]
+    FB["5194 / 5196 MRBF blocks<br/>+ junctions, LINK fuses"]
+    HUB["SafetyHub 150"]
+    NEG["2128 negative bus"]
+  end
+  subgraph OUT["Outputs"]
+    INV["Phoenix 12/800 inverter"]
+    ACO["AC OUT NEMA 5-15R"]
+    USB["USB-C PD 100 W"]
+    PPO["12 V OUT Powerpole x2"]
+  end
+  LK["LINK A / LINK B<br/>Anderson SB120, max 4 cases"]
+
+  SRC --> MPPT --> HUB
+  BAT --- SW --- FB
+  FB --> INV --> ACO
+  FB --> HUB --> USB & PPO
+  SHUNT -.-> NEG
+  FB <--> LK
+```
+
+The block view above is the interface level; the exact conductors, fuses and node order are drawn in section 5 (one case) and section 6 (chained cases).
+
+**Interfaces at a glance:**
+
+| Port / control | Connector | Carries | Protection | Detail |
+|---|---|---|---|---|
+| SOLAR/AC IN | Powerpole PP45, ARES orientation | PV string (10 AWG) or 24 V brick into the MPPT; panels **or** brick, never both | Unplugging is the disconnect; MPPT capped ~17 A for the brick | section 7 |
+| AC OUT | NEMA 5-15R, covered | Inverter output (~5.4 A AC for the compute case) via a C13-C14 cord to the case's C14 inlet | Upstream 125 A MRBF; inverter electronic overload | sections 2 and 9 |
+| USB-C PD 100 W | Panel socket | Monitor and small USB loads, ~9 A | SafetyHub ATO 10 A | section 9 |
+| 12 V OUT x2 | Powerpole PP45 | 20 A each | SafetyHub ATO 20 A each | section 9 |
+| LINK A / LINK B | Anderson SB120 grey with covers | Charge and load pass-through, up to 125 A per port | Own 125 A MRBF in this case; jumper fused by both ends it plugs into | sections 5 and 6 |
+| POWER switch | Blue Sea m-Series | Isolates this battery from its bus | — | section 5 |
+| INVERTER toggle | Waterproof SPST with boot | Inverter remote on/off, low-current control line | — | sections 2 and 3 |
+| Fans | 2 x Noctua NF-A9 FLX, push-pull over the inverter bay | Cooling; lid open whenever running | SafetyHub ATO 3 A | sections 2 and 9 |
+
+**System-level behavior:**
+
+- **The compute case is AC-only fed.** There is no DC feed to it; Elpis's AC OUT connects to its C14 inlet with the standard cord (intro; section 2).
+- **Each case monitors only itself.** The SmartShunt sits so all of this case's battery current passes through it while link current bypasses it (section 5).
+- **One inverter per AC load, ever.** Inverter outputs are never joined on the AC side; Phoenix inverters cannot be paralleled on AC (section 6).
+- **Charging is per-case but shared.** Each case's MPPT charges through its own SafetyHub branch into whatever battery it is connected to; all cases use identical LiFePO4 settings (sections 6-7).
+
+## 2. Decisions
 
 | Topic | Decision |
 |---|---|
 | Compute-case feed | **AC only.** A NEMA 5-15P to C13 cord runs from AC OUT to the compute case's C14 inlet. |
-| Inverter | **Victron Phoenix 12/800 120 V VE.Direct (PIN121800500)**: 650 W at 25 °C / 560 W at 40 °C, 1,500 W peak, 6.5 W no-load, minimum battery 100 Ah ([Victron manual](https://www.victronenergy.com/upload/documents/Manual-Inverter-VE.Direct-250VA-1200VA-EN-NO-SE.pdf)). The 12/1200 is an optional alternative (section 3). |
+| Inverter | **Victron Phoenix 12/800 120 V VE.Direct (PIN121800500)**: 650 W at 25 °C / 560 W at 40 °C, 1,500 W peak, 6.5 W no-load, minimum battery 100 Ah ([Victron manual](https://www.victronenergy.com/upload/documents/Manual-Inverter-VE.Direct-250VA-1200VA-EN-NO-SE.pdf)). The 12/1200 is an optional alternative (section 4). |
 | Battery | **LiTime 12 V 100 Ah Xtra-Mini**: 100 A BMS, low-temperature charge cut-off, Bluetooth, **up to 4 in parallel** ([LiTime](https://www.litime.com/products/12v-100ah-xtra-mini-bluetooth-small-lifepo4-battery), [datasheet](https://litimesolutions.com/cdn/shop/files/L12V100-100-XTRA-MINI-BT-4-A55.pdf)). |
 | Solar / AC charging | 2 x Renogy E.Flex 200 W in parallel, **or** a Mean Well GST280A24, into one SOLAR/AC IN Powerpole port, then a **Victron SmartSolar MPPT 100/30**. |
 | Main protection | MRBF **125 A** in a **Blue Sea 5194** right at the battery, **4 AWG** main runs, Blue Sea m-Series **POWER** switch, SmartShunt. |
 | Distribution | **Blue Sea 5196** common-source MRBF block as the + junction (outputs: inverter, SafetyHub, LINK A). **Blue Sea 5194** (independent circuits: battery, system, LINK B). **SafetyHub 150** for the small branches. **Blue Sea 2128** as the − bus. |
 | Parallel link | **Two Anderson SB120 ports (LINK A / LINK B)** on the plate. Each is wired to the + junction through its **own 125 A Blue Sea MRBF** and to the − bus on the **load side of the SmartShunt**. Jumpers are **2 AWG, 0.6 m**. **Maximum 4 cases.** |
-| Case | **Koah 25 x 20 x 12 wheeled**: still the smallest Koah that fits cleanly (v0.3 fit check, section 9). |
+| Case | **Koah 25 x 20 x 12 wheeled**: still the smallest Koah that fits cleanly (v0.3 fit check, section 10). |
 | Cooling | Lid open whenever it runs. Two Noctua 92 mm fans in the plate push and pull air across the inverter, with a baffle between the inverter and the battery. |
 
 ---
 
-## 2. Load and inverter sizing
+## 3. Load and inverter sizing
 
 | BC-250 load | Board W | AC at inverter (÷0.82 PSU, est.) |
 |---|---|---|
@@ -60,7 +120,7 @@ Elpis is the optional companion to the [Pithos clamshell unit](../HARDWARE.md): 
 
 ---
 
-## 3. Runtime
+## 4. Runtime
 
 **Basis:**
 - Inverter DC draw = AC load + no-load draw + AC x (1/max efficiency − 1).
@@ -80,7 +140,7 @@ Elpis is the optional companion to the [Pithos clamshell unit](../HARDWARE.md): 
 
 ---
 
-## 4. Wiring: one case
+## 5. Wiring: one case
 
 ```mermaid
 flowchart LR
@@ -143,7 +203,7 @@ flowchart LR
 
 ---
 
-## 5. Parallel link: chaining 2-4 cases
+## 6. Parallel link: chaining 2-4 cases
 
 ```mermaid
 flowchart LR
@@ -196,7 +256,7 @@ flowchart LR
 
 ---
 
-## 6. Solar and AC charging (per case)
+## 7. Solar and AC charging (per case)
 
 **Two E.Flex panels in parallel:**
 - Short-circuit current is 22.6 A, under the 100/30's 35 A limit. The 100/20 is ruled out (20 A limit).
@@ -213,7 +273,7 @@ flowchart LR
 
 ---
 
-## 7. BOM, per case
+## 8. BOM, per case
 
 Prices are as loaded from Amazon on Nov 30, 2026. **NBB** means the page is live but has no buy-box price; in those rows the price comes from the alternate retailer shown.
 
@@ -286,7 +346,7 @@ Wire spools are partly used, so a multi-case build shares rolls and costs less p
 
 ---
 
-## 8. Wire and fuse table (per case)
+## 9. Wire and fuse table (per case)
 
 | Circuit | Max current | Wire | Blue Sea protection |
 |---|---|---|---|
@@ -308,7 +368,7 @@ Wire spools are partly used, so a multi-case build shares rolls and costs less p
 
 ---
 
-## 9. Case fit and port plate
+## 10. Case fit and port plate
 
 **Case choice (from the v0.3 fit check):**
 - **Koah 22 x 17 x 8** ([B09MMHQHH3](https://www.amazon.com/dp/B09MMHQHH3); live, NBB) and **22 x 17 x 10 wheeled** ([B09R3YFGYZ](https://www.amazon.com/dp/B09R3YFGYZ); live, NBB) do not fit the battery, the 12/800 with clearance for its plug and terminals, and the distribution parts.
@@ -332,7 +392,7 @@ Wire spools are partly used, so a multi-case build shares rolls and costs less p
 
 ---
 
-## 10. Weight
+## 11. Weight
 
 | Item | kg |
 |---|---|
@@ -350,7 +410,28 @@ The Mean Well brick (~1.2 kg) rides in the lid. Each jumper weighs ~0.5 kg.
 
 ---
 
-## 11. Safety and transport
+## 12. Install guide
+
+> **Status caveat:** this is still a design draft and nothing has been bought (intro). The plate, baffle and LINK bezels have no final geometry yet — open item 1 in section 14 (TODO(open)). Do not energize any case until every step below is complete.
+
+**Tools beyond the BOM:** a hydraulic or hammer crimper for 2/4 AWG lugs and SB120 contacts, and a Powerpole crimper (section 8). Terminal torque values are specified nowhere in this repo — **TODO(open)**: source them from the Blue Sea and Victron datasheets before final assembly.
+
+**Steps:**
+
+1. **Fit check.** Measure the Koah 25 x 20 x 12 base/lid split; if the base is shallow, lay the battery on its side and turn the inverter across the case (section 10).
+2. **Plate parts.** Cut the HDPE base plate, the baffle between the inverter bay and the battery, and the port plate with its two 92 mm fan cut-outs over the inverter bay (sections 2 and 10). Final dimensions are open item 1 — TODO(open).
+3. **Mount hardware.** Battery upright in its strip; SmartShunt and the Blue Sea blocks positioned exactly as drawn in section 5; the baffle between inverter and battery per the cooling decision (section 2).
+4. **Wire it.** One conductor at a time, straight from the table in section 9; tin and crimp every termination with adhesive heat-shrink lugs (BOM rows 34-35). Check against section 5: every conductor fused at each end that can feed it. Bond each inverter chassis ground; the Phoenix's neutral floats by default (FJ1).
+5. **Port plate and labels.** Mount POWER, INVERTER toggle, SOLAR/AC IN, 12 V OUT x2, USB-C PD, covered AC OUT and the LINK A/B bezels per section 10; apply the POWER label ("isolates this battery; when linked, unplug LINK to fully de-energize") and the LINK label quoted in section 6.
+6. **Configure the inverter before first power-on.** Via the VE.Direct Bluetooth dongle: low-voltage shutdown 11.6 V / restart 12.8 V / alarm 12.0 V, ECO mode OFF, remote wired to the INVERTER toggle (section 3).
+7. **Configure chargers.** Identical LiFePO4 settings on every MPPT — absorption 14.2-14.4 V, float 13.5 V; cap the Mean Well input at ~17 A in VictronConnect (section 7). Panels or brick into SOLAR/AC IN, never both; meter PP45 polarity before first use (section 7); do not join the cases' MPPTs and shunts into one VE.Smart network.
+8. **First power-on — one case, alone.** INVERTER toggle OFF, then close POWER (keeps capacitor inrush down — section 13); confirm resting voltage and that the SmartShunt reads this case's battery only. Then connect the compute case through a C13-C14 cord from AC OUT and verify it boots (intro; section 2).
+9. **Linking 2-4 cases.** Follow the procedure in section 6 verbatim: matched batteries equalized within 0.1 V, all POWER switches and INVERTER toggles OFF before plugging jumpers, POWER on one case at a time. Never join inverter outputs on AC (section 6).
+10. **Commissioning test** (section 13): single case first; then two linked cases with one inverter loaded to ~600 W — both SmartShunts must show the current shared and each reading only its own battery; IR-check the SB120 contacts and lugs.
+11. **Shutdown automation.** Set the BC-250 `shutdown` at ~15 % SoC, read from the SmartShunt over Bluetooth with `victron-ble`; when cases are chained, act on the lowest SoC among them or the summed Ah (section 3).
+12. **Transport prep** (sections 11 and 13): INVERTER OFF, then POWER OFF, then unplug LINK jumpers and PV/AC; each case weighs ~28 kg plus its jumpers (~0.5 kg each), the Mean Well brick rides in the lid; no air travel (UN3480, 1,280 Wh per case).
+
+## 13. Safety and transport
 
 - **No air travel:** 1,280 Wh per case. Shipping is UN3480 Class 9.
 - **Before moving cases:** INVERTER OFF, then POWER OFF, then unplug LINK jumpers and PV/AC.
@@ -363,7 +444,7 @@ The Mean Well brick (~1.2 kg) rides in the lid. Each jumper weighs ~0.5 kg.
 
 ---
 
-## 12. Open items
+## 14. Open items
 
 1. Tape-measure the Koah 25 x 20 x 12 base and lid depth, then design the plate, baffle and LINK bezels in OpenSCAD.
 2. The Victron items and the Koah case have no Amazon buy-box price today. Buy from the alternate retailers listed, or recheck Amazon.

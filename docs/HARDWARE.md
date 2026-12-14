@@ -152,8 +152,9 @@ The lid monitor is cabled on its own. Per the maker's spec sheet, the Z1RC (**[U
 | 39 | **CERRXIAN** NEMA 5-15P to down-angle IEC C13 power cord, 3.9 ft, 18 AWG, 10 A | TBD | [Amazon B0DB8MCM32](https://www.amazon.com/dp/B0DB8MCM32), $9.99 | External mains cord into the lip-plate C14 inlet (row 31), angled so it sits flat. |
 | 40 | **Vanjua** 90-degree USB-C male to female adapters, 4-pack, USB4 40 Gbps / 100 W | TBD | [Amazon B0H3JNGX1D](https://www.amazon.com/dp/B0H3JNGX1D), see listing | Right-angle USB-C at the monitor's USB-C power input (row 22) for cable clearance. |
 | 41 | **UGREEN** 4K DisplayPort to HDMI unidirectional adapter cable, 0.66 ft, braided, passive, DP 1.2 to HDMI 1.4 (4K@30Hz / 1080p@120Hz) | TBD | [Amazon B0FCLXJHTX](https://www.amazon.com/dp/B0FCLXJHTX), $8.99 | Part of the cable-clearance set. Converts the BC-250's DisplayPort output to HDMI on the video path to the monitor (rows 21 and 36-37). |
+| 42 | 90-degree USB-C male to USB-C female right-angle adapter, 3-pack, USB-C 3.1, 100 W PD, 10 Gb/s, black | TBD | [Amazon B08TZY4MSR](https://www.amazon.com/dp/B08TZY4MSR), see listing | Second right-angle USB-C adapter in the cable-clearance set at the monitor and lid, alongside row 40. |
 
-Exact counts for rows 36-41 will be reconciled when the build is finished. A test fit confirmed the angled mini-HDMI and angled USB-C leads at the monitor's side ports let both cables run flat along the lid.
+Exact counts for rows 36-42 will be reconciled when the build is finished. A test fit confirmed the angled mini-HDMI and angled USB-C leads at the monitor's side ports let both cables run flat along the lid.
 
 **Wiring note (MAINS VOLTAGE HAZARD, cord unplugged):** use the existing 90 degree C13 cord for the PSU end. Cut its other end and splice it to the inlet tabs: live and neutral to the two outer tabs, the **green or green/yellow ground wire to the PE tab** (check the markings on the inlet). Insulate each tab (boot or heat shrink), add strain relief inside the case, and keep it away from the fans and the plate edge. Only do it if you are comfortable working with mains, or have a qualified person do it. Check the room below the plate for the inlet body and tabs (about 20 to 30 mm, ESTIMATE).
 
@@ -178,7 +179,7 @@ Checked **2026-12-01**. Amazon stock and price for the Seeed board are **[UNVERI
 
 ### Known cost
 
-Rows 2-5 and 8-13 come to about **US $550**. That uses the MX Keys Mini for Business at $109.99 (row 9), whose box already includes the Logi Bolt receiver, so row 32 is not added again. Add the BC-250, the two drives (~$160 [EST]), the placeholder pigtails and cables (~$40-60 [EST]) and filament. Optional rows 34 and 35, and the separate Bolt receiver (row 32), are not in that total. Rows 36-41 have quantity TBD, so they are excluded too.
+Rows 2-5 and 8-13 come to about **US $550**. That uses the MX Keys Mini for Business at $109.99 (row 9), whose box already includes the Logi Bolt receiver, so row 32 is not added again. Add the BC-250, the two drives (~$160 [EST]), the placeholder pigtails and cables (~$40-60 [EST]) and filament. Optional rows 34 and 35, and the separate Bolt receiver (row 32), are not in that total. Rows 36-42 have quantity TBD, so they are excluded too.
 
 ## Layout
 

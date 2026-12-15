@@ -112,7 +112,9 @@ ollama_version_ge() {
   local want="$1" have
   have="$(ollama --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)" || true
   [[ -n "${have:-}" ]] || return 1
-  [[ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | tail -n1)" == "$want" ]]
+  # Highest of (want, have) under version sort must be have itself,
+  # i.e. have >= want. (Comparing against $want would pass when have <= want.)
+  [[ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | tail -n1)" == "$have" ]]
 }
 
 model_installed() {
@@ -146,6 +148,13 @@ check_d1() {
     fi
     # Generate smoke test (T1 acceptance): done true, eval_count > 0, response
     # contains Paris. Bounded by timeout when the tool exists.
+    # Bounded reachability probe first, so a failed smoke test can say whether
+    # the API is down or merely slow (reachable but no response in time) —
+    # never report an empty response as "unreachable" without evidence.
+    local api_up=0
+    if [[ -n "$(curl -s --max-time 10 http://localhost:11434/api/version 2>/dev/null || true)" ]]; then
+      api_up=1
+    fi
     local -a run_cmd=(curl -s --max-time 60 http://localhost:11434/api/generate
                        -d '{"model":"qwen4:35b-a3b","prompt":"What is the capital of France?","stream":false}')
     if command -v timeout >/dev/null 2>&1; then
@@ -157,10 +166,12 @@ check_d1() {
        && printf '%s' "$resp" | grep -qiE 'paris' \
        && printf '%s' "$resp" | grep -oE '"eval_count":[0-9]+' | grep -qvE '"eval_count":0'; then
       record d1_generate_smoketest PASS "done true, eval_count > 0, response mentions Paris"
-    elif [[ -z "${resp:-}" ]]; then
-      record d1_generate_smoketest FAIL "ollama API unreachable on localhost:11434"
+    elif [[ -n "${resp:-}" ]]; then
+      record d1_generate_smoketest FAIL "API reachable; response failed done/Paris/eval_count gate"
+    elif [[ "$api_up" -eq 1 ]]; then
+      record d1_generate_smoketest FAIL "API reachable on localhost:11434 but generate returned no response within timeout — slow or cold model load, not a network failure"
     else
-      record d1_generate_smoketest FAIL "smoke test failed done/Paris/eval_count gate"
+      record d1_generate_smoketest FAIL "ollama API unreachable on localhost:11434"
     fi
   else
     record d1_model_installed FAIL "qwen4:35b-a3b not installed — run tools/model-install.sh pull (T1)"

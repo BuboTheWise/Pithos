@@ -104,6 +104,12 @@ case "$CMD" in state) : ;; *) resolve_model ;; esac
 # ---- power source ----
 # POWER_FILE: sysfs path or URL; POWER_UNIT: mW | uW | W
 POWER_FILE="" POWER_UNIT=""
+first_match() { # $1 = glob pattern; prints first existing match or nothing
+  local -a m=()
+  mapfile -t m < <(compgen -G "$1")
+  if [[ ${#m[@]} -gt 0 ]]; then printf '%s\n' "${m[0]}"; fi
+  return 0
+}
 resolve_power() {
   local src="$SOURCE" auto=0
   if [[ "$src" == auto ]]; then
@@ -121,18 +127,22 @@ resolve_power() {
         || die "wall endpoint $POWER_FILE did not return JSON (got: ${probe:0:120})"
       ;;
     hwmon)
-      local d; d="$(ls -d /sys/class/drm/card*/device/hwmon/hwmon* 2>/dev/null | head -n1 || true)"
+      local d; d="$(first_match '/sys/class/drm/card*/device/hwmon/hwmon*')"
       if [[ -n "$d" && -r "$d/power1_input" ]]; then
         POWER_FILE="$d/power1_input"; POWER_UNIT="mW"
+      elif [[ "$auto" == 1 ]]; then
+        return 1
       else
-        [[ "$auto" == 1 ]] && return 1 || die "hwmon: no amdgpu power1_input (try --power powercap|wall:URL|none)"
+        die "hwmon: no amdgpu power1_input (try --power powercap|wall:URL|none)"
       fi ;;
     powercap)
-      local p; p="$(ls /sys/class/powercap/*0/power 2>/dev/null | head -n1 || true)"
+      local p; p="$(first_match '/sys/class/powercap/*0/power')"
       if [[ -n "$p" && -r "$p" ]]; then
         POWER_FILE="$p"; POWER_UNIT="uW"
+      elif [[ "$auto" == 1 ]]; then
+        return 1
       else
-        [[ "$auto" == 1 ]] && return 1 || die "powercap: no RAPL zone (try --power hwmon|wall:URL|none)"
+        die "powercap: no RAPL zone (try --power hwmon|wall:URL|none)"
       fi ;;
   esac
 }
@@ -161,8 +171,10 @@ read_power() { # -> watts on stdout; empty on failure (never fails under set -e)
   [[ -n "$v" ]] && awk -v w="$v" 'BEGIN{ if (w+0 >= 0) print w }' || true
 }
 read_temp() { # amdgpu edge °C, empty if unavailable
-  local d; d="$(ls -d /sys/class/drm/card*/device/hwmon/hwmon* 2>/dev/null | head -n1 || true)"
-  [[ -n "$d" && -r "$d/temp1_input" ]] && awk '{printf "%.1f", $1/1000}' "$d/temp1_input" || true
+  local d; d="$(first_match '/sys/class/drm/card*/device/hwmon/hwmon*')"
+  if [[ -n "$d" && -r "$d/temp1_input" ]]; then
+    awk '{printf "%.1f", $1/1000}' "$d/temp1_input" || true
+  fi
 }
 
 # ---- sampler: 2 Hz, lines "epoch.ms watts temp" (watts/temp may be empty) ----
@@ -260,8 +272,9 @@ cmd_state() {
   active_units="$(systemctl list-units --type=service --state=running --no-legend --no-pager 2>/dev/null \
     | awk '{print $1}' | grep -Ei 'governor' | sort | jq -R . | jq -s -c .)" || true
   [[ -n "$active_units" ]] || active_units='[]'
+  local dev; dev="$(first_match '/sys/class/drm/card*/device')"
   local sclk
-  sclk="$(ls -d /sys/class/drm/card*/device 2>/dev/null | head -n1 | xargs -I{} cat {}/pp_dpm_sclk 2>/dev/null | head -n1 || true)"
+  sclk="$(cat "$dev/pp_dpm_sclk" 2>/dev/null | head -n1 || true)"
   local cmdline
   cmdline="$(tr ' ' '\n' < /proc/cmdline 2>/dev/null | jq -R . | jq -s -c .)" || true
   [[ -n "$cmdline" ]] || cmdline='[]'

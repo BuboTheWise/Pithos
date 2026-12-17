@@ -753,7 +753,7 @@ def run_all(args) -> tuple[list[dict], dict[str, int]]:
 
 
 # ---------------------------------------------------------------------------
-# Exit code convention (a) — fresh-context verification per task t_55b49abe
+# Exit code convention (a) — fresh-context verification per the h1 task
 # Convention: 0 = nothing FAILed (WARN/SKIP allowed) · 1 = any check FAILed · 2 = framework error
 # ---------------------------------------------------------------------------
 

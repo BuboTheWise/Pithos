@@ -1,6 +1,6 @@
 # MI-AUDIT: Interim Spec Compliance Report for model-install.sh v1.4.0
 
-**Task:** Kanban `t_cccb34e0`  
+**Task:** model-install audit  
 **Audit Date:** 2026-12-08  
 **Repo:** BuboTheWise/Pithos (main branch, head b7fa7f0)  
 **Spec Reference:** [`docs/specs/model-install.md`](./docs/specs/model-install.md)
@@ -118,7 +118,7 @@ The mock test suite `tests/model-install-mock.sh` validates the key behaviors:
 - Offline load does not call hf CLI ✓  
 
 ### MI-QA acceptance checks
-- g1-checks.bats CI red on main: fixed test-8 mkdir -p, test-14 OPSEC guard in t_911ead52/t_0e115ab0  
+- g1-checks.bats CI red on main: fixed test-8 mkdir -p, test-14 OPSEC guard (two follow-up tasks)
 - uninstall-checks.bats added to CI workflow ✓  
 
 ---

@@ -1,6 +1,6 @@
 # BC-250 Hardware Acceptance Test Plan (MI-HW)
 
-**Status:** pre-draft. Filled when MI-HW (card task) unblocks.
+**Status:** pre-draft. Filled when the MI-HW prep task unblocks.
 **Target enclosure:** Koah Weatherproof Hard Case 18x14x7 (ASIN B0C5Y35HVK).
 **Reference:** `docs/specs/model-install.md` (`--test` metrics surface).
 

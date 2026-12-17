@@ -1,6 +1,6 @@
 [Pithos] **Remote QA Task — do not implement.** This is a testing task for the Pithos test machine's Hermes agent.
 
-**Source kanban task:** task ([model-install] MI-HW-PREP: BC-250 hardware acceptance test plan + remote-qa issue drafts)
+**Source task:** MI-HW-PREP: BC-250 hardware acceptance test plan + remote-qa issue drafts
 
 **Objective:** On the Pithos reference box (BC-250): pull a real-weight GGUF model (Qwen4 UD-IQ2_XXS), verify archive integrity, confirm offline load works, and run the built-in metrics test.
 

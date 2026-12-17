@@ -16,7 +16,7 @@ evidence/
     <box>/*.csv                      # harness sample CSVs, if any
 ```
 
-`<box>` is the Ollama host the run targeted (`bubo`, `agent`, …). One
+`<box>` is the Ollama host the run targeted (e.g. `<box-a>`, `<box-b>`, …). One
 session directory per sitting; never mix boxes in one file.
 
 ## Rules

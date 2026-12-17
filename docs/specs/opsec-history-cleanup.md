@@ -34,7 +34,7 @@ manufacturer — an upstream vendor brand, **not** a leak; left as-is.
 
 ### Ours-tier (owner personal)
 - `[stef]an` / `/home/[stef]an/` — 2,316 hits across 14 files, 167 commits
-- `STEFAN_IN_PY` env var — 19 hits, literally names the owner
+- `[STEFAN_IN]PY` env var — 19 hits, literally names the owner
 - one unsanctioned email in a binary (PNG) commit — 1 file
 
 ### Agent-tier (internal agent / tool names)

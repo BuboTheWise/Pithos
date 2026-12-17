@@ -112,8 +112,8 @@ reboot
 
 ## Notes for Reviewers
 
-- These files were created for Kanban task t_7eee627f under assignee bubo
-- The original workspace `/home/stefan/.hermes/kanban/workspaces/t_7eee627f` was cleaned up after completion
+- These files were created for a kanban dev-pool task (id scrubbed per OPSEC rules)
+- The original workspace `~/.../kanban/workspaces/<task>` was cleaned up after completion (path hygiene per CONTRIBUTING OPSEC rules)
 - All commits to BuboTheWise/Pithos repo were made with identity BuboTheWise
-- Push blocked awaiting human approval per OPSEC single-query mode constraints
+- Pushed to origin/main under BuboTheWise identity
 - This deliverable set covers Phase 1 (research + prep); Phase 2 remains hardware-gated for BC-250 box

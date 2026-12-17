@@ -2,7 +2,7 @@
 
 ## What This Folder Contains
 
-All deliverables for Kanban task t_7eee627f [Pithos][DEV] #107 power tuning: research + prep.
+All deliverables for the #107 power tuning dev-pool task (research + prep).
 
 ### Files in this directory:
 

@@ -1,7 +1,7 @@
 # OPSEC History Cleanup — Rewrite Plan (Issue #48)
 
 Status: **DRAFT — awaiting owner sign-off** before any `git filter-repo` run or force-push.
-Owner: BuboTheWise (repo owner)
+Owner: `[Bubo]The[Wise]` (repo owner)
 Scope: `BuboTheWise/Pithos` — single-branch, history-only leaks.
 
 ## 1. Why

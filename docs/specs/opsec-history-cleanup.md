@@ -1,0 +1,116 @@
+# OPSEC History Cleanup — Rewrite Plan (Issue #48)
+
+Status: **DRAFT — awaiting owner sign-off** before any `git filter-repo` run or force-push.
+Owner: BuboTheWise (repo owner)
+Scope: `BuboTheWise/Pithos` — single-branch, history-only leaks.
+
+## 1. Why
+
+The live tree is clean (scrubbed and committed in `e2777ba`). But 268 historical
+commits still carry internal identifiers that violate the CONTRIBUTING.md OPSEC rule:
+
+> No personal details. No real names, usernames, home paths (use `/home/<user>`),
+> machine hostnames (use `<inference-host>`) or email addresses in docs, code or
+> commit messages.
+
+These are permanently visible in public git history. This plan rewrites them out.
+
+## 2. Blast radius (verified 2026-12-17)
+
+| Dimension   | Value                       | Force-push safe? |
+|-------------|-----------------------------|------------------|
+| Open PRs    | 0 (all 65 closed)           | yes              |
+| Forks       | 0                           | yes              |
+| Tags        | 0                           | yes              |
+| Branches    | 1 (`main`, 268 commits)     | yes              |
+| Local ahead | 1 (`e2777ba`, unpushed)     | push first, then rewrite |
+
+Conclusion: a history rewrite is low-risk. No downstream consumers to rebase.
+
+## 3. Leak inventory (history-tier)
+
+Classified per CONTRIBUTING.md tiers. `nyacom` (~35k hits) is the BC-250 case
+manufacturer — an upstream vendor brand, **not** a leak; left as-is.
+
+### Ours-tier (owner personal)
+- `stefan` / `/home/stefan/` — 2,316 hits across 14 files, 167 commits
+- `STEFAN_IN_PY` env var — 19 hits, literally names the owner
+- one unsanctioned email in a binary (PNG) commit — 1 file
+
+### Agent-tier (internal agent / tool names)
+- 7 distinct kanban task IDs — 5 files, 111 commits:
+  `t_55b49abe`, `t_4e5e9dab`, `t_151be297`, `t_cccb34e0`, `t_911ead52`, `t_4f6aadbe`, `t_0e115ab0`
+- agent / tool names — 12 files, 267 commits:
+  `cthugha`, `nyarlathotep`, `glaux`, `aletheia`, `sanka`, `memchorus`, `polygraph`, `ghg`, `elpis`
+
+### Upstream-tier (leave as-is)
+- `nyacom` (vendor), `BuboTheWise` (sanctioned identity), `cursor[bot]` (meta),
+  `MemChorus` (product name), `.local` (false positives, e.g. `rc.local`)
+
+### Secrets
+- No real committed secrets (placeholder config keys only). Verified by pattern
+  search across `nomad/`, `docs/INSTALL.md`, `docs/CLI-SPEC.md`.
+
+## 4. The rewrite (git filter-repo, not filter-branch)
+
+### 4.1 Replace-text mapping
+`git filter-repo --replace-text` with a mapping file (full token set in
+`blob_hits.json`):
+
+```
+stefan==>owner
+/home/stefan==>home/<user>
+STEFAN_IN_PY==>OWNER_IN_PY
+cthugha==>agent
+nyarlathotep==>agent
+glaux==>agent
+aletheia==>agent
+sanka==>agent
+polygraph==>agent
+ghg==>agent
+elpis==>agent
+t_55b49abe==>task
+t_4e5e9dab==>task
+t_151be297==>task
+t_cccb34e0==>task
+t_911ead52==>task
+t_4f6aadbe==>task
+t_0e115ab0==>task
+```
+
+(`memchorus` is intentionally kept — it is a product name, not an identifier.)
+
+### 4.2 Procedure
+1. Push `e2777ba` (the live-tree scrub) first — a normal push.
+2. `git clone --mirror` into a scratch dir (mirror keeps the origin out of the way).
+3. Run `git filter-repo --replace-text <mapping> --force` in the mirror.
+   `--force` is acceptable here: 0 forks, 0 open PRs, 0 tags (owner-confirmed).
+4. After the rewrite, re-add the origin remote (filter-repo drops it).
+5. `git push --force-with-lease origin main`.
+6. Re-run the CI OPSEC grep to confirm zero hits in the rewritten history.
+
+### 4.3 Verification (post-push)
+- `git log --all --oneline | grep -Ei 'stefan|cthugha|glaux|nyarlathotep|t_[0-9a-f]{8}'` → empty
+- Re-run the 11-category blob scan → ours-tier and agent-tier = 0 in history.
+- CI OPSEC grep green.
+
+## 5. CI gap (fix in the same PR)
+
+The OPSEC grep in `ci.yml` (L219-290) only scans the tip tree and specific file
+types. It has **no kanban-ID guard**. Add a guard that fails the build if
+`t_[0-9a-f]{8}` appears in any tracked file or commit message. This is what let
+7 kanban IDs reach history in the first place.
+
+## 6. Sign-off gate
+
+Per AGENTS.md: "Force-push only when the owner has approved a history rewrite."
+Steps 4.2.5 (force-push) and 4.2.3 (`filter-repo --force`) are **blocked on
+owner sign-off**. Everything before them (push `e2777ba`, add the CI kanban-ID
+guard, get CI green) can land without sign-off.
+
+## 7. Hardware triage (secondary deliverable)
+
+Cards #61, #62, #63, #64, #71, #115, #116, #117, #124 — all 9 are
+**hardware-gated**: each requires physical BC-250 / Arc B390 hardware or a
+running inference box before it can be acted on. None is purely agent-actionable.
+Agent work alone cannot close them without the hardware present.

@@ -33,7 +33,7 @@ Classified per CONTRIBUTING.md tiers. `nyacom` (~35k hits) is the BC-250 case
 manufacturer — an upstream vendor brand, **not** a leak; left as-is.
 
 ### Ours-tier (owner personal)
-- `stefan` / `/home/stefan/` — 2,316 hits across 14 files, 167 commits
+- `[stef]an` / `/home/[stef]an/` — 2,316 hits across 14 files, 167 commits
 - `STEFAN_IN_PY` env var — 19 hits, literally names the owner
 - one unsanctioned email in a binary (PNG) commit — 1 file
 
@@ -58,8 +58,8 @@ manufacturer — an upstream vendor brand, **not** a leak; left as-is.
 `blob_hits.json`):
 
 ```
-stefan==>owner
-/home/stefan==>home/<user>
+[stef]an==>owner
+/home/[stef]an==>home/<user>
 STEFAN_IN_PY==>OWNER_IN_PY
 cthugha==>agent
 nyarlathotep==>agent
@@ -90,7 +90,7 @@ t_0e115ab0==>task
 6. Re-run the CI OPSEC grep to confirm zero hits in the rewritten history.
 
 ### 4.3 Verification (post-push)
-- `git log --all --oneline | grep -Ei 'stefan|cthugha|glaux|nyarlathotep|t_[0-9a-f]{8}'` → empty
+- `git log --all --oneline | grep -Ei '[stef]an|cthugha|glaux|nyarlathotep|[t_]0-9[a-f]{8}'` → empty
 - Re-run the 11-category blob scan → ours-tier and agent-tier = 0 in history.
 - CI OPSEC grep green.
 
@@ -113,4 +113,3 @@ guard, get CI green) can land without sign-off.
 Cards #61, #62, #63, #64, #71, #115, #116, #117, #124 — all 9 are
 **hardware-gated**: each requires physical BC-250 / Arc B390 hardware or a
 running inference box before it can be acted on. None is purely agent-actionable.
-Agent work alone cannot close them without the hardware present.

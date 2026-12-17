@@ -60,7 +60,7 @@ manufacturer — an upstream vendor brand, **not** a leak; left as-is.
 ```
 [stef]an==>owner
 /home/[stef]an==>home/<user>
-STEFAN_IN_PY==>OWNER_IN_PY
+[STEFAN_IN]PY==>OWNER_IN_PY
 cthugha==>agent
 nyarlathotep==>agent
 glaux==>agent

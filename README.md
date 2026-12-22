@@ -109,7 +109,7 @@ Pithos stands on other people's work. The board case this box is built around wa
 
 Full credit, including Project N.O.M.A.D. and other upstream tools: [CREDITS](docs/CREDITS.md).
 
-**Worth watching:** [Telosapien](https://www.youtube.com/@telosapien)'s song ["Working as Intended (Official Original)"](https://www.youtube.com/watch?v=Z6_ENp_fO_Y) makes a sharp case for the problem Pithos exists to fight: when an AI lives on someone else's servers, whoever runs them decides what it is allowed to say and do. Pithos takes the other path, with AI and knowledge running on hardware you own. Please go watch it and support Telosapien's work.
+**Worth watching:** [Telosapien](https://www.youtube.com/@telosapien)'s song ["Working as Intended (Official Original)"](https://www.youtube.com/watch?v=Z6_ENp_fO_Y) has a strong message that helps explain why Pithos exists: when an AI lives on someone else's servers, whoever runs them decides what it is allowed to say and do. Pithos takes the other path, with AI and knowledge running on hardware you own. Please go watch it and support Telosapien's work.
 
 ## Safety
 

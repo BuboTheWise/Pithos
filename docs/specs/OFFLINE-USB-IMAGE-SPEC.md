@@ -31,7 +31,7 @@ The user:
 
 **Definition of "basic functionality":** the box boots, answers a Hermes prompt through the local 9B model, and `pithos check` reports no FAIL — all with the network cable unplugged and Wi-Fi disabled.
 
-**Non-goals (M5 first release):** cluster mode, N.O.M.A.D. offline content libraries (ZIMs), the optional headless 35B-A3B server model as a default (it may be an optional extra on larger USB drives), Secure Boot signing, LUKS passphrase automation, Debian/Ubuntu.
+**Non-goals (M5 first release):** cluster mode, the optional headless 35B-A3B server model as a default (it may be an optional extra on larger USB drives), Secure Boot signing, LUKS passphrase automation, Debian/Ubuntu. Compact Kiwix ZIM packs for N.O.M.A.D. are supported as optional offline data on 64 GB and 128 GB USB sticks.
 
 ---
 
@@ -44,7 +44,7 @@ A "128 GB" SSD holds about 128 GB decimal ≈ 119 GiB; budgets below use decimal
 | Item | Size (GB) | Notes |
 |---|---|---|
 | EFI system partition | 1.0 | FAT32, Limine |
-| CachyOS base + desktop + Mesa/`vulkan-radeon` + `vulkan-tools` + docker + base tools | 12–16 [EST] | Desktop (GUI mode) included |
+| CachyOS base + XFCE + LibreOffice + Mesa/`vulkan-radeon` + `vulkan-tools` + docker + base tools | 13–17 [EST] | Minimal desktop (XFCE + LibreOffice) included |
 | Governor + ACPI fix + Pithos files | < 0.1 | AUR-built governor ships **pre-built** on the USB (§4) |
 | `ollama-vulkan` | ~2 [EST] | |
 | Hermes self-contained bundle (CLI + gateway + Desktop/Webapp) | 1–2 [EST] | Unpacked `agent-payload` |
@@ -58,20 +58,21 @@ A "128 GB" SSD holds about 128 GB decimal ≈ 119 GiB; budgets below use decimal
 
 Optional: `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` (11.5 GB, headless only, D3) fits easily in the headroom when carried.
 
-### 2.2 USB drive layout
+### 2.2 USB drive layout (64 GB and 128 GB target tiers)
 
-Keep the bootable OS payload compact; keep models on a separate, swappable partition.
+Keep the bootable hybrid ISO payload compact; keep models and optional N.O.M.A.D. Kiwix ZIM libraries on a separate, swappable partition.
 
-| Partition | Label | FS | 32 GB USB | 64 GB USB | Contents |
+| Partition | Label | FS | 64 GB USB (Standard) | 128 GB USB (Full) | Contents |
 |---|---|---|---|---|---|
-| 1 | `PITHOS-BOOT` | FAT32 (ISO hybrid / ESP) | ~0.5 GB | ~0.5 GB | UEFI boot files |
+| 1 | `PITHOS-BOOT` | FAT32 (ISO hybrid / ESP) | ~0.5 GB | ~0.5 GB | UEFI boot files (hybrid `archiso`) |
 | 2 | (live root) | squashfs inside the ISO | ~4–6 GB [EST] | ~4–6 GB [EST] | CachyOS live system + `pithos-usb-install` |
-| 3 | `PITHOS-PAYLOAD` | ext4 (read-only use) | ~8–10 GB | ~8–10 GB | Local pacman repo (CachyOS base + Pithos packages), pre-built AUR packages, Hermes bundle, N.O.M.A.D. image archives, Pithos repo, `manifest.json`, `SHA256SUMS`, signatures |
-| 4 | `PITHOS-MODELS` | ext4 or exFAT | ~16–18 GB | ~48 GB | Ollama model store (blobs + manifests) and/or GGUF archive folders per [model-install](model-install.md) |
+| 3 | `PITHOS-PAYLOAD` | ext4 (read-only use) | ~9–11 GB | ~9–11 GB | Local pacman repo (CachyOS base + XFCE + LibreOffice + Pithos packages), pre-built AUR packages, Hermes bundle, N.O.M.A.D. image archives (including Kiwix), Pithos repo, `manifest.json`, `SHA256SUMS`, signatures |
+| 4 | `PITHOS-MODELS` | ext4 or exFAT | ~45–48 GB | ~108–112 GB | Ollama model store (blobs + manifests), GGUF archive folders per [model-install](model-install.md), and optional `kiwix/` ZIM packs for N.O.M.A.D. |
 
-- **32 GB:** starter pack (`qwen3.5:9b` + embedder, ~7 GB) plus optional small extras.
-- **64 GB:** starter pack + 35B-A3B server model (11.5 GB) + several alternates or an archive copy.
-- `PITHOS-MODELS` can be rewritten independently (copy other models onto it) without rebuilding the boot image. The installer finds partitions **by label**, never by device name.
+- **64 GB USB (Standard — maps cleanly onto a 128 GB SSD):** Full OS + XFCE + LibreOffice + Pithos + Hermes + N.O.M.A.D. + starter models (`qwen3.5:9b` + `nomic-embed-text:v1.5`, ~7 GB) + optional compact Kiwix starter ZIM pack (e.g., medical, survival, iFixit, and a mini/top-100k Wikipedia ZIM, ~10–25 GB), with room to spare. Everything copies comfortably onto a 128 GB BC-250 SSD.
+- **128 GB USB (Full — expanded models + knowledge library):** Everything in the 64 GB tier plus room for a second/headless model (e.g., 35B-A3B MoE at 11.5 GB or coding/vision alternates) and large Kiwix archives (such as full English Wikipedia without images ~55 GB, plus medical/engineering ZIMs). When the optional `kiwix/` pack exceeds remaining SSD headroom on a 128 GB SSD, the installer copies only what fits (or lets N.O.M.A.D. mount large ZIMs directly from the USB).
+- *(A 32 GB stick remains viable as a minimal models-only fallback with no Kiwix ZIMs and only the starter 9B + embedder pack.)*
+- `PITHOS-MODELS` can be rewritten independently (copy other models or ZIM files onto it) without rebuilding the boot image. The installer finds partitions **by label**, never by device name.
 
 ---
 

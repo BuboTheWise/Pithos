@@ -367,7 +367,54 @@ Record results in a hardware report. Mark anything not run as untested.
 
 ---
 
-## 8. Open questions
+## 8. Node profiles and non-BC-250 laptops (`pithos install --profile auto|bc250|workstation|client`)
+
+**Status:** Deferred and additive, post-M1. The M1 single-box BC-250 bringup (#126, #115) stays the primary Iteration 1 path and is unchanged by this section. The `workstation` and `client` profiles are later additions on top of it.
+
+Every machine that runs Hermes is in some sense its own "Pithos": it may run alone, or it may have other boxes to use. Today `pithos install` assumes BC-250 hardware: phase 0 exits 2 when no BC-250 GPU (AMD Cyan Skillfish, `gfx1013`) is found ([CLI-SPEC §2.2](../CLI-SPEC.md#22-phases)). A non-BC-250 laptop or desktop that wants to find, orchestrate or later bond with a Pithos cluster therefore needs a profile that installs only the parts it needs. One intelligent `pithos install` picks the right profile.
+
+### 8.1 Profile selection
+
+`pithos install --profile auto|bc250|workstation|client`. The default is `auto`.
+
+| Detected hardware | Profile |
+|---|---|
+| AMD `gfx1013` GPU / BC-250 board signature (the existing phase 0 check) | `bc250` |
+| Discrete CUDA or ROCm GPU in a desktop or workstation, no BC-250 signature | `workstation` |
+| Any other laptop or desktop (integrated graphics only, or no usable compute GPU) | `client` |
+
+- `--profile` always overrides detection. `--profile laptop` is accepted as an alias for `client`.
+- `auto` prints the detected profile and the reason before doing anything; `--dry-run` lists, per step, what the chosen profile would install and what it would skip.
+- An unknown profile name exits 2.
+
+### 8.2 What each profile installs and skips
+
+| | **`bc250`** (full appliance) | **`workstation`** (GPU worker) | **`client`** (laptop / orchestrator companion) |
+|---|---|---|---|
+| Phases 0-8 of the BC-250 install | **Installs** all of them | Skips | Skips |
+| BC-250 kernel params, TTM files, GTT 15466 MiB | Installs | **Skips** | **Skips** |
+| GPU governor (700 mV safe-point floor), CPU ACPI fix | Installs | **Skips** | **Skips** |
+| 16 GiB swapfile | Installs | **Skips** | **Skips** |
+| `ollama-vulkan` and model pulls | Installs | Skips (uses the machine's existing CUDA/ROCm Ollama if present) | Skips |
+| N.O.M.A.D. | Installs | Skips | Skips |
+| Hermes | Installs and configures (phase 7) | Installs the Hermes Pithos skill only; never modifies an existing Hermes checkout | Installs the Hermes Pithos skill into `~/.hermes/skills/` only; never modifies an existing Hermes checkout |
+| `bin/pithos` CLI (`pithos peers`, later `pithos bond` / `unbond` / `trust`) | Installs | Installs | Installs |
+| Dedicated Ethernet peer-port link-local profile (`pithos-peer`, §1.3) | Installs | **Skips** overwriting any NIC; may add `pithos-peer` only on a port the owner names | **Skips** all NIC changes; never overwrites laptop Wi-Fi or Ethernet NetworkManager profiles |
+| `pithos-peer-announce` (Avahi `_pithos-node._tcp`, §2) | Installs | Optional; advertises its CUDA/ROCm GPU, VRAM and models on the existing LAN, tailnet, or a named peer port | Browse only (Avahi client, non-invasive); does not advertise unless the owner opts in |
+| ufw peer rules | Adds interface-scoped rules (§1.4) | Does not change host firewall rules unless the owner enables announcing | **No host firewall changes** |
+| Local Ollama | Required | Optional check | Optional check (reports whether a local Ollama answers; installs nothing) |
+
+### 8.3 `client` details
+
+- A client reaches Pithos nodes either by plugging into a Pithos dumb switch (often through a USB Ethernet adapter; Realtek-based adapters are fine) or over an existing LAN or Tailscale/Headscale network. On a dumb switch the adapter gets a link-local address by itself, because NetworkManager falls back to a link-local address when DHCP gets no answer (the behaviour P12 checks); the client profile does not need to write a profile for it.
+- mDNS over a routed LAN or a tailnet does not cross routers. On those networks `pithos peers` should also accept a static list of peer addresses in the client's own config (for example `~/.config/pithos/peers.conf`, placeholder path under `/home/<user>`) so the roster still works. The exact format is open (§9).
+- The client profile never touches BC-250 kernel params, the GPU governor, swap, bootloader entries or host networking.
+- `pithos uninstall` on a client removes only what the client profile installed.
+- Bonding a client into a zero-trust Reticulum mesh is covered in [PITHOS-MESH-TRUST-SPEC §4.4](PITHOS-MESH-TRUST-SPEC.md#44-client-laptop--orchestrator-nodes-as-first-class-peers).
+
+---
+
+## 9. Open questions
 
 - Exact expiry time for an unplugged peer (mDNS TTL and cache behaviour on Avahi defaults). Measure in P10.
 - Whether `ipv4.method auto` with link-local fallback behaves as expected on CachyOS (P12).

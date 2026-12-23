@@ -170,6 +170,22 @@ Security note: anyone holding the group trust file can join that group. Treat th
 - A revoked peer is treated as unbonded from that moment: no service is reachable.
 - Propagating revocation to other group members (a signed revocation list over the mesh) is a Phase 2b question; until then each box revokes for itself.
 
+### 4.4 Client (laptop / orchestrator) nodes as first-class peers
+
+**Status:** Deferred and additive, post-M1, like the node profiles in [PEER-DISCOVERY-SPEC §8](PEER-DISCOVERY-SPEC.md#8-node-profiles-and-non-bc-250-laptops-pithos-install---profile-autobc250workstationclient).
+
+A laptop or desktop installed with `pithos install --profile client` (or auto-detected as `client`) takes part in the zero-trust Reticulum mesh as a **first-class cryptographic peer**, not as a guest:
+
+- **Own identity.** The client generates its own Reticulum identity on first `pithos mesh enable`, with the same key rules as any box (§2.5): `umask 077`, config directory `0700`, identity key `0600`. Because a client has no system-wide Pithos install, its identity and trust store live in the user's own config directory (for example `~/.config/pithos/`, a placeholder under `/home/<user>`) instead of `/etc/pithos/trust/`, with the same modes.
+- **Same bonding.** The client bonds with a Pithos cluster using the exact same flows as a BC-250 box: Method A, `pithos bond <peer>` with the matching SAS shown on both sides (§4.1), or Method B, the shared USB/QR group trust key (§4.2). It uses the same `pithos unbond` and `pithos trust list` commands (§4.3).
+- **Same scopes.** A bonded client gets scopes like any peer (§3.3). An orchestrator laptop typically holds `ollama:infer` and `hermes:delegate` toward worker boxes; a BC-250 running the board may grant the laptop `kanban:worker` in the other direction.
+- **No lock-out.** Turning on mesh trust mode on the BC-250 boxes replaces the v1 "allow link-local to 11434" rules with bonded-only access (§3.2). A bonded client keeps working through the authenticated gateway; an unbonded client can still see presence but reaches no service, like any unbonded peer. The laptop is never locked out merely because it is not BC-250 hardware.
+- **Any path.** The client can bond and work over a Pithos dumb switch (often via a USB Ethernet adapter), a LAN, or Tailscale/Headscale, as long as the Reticulum interface or IP path reaches the cluster.
+- **No BC-250 changes.** Bonding never installs BC-250 kernel params, the GPU governor, swap or host networking changes on the client; the `client` profile rules in PEER-DISCOVERY-SPEC §8.2 apply.
+- **Workstation profile.** A `workstation` GPU worker follows the same identity, bonding and scope rules as a `bc250` box.
+
+Suggested acceptance addition for Phase 2a: bond a `client` laptop to a mesh-trust-mode BC-250 by SAS and by group key; confirm the laptop can list models and run inference on the box afterwards, and that `pithos unbond` on either side cuts it off.
+
 ---
 
 ## 5. CLI contract summary (Phase 2a)

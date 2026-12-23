@@ -9,8 +9,17 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 | **M2** | **Mode switch** | Boot entries for desktop/server/cluster on Limine and GRUB, `pithos mode` CLI (runtime GUI/headless switching via `pithos toggle` already ships in M1) | Switching modes survives a reboot; desktop and server each hit their memory budgets |
 | **M3** | **N.O.M.A.D. integration** | Offline content pre-seeding (content disk, firewall, embeddings and scripted remote-Ollama configuration already ship in M1). A Vulkan path for N.O.M.A.D.'s own container is proposed **upstream**. | A fresh box reaches a working N.O.M.A.D. + AI chat + pre-seeded content with no manual web-UI steps |
 | **M4** | **Cluster** | llama.cpp Vulkan+RPC build, `pithos-cluster.target`, cluster network on the NETGEAR switch, head/worker roles | 2-3 boxes serve a model that one box can't fit; results documented honestly |
-| **M5** | **Image builder** | CachyOS-based image with layers 1-3, first-boot wizard, offline package cache | Flash USB → working box with no internet |
+| **M5** | **Image builder** | CachyOS-based image with layers 1-3, first-boot wizard, offline package cache. Deferred until single-box bringup works; spec: [OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) (hybrid CachyOS + Pithos bootable USB, 64 GB and 128 GB tiers) | Flash USB → working box with no internet |
 | **M6** | **Multi-distro testing** | Package lists per distro family; CI matrix. Push changes upstream to N.O.M.A.D. wherever upstream will accept them. | A Debian/Ubuntu path (best effort, untested today) passes the M1 checklist |
+
+## Specs
+
+Deferred specifications live in [docs/specs/](specs/):
+
+| Spec | Covers | Status |
+|---|---|---|
+| [OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) | M5 hybrid bootable USB that installs CachyOS + Pithos + starter models with zero internet (64 GB and 128 GB tiers); [BACKLOG](BACKLOG.md) item 16 | Deferred until single-box M1 bringup works |
+| [PEER-DISCOVERY-SPEC](specs/PEER-DISCOVERY-SPEC.md) | Zero-config Ethernet peer discovery on a dumb switch: link-local addressing, Avahi `_pithos-node._tcp` advert, `pithos peers`; [BACKLOG](BACKLOG.md) item 53 | Deferred until single-box M1 bringup works (post-M1) |
 
 ## Hardware testing
 

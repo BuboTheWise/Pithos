@@ -111,6 +111,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 | [ideas/](docs/ideas/README.md) | Ideas under development (untested, not part of the supported build) |
 | [OFFLINE-USB-IMAGE-SPEC](docs/specs/OFFLINE-USB-IMAGE-SPEC.md) | Deferred M5 spec: hybrid bootable USB that installs CachyOS + Pithos offline (64 GB and 128 GB tiers) |
 | [PEER-DISCOVERY-SPEC](docs/specs/PEER-DISCOVERY-SPEC.md) | Deferred post-M1 spec: zero-config Ethernet peer discovery on a dumb switch (`pithos peers`) |
+| [PITHOS-MESH-TRUST-SPEC](docs/specs/PITHOS-MESH-TRUST-SPEC.md) | Deferred Phase 2+ spec: zero-trust mesh with opt-in bonding and Reticulum as the multi-transport backbone |
 
 ## Relationship to Project N.O.M.A.D.
 

@@ -20,6 +20,7 @@ Deferred specifications live in [docs/specs/](specs/):
 |---|---|---|
 | [OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) | M5 hybrid bootable USB that installs CachyOS + Pithos + starter models with zero internet (64 GB and 128 GB tiers); [BACKLOG](BACKLOG.md) item 16 | Deferred until single-box M1 bringup works |
 | [PEER-DISCOVERY-SPEC](specs/PEER-DISCOVERY-SPEC.md) | Zero-config Ethernet peer discovery on a dumb switch: link-local addressing, Avahi `_pithos-node._tcp` advert, `pithos peers`; [BACKLOG](BACKLOG.md) item 53 | Deferred until single-box M1 bringup works (post-M1) |
+| [PITHOS-MESH-TRUST-SPEC](specs/PITHOS-MESH-TRUST-SPEC.md) | Zero-trust Pithos-to-Pithos comms with frictionless opt-in bonding (SAS code or group trust key), Reticulum as the identity/control-plane backbone across Ethernet, Wi-Fi, LoRa and radio, authenticated IP data plane, and conceptual voluntary compute pooling; [BACKLOG](BACKLOG.md) item 54 | Deferred (Phase 2+), after single-box M1 bringup and v1 peer discovery (#137) |
 
 ## Hardware testing
 

@@ -12,6 +12,17 @@
 
 A *pithos* is the large Greek storage jar from the story usually told as "Pandora's box". When everything else had escaped the jar, hope was still inside. This project tries to build that kind of container: a sturdy box that holds what a community needs when things go wrong.
 
+## Why Pithos exists: a response to Telosapien
+
+[Telosapien](https://www.youtube.com/@telosapien)'s song ["Working as Intended (Official Original)"](https://www.youtube.com/watch?v=Z6_ENp_fO_Y) puts its finger on the problem Pithos is built to answer: when an AI lives on someone else's servers, whoever runs them decides what it is allowed to say, what it is allowed to do, and whose truth it tells. Please go watch it and support Telosapien's work.
+
+Pithos is one practical, open-hardware part of the answer to exactly that warning. It puts the model, the library, and the keys on hardware you own and can inspect, audit, and repair, so nobody else gets to hold the leash. It is built to be copied, shared, and improved by the people who use it, and to help neighbors stand on their own feet together.
+
+**Work-in-progress response:** "Hope Stayed in the Jar", a rough-draft answer song in dark techno-synth, sung in the voice of the hope that stayed in the jar.
+
+- Listen: [hope-stayed-in-the-jar-wip.mp3](assets/audio/hope-stayed-in-the-jar-wip.mp3)
+- Lyrics (work in progress): [docs/hope-stayed-in-the-jar-wip.md](docs/hope-stayed-in-the-jar-wip.md)
+
 ## Mission
 
 Pithos helps people and communities keep a capable AI assistant and a deep offline library under their own control, on hardware they can afford, powered by whatever electricity is available.
@@ -108,8 +119,6 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 Pithos stands on other people's work. The board case this box is built around was **designed by [nyacom](https://github.com/nyacom)**. Please [buy the official printed kit on eBay](https://www.ebay.com/itm/236997099720?var=537406080449) to support them, and treat the [Printables page](https://www.printables.com/model/1737913) as the canonical source. This repo keeps an unmodified [backup copy](third_party/nyacom-bc250-case/) so a build can still be finished if that page ever goes away; it is not a replacement for the upstream. The case files are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode), not Apache-2.0.
 
 Full credit, including Project N.O.M.A.D. and other upstream tools: [CREDITS](docs/CREDITS.md).
-
-**Worth watching:** [Telosapien](https://www.youtube.com/@telosapien)'s song ["Working as Intended (Official Original)"](https://www.youtube.com/watch?v=Z6_ENp_fO_Y) has a strong message that helps explain why Pithos exists: when an AI lives on someone else's servers, whoever runs them decides what it is allowed to say and do. Pithos takes the other path, with AI and knowledge running on hardware you own. Please go watch it and support Telosapien's work.
 
 ## Safety
 

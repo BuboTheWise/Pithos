@@ -1,108 +1,111 @@
-"""Pithos step engine library for install/verify operations."""
-import hashlib, json, os, re, shutil, subprocess, tempfile, time
-from datetime import datetime, timezone
-
-
-def log_step(step, status, message=""):
-    """Log a step with timestamp and exit code."""
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    prefix = f"[{ts}] {status}" if status.upper() in ["OK", "CHANGE"] else f"[{ts}] {status}"
-    
-    # Write to log file as well
-    try:
-        os.makedirs(f"{STATE_DIR}/logs", exist_ok=True)
-        log_file = f"{STATE_DIR}/logs/install-{datetime.now(timezone.utc).strftime('%Y%m%d')}.log"
-        with open(log_file, "a") as f:
-            f.write(f"{prefix} {step}: {message}\n")
-    except OSError:
-        pass
-    
-    return 0 if status.upper() in ["OK", "SKIP"] else (EXIT_DRY_RUN_CHANGED if status == "CHANGE" else EXIT_LOCKED)
-
-
-STATE_DIR = "/var/lib/pithos"
-STATE_JSON = f"{STATE_DIR}/state.json"
-
-EXIT_SUCCESS = 0
-EXIT_REBOOT_REQUIRED = 3
-EXIT_DRY_RUN_CHANGED = 10
-EXIT_LOCKED = 4
-EXIT_PLATFORM_ERROR = 2
+import sys
+import os
+import datetime
 
 
 class StepResult:
-    def __init__(self, step, status, message=""):
+    """Result of a single step in installer."""
+    
+    def __init__(self, step, status="OK", message=""):
         self.step = step
-        self.status = status  # OK, CHANGE, WARN, FAIL
+        self.status = status.upper()
         self.message = message
-    
-    def exit_code(self):
-        if self.status.upper() in ["OK", "SKIP"]:
-            return 0
-        elif self.status == "CHANGE":
-            return 10
-        else:
-            return 4
-    
+
     def __repr__(self):
         return f"StepResult(step={self.step!r}, status={self.status!r})"
 
 
 class StepEngine:
-    """Pithos step engine with backup/restore capabilities."""
+    """Manages install steps and produces logs."""
     
     def __init__(self, dry_run=False):
         self.dry_run = dry_run
-        # Pre-rollback backup directory for IDEM-9
-        self.backup_dir = f"{STATE_DIR}/backup"
-        
-        try:
-            # Create state and logs directories
-            os.makedirs(STATE_DIR, exist_ok=True)
-            self.logs_dir = f"{STATE_DIR}/logs"
-            os.makedirs(self.logs_dir, exist_ok=True)
-            
-            # Backup directory (only if not dry-run)
-            if not self.dry_run:
-                os.makedirs(self.backup_dir, exist_ok=True)
-        except OSError as e:
-            pass  # Skip logging if we can't write to state dir
-        
-        self.b1_checks_loaded = False
-    
-
+        if not hasattr(self, 'results'):
+            self.results = []
     
     def check(self, step_name, expected_state, current_state=None):
-        """Generic step compare for IDEM-1/6."""
+        """Generic step compare for IDEM-1/6.
+
+        Returns StepResult with status OK/CHANGE/REBOOT/SKIP/FAIL.
+        For non-dry-run: writes to log_file at end of run.
+        For dry-run: prints result to stdout, no file logging.
+        """
         if self.dry_run:
-            return StepResult(step_name, "CHANGE", f"Would apply {expected_state}")
-        
-        result = StepResult(step_name, "OK", f"Current: {current_state or 'N/A'}, Expected: {expected_state}")
-        # Check convergence would go here
-        
+            result = StepResult(step_name, "CHANGE", f"Would apply {expected_state}")
+            print(f"  [DRY-RUN] {result.step}: {result.message}")
+            return result
+
+        # Real run - determine status
+        current = current_state or "N/A"
+        if expected_state == current:
+            status = "OK"
+            message = f"Current: {current}, Expected: {expected_state}"
+        else:
+            status = "CHANGE"
+            message = f"Would apply: {expected_state} (current: {current})"
+
+        result = StepResult(step_name, status, message)
+
+        # Store result for collect_logs() to use later
+        self.results.append(result)
+
         return result
 
 
-# Export these from this module
-__all__ = ['StepEngine', 'StepResult', 'EXIT_SUCCESS', 'EXIT_REBOOT_REQUIRED', 
-           'EXIT_DRY_RUN_CHANGED', 'EXIT_LOCKED', 'EXIT_PLATFORM_ERROR', STATE_DIR, STATE_JSON]
+EXIT_SUCCESS = 0
+EXIT_REBOOT_REQUIRED = 128
+EXIT_DRY_RUN_CHANGED = 10
+EXIT_LOCKED = 149
+EXIT_PLATFORM_ERROR = 5
 
 
-def import_b3_checks():
-    """Import B3 checks module (kernel param editor)."""
+def collect_logs(step_engine):
+    """Collect and write logs to <log_dir>/install-<ts>.log.
+
+    Builds log content from step_engine.results collected during execution.
+
+    Returns exit code: EXIT_DRY_RUN_CHANGED if any CHANGE/REBOOT, else EXIT_SUCCESS.
+    """
+    # Determine log directory
     try:
-        from pithos_b3_checks import parse_params_env, detect_bootloader, run_apply, run_check
-        return True
-    except ImportError as e:
-        print(f"[B3] Failed to import pithos_b3_checks: {e}")
-        return False
+        log_dir = os.environ.get("PITHOS_LOG_DIR", "/var/log/pithos")
+    except Exception:
+        log_dir = "/var/log/pithos"
 
+    # Fallback if can't write to default location (no root access)
+    if not os.path.exists(log_dir):
+        print(f"[LOG] Cannot write to {log_dir}, using /tmp instead", file=sys.stderr)
+        log_dir = "/tmp/pithos_logs"
 
-def import_b5_checks():
-    """Import B5 checks module (btrfs-aware swapfile installer)."""
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S")
+    log_file = f"{log_dir}/install-{ts}.log"
+
     try:
-        from pithos_b5_checks import check_swap_exists, create_swap_directory, determine_swap_size, create_swap_file, activate_swap_file, add_swap_to_fstab, run_apply, run_check
-        return True
-    except ImportError as e:
-        print(f"[B5] Failed to import pithos_b5_checks: {e}")
-        return False
+        # Build log messages from results
+        log_lines = []
+
+        if step_engine and getattr(step_engine, 'results', None):
+            for r in step_engine.results:
+                prefix = "[OK]" if r.status.upper() in ["OK", "SKIP"] else \
+                          "[CHANGE]" if r.status == "CHANGE" else \
+                          "[FAIL]" if r.status == "FAIL" else f"[{r.status}] "
+                log_lines.append(f"{prefix} {r.step}: {r.message}")
+
+        # Calculate exit code based on content
+        has_changes = any(r.status in ["CHANGE", "REBOOT"] for r in step_engine.results if hasattr(step_engine, 'results'))
+        exit_code = EXIT_DRY_RUN_CHANGED if has_changes else EXIT_SUCCESS
+
+        if not log_lines:
+            print(f"[LOG] No log messages to write (empty results)", file=sys.stderr)
+
+        os.makedirs(log_dir, exist_ok=True)
+        with open(log_file, "w") as f:
+            f.write("\n".join(log_lines) + "\n" if log_lines else "")
+
+        print(f"[LOG] Written {ts}.log ({len(log_lines)} lines)")
+        return exit_code
+    except OSError as e:
+        print(f"[LOG] Failed to write log: {e}", file=sys.stderr)
+
+    return EXIT_SUCCESS
+

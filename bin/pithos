@@ -171,6 +171,9 @@ def _file_lines(path):
 # Subcommand handlers
 # ---------------------------------------------------------------------------
 
+# Import pithos_lib for step engine and logging utilities
+import pithos_lib as lib
+
 def _run_install(args):
     """Install Pithos configuration (idempotent).
     
@@ -215,7 +218,7 @@ def _run_install(args):
     results.append(nup_result)
     
     # Summary
-    print("\n[INSTALL] Summary:")
+    print(f"\n[INSTALL] Summary:")
     for r in results:
         if r.status == "OK":
             print(f"  [PASS] {r.step}: {r.message}")
@@ -226,23 +229,42 @@ def _run_install(args):
         else:
             print(f"  [FAIL] {r.step}: {r.message}")
     
-    return EXIT_SUCCESS if all(r.status.upper() in ["OK", "SKIP", "CHANGE"] for r in results) else EXIT_PHASE_FAILURE
+    # Handle dry-run exit code: return 10 if any CHANGE/REBOOT, else 0
+    if _IN_DRY_RUN:
+        has_changes = any(r.status in ["CHANGE", "REBOOT"] for r in results)
+        exit_code = lib.EXIT_DRY_RUN_CHANGED if has_changes else lib.EXIT_SUCCESS
+        print(f"[INSTALL] Dry-run mode: {'Pending changes (exit 10)' if has_changes else 'Converged (exit 0)'}")
+    else:
+        # Real run - collect logs and write to /var/log/pithos
+        exit_code = lib.collect_logs(step_engine)
+    
+    print(f"[INSTALL] Exit code: {exit_code}")
+    return exit_code
 
 
 def _run_pacman_update(step_engine):
     """Run pacman -Syu --needed (detect missing packages)."""
     if step_engine.dry_run:
-        return StepResult("pacman", "CHANGE", "Would run: pacman -Syu --needed")
+        result = StepResult("pacman", "CHANGE", "Would run: pacman -Syu --needed")
+        print(f"  [DRY-RUN] {result.step}: {result.message}")
+        return result
     
     try:
         _, stdout, _ = _cmd("pacman", "-Syu", "--needed", "-q")
         if stdout.strip():
             pkgs = stdout.strip().split("\n")
             msg = f"Upgraded packages: {', '.join(pkgs[:5])}" + ("..." if len(pkgs) > 5 else "")
-            return StepResult("pacman", "OK", msg)
-        return StepResult("pacman", "OK", "No packages to upgrade")
+            
+            # Add to step_engine._step_messages for logging
+            step_engine._step_messages.append(f"[OK] {result.step}: {msg}") if 'result' in locals() and hasattr(result, 'step') else None
+            result = StepResult("pacman", "OK", msg)
+        else:
+            result = StepResult("pacman", "OK", "No packages to upgrade")
+            
     except subprocess.CalledProcessError as e:
-        return StepResult("pacman", "FAIL", f"Command failed: {e}")
+        result = StepResult("pacman", "FAIL", f"Command failed: {e}")
+    
+    return result
 
 
 def _run_ollama_install(step_engine, models=None):

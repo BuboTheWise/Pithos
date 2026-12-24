@@ -1,6 +1,7 @@
 # OPSEC History Cleanup — Rewrite Plan (Issue #48)
 
-Status: **DRAFT — awaiting owner sign-off** before any `git filter-repo` run or force-push.
+Status: **EXECUTED** — owner sign-off given via the Pithos #48 cleanup task;
+rewrite ran with `git filter-repo --replace-text` and was force-pushed to `main`.
 Owner: `[Bubo]The[Wise]` (repo owner)
 Scope: `BuboTheWise/Pithos` — single-branch, history-only leaks.
 
@@ -38,10 +39,11 @@ manufacturer — an upstream vendor brand, **not** a leak; left as-is.
 - one unsanctioned email in a binary (PNG) commit — 1 file
 
 ### Agent-tier (internal agent / tool names)
-- 7 distinct kanban task IDs — 5 files, 111 commits:
-  `task`, `task`, `task`, `task`, `task`, `task`, `task`
+- 7 distinct kanban task IDs — 5 files, 111 commits (redacted as `task` per the
+  mapping below): 7 IDs in the `t_` + 8-hex-digit form
 - agent / tool names — 12 files, 267 commits:
-  `agent`, `agent`, `agent`, `agent`, `agent`, `memchorus`, `agent`, `agent`, `elpis`
+  `agent`, `agent`, `agent`, `agent`, `agent`, `agent`, `agent`
+  (`memchorus` and `elpis` appear too, but are kept — see section 4.1)
 
 ### Upstream-tier (leave as-is)
 - `nyacom` (vendor), `BuboTheWise` (sanctioned identity), `cursor[bot]` (meta),
@@ -68,17 +70,12 @@ agent==>agent
 agent==>agent
 agent==>agent
 agent==>agent
-elpis==>agent
-task==>task
-task==>task
-task==>task
-task==>task
-task==>task
-task==>task
-task==>task
+t_<id1>==>task   (one line per ID — the 7 kanban task IDs from section 3)
 ```
 
-(`memchorus` is intentionally kept — it is a product name, not an identifier.)
+(`memchorus` and `elpis` are intentionally kept — product names, not
+identifiers. `elpis` keeps its name because the Elpis solar case documentation
+lives at `docs/elpis/` per issue #48.)
 
 ### 4.2 Procedure
 1. Push `e2777ba` (the live-tree scrub) first — a normal push.

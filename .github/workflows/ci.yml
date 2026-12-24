@@ -258,6 +258,27 @@ jobs:
             echo "[PASS] No hardcoded /hom[e]/username patterns in Python code"
           fi
 
+      - name: Check for kanban task IDs
+        run: |
+          echo "=== Checking for kanban task IDs (t_[0-9a-f]{8}) ==="
+
+          # Tracked files (the bracket class keeps this guard from matching itself)
+          MATCHES=$(git ls-files | xargs -r grep -lE 't_[0-9a-f]{8}' 2>/dev/null || true)
+          if [ -n "$MATCHES" ]; then
+            echo "[FAIL] Found kanban task IDs in tracked files:"
+            echo "$MATCHES"
+            exit 1
+          fi
+          echo "[PASS] No kanban task IDs in tracked files"
+
+          # Commit messages (full history, not just the tip)
+          if git log --format='%H %s' | grep -qE 't_[0-9a-f]{8}'; then
+            echo "[FAIL] Found kanban task IDs in commit messages:"
+            git log --format='%H %s' | grep -E 't_[0-9a-f]{8}'
+            exit 1
+          fi
+          echo "[PASS] No kanban task IDs in commit messages"
+
   compose-diff:
     name: N.O.M.A.D. Compose Diff Job (NUP-4)
     runs-on: ubuntu-latest

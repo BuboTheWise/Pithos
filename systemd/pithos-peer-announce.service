@@ -1,0 +1,14 @@
+[Unit]
+Description=Pithos Peer Discovery Announce
+Documentation=file:///etc/avahi/services/pithos-node.service
+After=network.target avahi-daemon.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/pithos-peer-announce --output=%i
+RemainAfterExit=yes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

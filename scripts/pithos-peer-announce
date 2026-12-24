@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""
+pithos-peer-announce: Avahi _pithos-node._tcp advert generator
+
+Generates /etc/avahi/services/pithos-node.service (static file option).
+Flags: --dry-run (print XML to stdout), --output <path> (default /etc/avahi/services/pithos-node.service)
+"""
+
+import argparse
+import fcntl
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+
+
+# Constants
+DEFAULT_OUTPUT_PATH = "/etc/avahi/services/pithos-node.service"
+NODE_ID_FILE = "/etc/pithos/node-id"
+OLLAMA_PORT = 11434
+OLLAMA_TAGS_URL = "http://127.0.0.1:11434/api/tags"
+MAX_TXT_BYTES = 400  # Target under 400 bytes per spec
+
+
+def generate_node_id():
+    """Generate 8 lowercase hex chars from /dev/urandom."""
+    with open("/dev/urandom", "rb") as f:
+        return os.urandom(4).hex()
+
+
+def read_node_id():
+    """Read existing node_id or generate if missing."""
+    try:
+        with open(NODE_ID_FILE, "r") as f:
+            node_id = f.read().strip()
+            # Validate it's 8 lowercase hex
+            if re.fullmatch(r"[0-9a-f]{8}", node_id):
+                return node_id
+    except FileNotFoundError:
+        pass
+    return generate_node_id()
+
+
+def get_gpu_info():
+    """Detect GPU: 'bc250' if detected, else short identifier."""
+    try:
+        out = subprocess.run(
+            ["lspci", "-k"],
+            capture_output=True,
+            text=True,
+            timeout=3
+        )
+        if "NVIDIA" in out.stdout and "Ada" in out.stdout:
+            return "bc250"
+    except Exception:
+        pass
+    
+    # Check /sys for GPU topology info
+    try:
+        with open("/sys/bus/pci/devices/0000:00:01.0/name") as f:
+            name = f.read()
+            if "Ada" in name or "AD10X" in name:
+                return "bc250"
+    except (FileNotFoundError, IOError):
+        pass
+    
+    try:
+        out = subprocess.run(["lspci", "-nn"], capture_output=True, text=True, timeout=2)
+        for line in out.stdout.split("\n"):
+            if "VGA compatible" in line or "3D controller" in line:
+                return "nvidia-default"
+    except Exception:
+        pass
+    
+    return "unknown-gpu"
+
+
+def get_memory_info():
+    """Get vram_gb and ram_gb (whole GB)."""
+    try:
+        result = subprocess.run(["free", "-g"], capture_output=True, text=True)
+        if result.returncode == 0:
+            parts = result.stdout.strip().split()
+            ram_gb = int(parts[1]) if len(parts) > 1 and parts[1] else 16
+        else:
+            ram_gb = 16
+        
+        try:
+            with open("/proc/driver/nvidia/gpus/0/info/vram_size") as f:
+                vram_bytes = int(f.read().strip())
+                vram_gb = (vram_bytes // (1024 * 1024 * 1024)) + 1
+        except (FileNotFoundError, IOError):
+            try:
+                out = subprocess.run(["lspci", "-k"], capture_output=True, text=True)
+                if "NVIDIA" in out.stdout:
+                    vram_gb = 16
+                else:
+                    vram_gb = 8
+            except Exception:
+                vram_gb = 8
+    except Exception:
+        ram_gb = 16
+        vram_gb = 8
+    
+    return vram_gb, ram_gb
+
+
+def check_ollama():
+    """Check if Ollama is running and get model list."""
+    ollama_on = False
+    models = ""
+    
+    try:
+        result = subprocess.run(
+            ["curl", "-s", "--max-time", "2", OLLAMA_TAGS_URL],
+            capture_output=True,
+            text=True
+        )
+        if result.returncode == 0:
+            ollama_on = True
+            data = result.stdout.strip()
+            if data:
+                try:
+                    import json
+                    tags = json.loads(data)
+                    models = ",".join([m.get("name", "") for m in tags.get("models", [])])
+                except json.JSONDecodeError:
+                    models = ""
+    except Exception:
+        ollama_on = False
+    
+    return ollama_on, models
+
+
+def get_system_role():
+    """Get peer role from /etc/pithos/pithos.conf if exists."""
+    try:
+        with open("/etc/pithos/pithos.conf", "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" in line:
+                    key, _, value = line.partition("=")
+                    if key.strip() == "peer_role":
+                        return value.strip().lower()
+    except FileNotFoundError:
+        pass
+    return "worker"
+
+
+def xml_escape(text):
+    """Escape &, <, > for XML."""
+    text = text.replace("&", "&amp;")
+    text = text.replace("<", "&lt;")
+    text = text.replace(">", "&gt;")
+    return text
+
+
+def build_txt_record(node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_port, hermes_port, skills):
+    """Build TXT record respecting 400 byte limit."""
+    
+    # Build fixed-length parts first (never change)
+    static_parts = [
+        f"version=1",
+        f"node_id={node_id}",
+        f"role={role}",
+        f"gpu={xml_escape(gpu)}",
+        f"vram_gb={vram_gb}",
+        f"ram_gb={ram_gb}",
+        f"ollama_port={ollama_port}",
+        f"ollama={'on' if ollama_on else 'off'}",
+        f"hermes_port={hermes_port}",
+        f"skills={xml_escape(skills) or ''}",
+    ]
+    
+    # Handle models truncation upfront
+    current_models = xml_escape(models or "")
+    
+    while len(" ".join(static_parts)) + len(f"models={current_models}") > MAX_TXT_BYTES and current_models:
+        model_list = [m for m in current_models.split(",") if m]
+        if len(model_list) <= 1:
+            break
+        model_list.pop()
+        current_models = ",".join(model_list)
+    
+    # Add final models line (truncated if needed)
+    models_line = f"models={current_models}"
+    
+    # Check if still over limit after truncation
+    txt_str = " ".join(static_parts + [models_line])
+    if len(txt_str.encode("utf-8")) > MAX_TXT_BYTES:
+        models_line = "models= (truncated) models_truncated=1"
+        txt_str = " ".join(static_parts + [models_line])
+    
+    return txt_str
+
+
+def generate_xml(node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_port, hermes_port, skills):
+    """Generate Avahi service XML."""
+    txt_record = build_txt_record(
+        node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_port, 
+        hermes_port, skills
+    )
+    
+    xml_content = f'''<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="no">pithos-{node_id}</name>
+  <service>
+    <type>_pithos-node._tcp</type>
+    <port>{OLLAMA_PORT}</port>
+    <txt-record>{txt_record}
+    </txt-record>
+  </service>
+</service-group>
+'''
+    return xml_content
+
+
+def atomic_write(path, content):
+    """Write file atomically using temp file + rename."""
+    dir_path = os.path.dirname(path) or "."
+    
+    # Create parent directory if needed
+    if not os.path.isdir(dir_path):
+        os.makedirs(dir_path, exist_ok=True)
+    
+    # Write to temp file in same directory for atomic rename
+    fd, tmp_path = tempfile.mkstemp(dir=dir_path, prefix=".pithos-node-service-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        # Atomic rename
+        os.rename(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Generate Avahi pithos-peer announce service file"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print XML to stdout, do not write file"
+    )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=DEFAULT_OUTPUT_PATH,
+        help=f"Output path (default: {DEFAULT_OUTPUT_PATH})"
+    )
+    
+    args = parser.parse_args()
+    
+    # Gather info
+    node_id = read_node_id()
+    gpu = get_gpu_info()
+    vram_gb, ram_gb = get_memory_info()
+    ollama_on, models = check_ollama()
+    role = get_system_role()
+    
+    # Read skills from /etc/pithos if available
+    skills = ""
+    try:
+        with open("/etc/pithos/skills", "r") as f:
+            skills = f.read().strip() or ""
+    except FileNotFoundError:
+        pass
+    
+    # Generate content
+    xml_content = generate_xml(node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, OLLAMA_PORT, 0, skills)
+    
+    if args.dry_run:
+        print(xml_content)
+    else:
+        # Check if content changed before writing
+        try:
+            with open(args.output, "r") as f:
+                existing = f.read()
+            if existing.strip() != xml_content.strip():
+                atomic_write(args.output, xml_content)
+        except FileNotFoundError:
+            atomic_write(args.output, xml_content)
+        except Exception:
+            # On error, write anyway to ensure it gets created
+            atomic_write(args.output, xml_content)
+
+
+if __name__ == "__main__":
+    main()

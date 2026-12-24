@@ -1,0 +1,13 @@
+[Unit]
+Description=Pithos Peer Discovery Announce Timer
+Documentation=file:///etc/avahi/services/pithos-node.service
+After=pithos-peer-announce.service
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=5min
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

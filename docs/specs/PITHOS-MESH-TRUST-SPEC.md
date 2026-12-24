@@ -55,12 +55,12 @@ Over LoRa and packet radio only short, stateless messages are realistic. A 64k-t
 - Reason: the earlier loopback test measured about 8 MB/s at best through one Python Reticulum core, against roughly 110 MB/s for plain TCP on gigabit. Routing token streams or model files through Reticulum on a switch adds cost for no gain.
 - When only a slow medium exists (LoRa, packet radio), there is no IP data plane. Only control-plane traffic is expected.
 
-**Authenticated data-plane handoff (Phase 2a design):**
+**Authenticated data-plane handoff (Phase 2a design; mechanism decided in §9.1):**
 
-1. A bonded peer connects to a small Pithos peer gateway on the peer interface (or to an authenticating proxy in front of Ollama). Ollama itself has no authentication, so it is never exposed directly to unbonded sources.
-2. The gateway proves the caller holds the private key of a bonded Reticulum identity, for example by opening a Reticulum `Link` to the peer's Pithos destination and exchanging a nonce, or by a TLS session pinned to a certificate bound to that identity.
+1. A bonded peer connects to a small Pithos peer gateway on the peer interface: one TLS 1.3 listener on TCP **11444** (§9.1). Ollama itself has no authentication, so it is never exposed directly to unbonded sources.
+2. The client authenticates by TLS 1.3 client certificate (mTLS). On first `pithos mesh enable` each box generates a self-signed certificate from its Reticulum Ed25519 identity key; a bonded peer's certificate is pinned in the trust store (§3.4), so the gateway verifies the caller against exactly that certificate and nothing else. No CA is involved; the pinned certificate is the trust anchor, and it is bound to the peer's Reticulum identity.
 3. The gateway checks the peer's granted scopes (§3.3) and forwards only the requests those scopes allow (for example `ollama:infer` allows `/api/generate`, `/api/chat`, `/api/tags`, `/v1/...`; model pull and delete are not included).
-4. The concrete mechanism (Reticulum-link nonce vs. identity-bound mTLS) is an open question (§9) and must be decided in the Phase 2a design issue before implementation.
+4. One gateway fronts Ollama by default and, only when the box exposes them, Hermes and Git, with path-based routing decided by the peer's scopes. The same single listener serves all services, so `pithos mesh enable|disable` reconciles one firewall rule (§3.2).
 
 ### 2.4 Licensing and packaging boundary
 
@@ -99,7 +99,7 @@ v1 peer mode ([PEER-DISCOVERY-SPEC §1.4](PEER-DISCOVERY-SPEC.md#14-ollama-bindi
 | v1 peer mode (trusted switch) | Any peer on the link-local ranges (unchanged v1 behaviour) |
 | **Mesh trust mode** | Only bonded peers, through the authenticated gateway (§2.3), and only within granted scopes |
 
-Turning on mesh trust mode replaces the v1 "allow link-local to 11434" rules with rules that allow only the gateway port; the gateway then enforces bonding and scopes. Discovery ports (mDNS 5353, Reticulum `AutoInterface` UDP 29716/42671) stay open on the peer interface so presence still works. Which mode is the default after Phase 2a is an open question (§9).
+Turning on mesh trust mode replaces the v1 "allow link-local to 11434" rules with rules that allow only the gateway port; the gateway then enforces bonding and scopes. Discovery ports (mDNS 5353, Reticulum `AutoInterface` UDP 29716/42671) stay open on the peer interface so presence still works. **v1 trusted-switch peer mode remains the default after Phase 2a**; mesh trust mode is a per-box opt-in via `pithos mesh enable` (§9.1).
 
 ### 3.3 Per-peer capability scopes
 
@@ -121,7 +121,7 @@ Stored in `/etc/pithos/trust/`:
 | Path | Mode | Contents |
 |---|---|---|
 | `/etc/pithos/trust/` | `0700` | Trust store directory |
-| `/etc/pithos/trust/peers/<peer_id>.json` | `0600` | One file per bonded peer: Reticulum identity hash and public key, optional label, granted scopes, bonding method (`sas` or `group`), group id if bonded by group key, bonded time |
+| `/etc/pithos/trust/peers/<peer_id>.json` | `0600` | One file per bonded peer: Reticulum identity hash and public key, the peer's pinned mTLS certificate (§2.3), optional label, granted scopes, bonding method (`sas` or `group`), group id if bonded by group key, membership certificate if bonded by group (§4.2, §9.1), bonded time |
 | `/etc/pithos/trust/groups/<group_id>.pub` | `0644` | Public part of an accepted group trust key (public, not secret) |
 | `/etc/pithos/trust/groups/<group_id>.key` | `0600` | Group signing key, only on the box that created the group |
 | `/etc/pithos/trust/revoked.json` | `0600` | Revoked peer identities and revoked groups |
@@ -140,7 +140,7 @@ Bonding is always **opt-in** and always needs an action by the owner of each box
 
 1. The owner runs `pithos bond <peer>` on box A, naming a peer seen in the discovery list (by `node_id`, `peer_id` or list index).
 2. The two boxes run an authenticated key exchange over a Reticulum `Link` using their X25519/Ed25519 identities.
-3. Both boxes derive and display the **same Short Authentication String**: either **6 digits** or **4 words** from a fixed word list, computed from the handshake transcript (both identities and ephemeral keys), so a machine-in-the-middle produces different codes on the two sides.
+3. Both boxes derive and display the **same 6-digit Short Authentication String** (§9.1), computed from the handshake transcript (both identities and ephemeral keys), so a machine-in-the-middle produces different codes on the two sides.
 4. The owner compares the two displays. Confirming on **both** sides bonds the peers with the default scopes. Declining or a timeout aborts with nothing stored.
 5. `pithos bond <peer> --scopes ollama:infer,hermes:delegate` sets non-default scopes at bonding time.
 
@@ -153,7 +153,7 @@ For a small trusted group, or one owner with several Pithos boxes:
 1. On one box, `pithos trust group create <name>` creates a group signing keypair and a **group trust file**: group id, group public key, default scopes for group members, creation time, and an Ed25519 signature by the group key over those fields.
 2. `pithos trust group export --usb <mountpoint>` writes the file to a USB stick; `pithos trust group export --qr <file.png>` renders it as a QR code. The group **private** key never leaves the creating box unless the owner explicitly exports it to manage the group elsewhere.
 3. Each other box runs `pithos trust group import <file-or-scan>`, shows the group id and fingerprint, and accepts it.
-4. Every box carrying that group key **bonds automatically on first contact** over the switch or radio: peers prove membership with a signature by the group key (or a per-box membership certificate signed by it) and receive the group's default scopes.
+4. Membership certificates (§9.1): a new member presents its Reticulum identity to a box that holds the group signing key (normally the creating box) over an authenticated Reticulum link; that box signs a **per-box membership certificate** (group id, member identity, the group's default scopes, signed by the group key) and hands it to the member. Any box that imported the group (holding `groups/<group_id>.pub`) then **bonds automatically on first contact** over the switch or radio when it sees a valid, non-revoked membership certificate, granting the group's default scopes. The group private key stays on the creating box unless the owner exports it to manage the group elsewhere; revoking one member is a local `revoked.json` entry, with no group re-key or USB/QR redistribution.
 
 Security note: anyone holding the group trust file can join that group. Treat the USB stick or QR code like a shared key and keep it within the trusted group. Group membership does not grant more than the group's default scopes.
 
@@ -265,12 +265,17 @@ Record results in a hardware report. Mark anything not run as untested.
 
 ---
 
-## 9. Open questions
+## 9. Decisions and deferred questions
 
-- Data-plane authentication mechanism: Reticulum `Link` nonce vs. identity-bound mTLS gateway (§2.3).
-- Gateway port number and whether one gateway fronts Ollama, Hermes and Git or each service gets its own.
-- Default mode after Phase 2a: keep v1 trusted-switch peer mode as the default, or default new installs to mesh trust mode.
-- SAS format default: 6 digits or 4 words.
-- Group membership proof: shared group private key on every member vs. per-box membership certificates signed by the group key (certificates allow revoking one member without re-keying the group).
-- Revocation propagation across a group (§4.3).
-- Which OSI-licensed Reticulum implementations are mature and interoperable enough to consider (§2.4).
+### 9.1 Resolved (Phase 2a)
+
+1. **Data-plane authentication: identity-bound mTLS, not a Reticulum-link nonce** (§2.3). The gateway is a TLS 1.3 listener requiring a client certificate; each box's certificate is self-signed from its Reticulum Ed25519 identity key at first `pithos mesh enable`, and a bonded peer's certificate is pinned in the trust store (§3.4). Rationale: the data plane stays at wire speed on standard TLS tooling; the Reticulum core (measured around 8 MB/s on loopback against roughly 110 MB/s for plain TCP) stays out of the hot path, and link setup (21–32 ms) and path resolution (about 0.4 s) are not paid on every new session; per-peer certificate pinning needs no CA and no certificate distribution beyond the trust store this spec already defines; the same mechanism fronts Ollama, Hermes and Git identically. The nonce-over-Reticulum-Link variant is rejected: it needs an RNS-to-TCP session correlation the reference implementation does not provide, and it would couple the data plane to the Reticulum version pin and license question (§2.4).
+2. **Gateway: one gateway, one TLS listener, TCP 11444.** The single listener fronts Ollama by default and, only when the box exposes them, Hermes and Git, with path-based routing decided by the peer's scopes (§3.3). One entry point means one firewall rule to reconcile on `pithos mesh enable|disable` (§3.2). 11444 is adjacent to Ollama's 11434 and collides with none of the other Pithos, N.O.M.A.D. or Reticulum ports (5353, 29716, 42671, 8080, 9999, 8090, 6333, 6334).
+3. **Default mode: v1 trusted-switch peer mode stays the default after Phase 2a.** Mesh trust mode is a per-box opt-in (`pithos mesh enable`); single-box mode is unchanged. Rationale: non-goal §7 (do not change v1 peer discovery behaviour for boxes that do not enable mesh trust mode) and the project principle that a box must work out of the box; changing the default would silently tighten access for every existing peer-mode setup at the same moment the new machinery lands.
+4. **SAS format: 6 digits** (§4.1). Derived with a keyed hash (HMAC-SHA256 truncated to 6 decimal digits) over the handshake transcript (both identities and ephemeral keys), shown on both boxes, confirmed on both sides; declining or a timeout aborts with nothing stored. Rationale: six digits is the fastest visual comparison, is the SAS form NIST SP 800-63B recommends, and is trivially scriptable in `pithos trust pending`. A 4-word form may be added later as an opt-in for voice comparison; it is not the default.
+5. **Group membership proof: per-box membership certificates signed by the group key** (§4.2). A new member obtains its certificate from a box holding the group signing key (normally the creating box) over an authenticated Reticulum link; the group private key stays on the creating box unless the owner exports it. Any box holding the group's public key accepts a valid, non-revoked certificate on first contact. Rationale: revoking one member is a local `revoked.json` entry with no group re-key and no USB/QR redistribution to the whole group; a leaked member certificate leaks that member, not the group; and the layout matches the trust store already in §3.4 (`groups/<group_id>.pub` on members, `groups/<group_id>.key` on the creator only).
+
+### 9.2 Deferred (tracked, not Phase 2a)
+
+- Revocation propagation across a group (§4.3): Phase 2b. Until then each box revokes for itself.
+- Which OSI-licensed Reticulum implementations are mature and interoperable enough to consider (§2.4): evaluated against the reference implementation's protocol when the Phase 2a identity and gateway work lands; until then `rns` is pinned.

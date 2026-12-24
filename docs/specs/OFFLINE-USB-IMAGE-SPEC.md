@@ -66,7 +66,7 @@ Keep the bootable hybrid ISO payload compact; keep models and optional N.O.M.A.D
 |---|---|---|---|---|---|
 | 1 | `PITHOS-BOOT` | FAT32 (ISO hybrid / ESP) | ~0.5 GB | ~0.5 GB | UEFI boot files (hybrid `archiso`) |
 | 2 | (live root) | squashfs inside the ISO | ~4–6 GB [EST] | ~4–6 GB [EST] | CachyOS live system + `pithos-usb-install` |
-| 3 | `PITHOS-PAYLOAD` | ext4 (read-only use) | ~9–11 GB | ~9–11 GB | Local pacman repo (CachyOS base + XFCE + LibreOffice + Pithos packages), pre-built AUR packages, Hermes bundle, N.O.M.A.D. image archives (including Kiwix), Pithos repo, `manifest.json`, `SHA256SUMS`, signatures |
+| 3 | `PITHOS-PAYLOAD` | ext4 (read-only use) | ~9–11 GB | ~9–11 GB | Local pacman repo (CachyOS base + XFCE + LibreOffice + Pithos packages), pre-built AUR packages, Hermes bundle, N.O.M.A.D. image archives (including Kiwix), Pithos repo, `repos/` (git bundles of every public repo in `repos.conf`: Pithos, upstream `MemPalace/mempalace`, MemChorus, Aedifico, Polygraph, Pinax; see §6.1), `wheelhouse/` (Python wheels, including `mempalace` and MemChorus), `manifest.json`, `SHA256SUMS`, signatures |
 | 4 | `PITHOS-MODELS` | ext4 or exFAT | ~45–48 GB | ~108–112 GB | Ollama model store (blobs + manifests), GGUF archive folders per [model-install](model-install.md), and optional `kiwix/` ZIM packs for N.O.M.A.D. |
 
 - **64 GB USB (Standard — maps cleanly onto a 128 GB SSD):** Full OS + XFCE + LibreOffice + Pithos + Hermes + N.O.M.A.D. + starter models (`qwen3.5:9b` + `nomic-embed-text:v1.5`, ~7 GB) + optional compact Kiwix starter ZIM pack (e.g., medical, survival, iFixit, and a mini/top-100k Wikipedia ZIM, ~10–25 GB), with room to spare. Everything copies comfortably onto a 128 GB BC-250 SSD.
@@ -151,7 +151,24 @@ sudo pithos install --offline <usb-path> [OPTIONS]
   hermes/              # AppImage or wheelhouse
   nomad/images/        # docker save archives
   pithos/              # Pithos repo snapshot
+  repos/               # ecosystem repo bundles from repos.conf (CLI-SPEC §2.8)
+    Pithos.bundle
+    mempalace.bundle   # upstream MemPalace/mempalace
+    MemChorus.bundle
+    Aedifico.bundle
+    Polygraph.bundle
+    Pinax.bundle
+    repos.conf         # copy of the manifest used to build repos/
+  wheelhouse/          # Python wheels for offline installs, incl. mempalace + MemChorus
 ```
+
+**Ecosystem repos (`repos/`).** `repos/` holds a git bundle (or a bare clone) of every **public** repo listed in the shared ecosystem manifest `repos.conf` ([CLI-SPEC.md](../CLI-SPEC.md) §2.8): `BuboTheWise/Pithos`, upstream [`MemPalace/mempalace`](https://github.com/MemPalace/mempalace) (**required**), `BuboTheWise/MemChorus` (**required**, depends on `mempalace`), `BuboTheWise/Aedifico`, `BuboTheWise/Polygraph` and `BuboTheWise/Pinax`. Each bundle carries the full history of its tracked branch plus the commit it was built from, so `pithos install --offline` and a later `pithos update --offline <usb-path>` can clone or fast-forward from it with no network. Every file under `repos/` is listed in `SHA256SUMS` and covered by its signature. The existing `pithos/` snapshot stays the bootstrap source for the installer itself and must be the same commit as `repos/Pithos.bundle`.
+
+`manifest.json` also records, per repo in `repos/`: `name`, source URL, commit, branch, `required`, `depends` and the bundle file and its sha256; plus the wheel list in `wheelhouse/` with versions.
+
+**Offline memory stack.** `wheelhouse/` includes the `mempalace` and MemChorus wheels (MemChorus with its `mcp` extra) and all of their dependencies, so the memory stack installs with zero internet (`pip --no-index --find-links <usb-path>/wheelhouse`). The offline install follows the same dependency order as online: `mempalace` first, then MemChorus, into the Hermes/memory environment, then the operational `memchorus-mempalace` check ([CLI-SPEC.md](../CLI-SPEC.md) §3.1). The embedding model MemPalace downloads on first use must also be carried on the payload (or in `PITHOS-MODELS`) if MemPalace is expected to work air-gapped; record it in `manifest.json`.
+
+**Local overlay repos.** A builder can drop their own or private repos into an optional local overlay directory on their own USB stick (for example `repos.local/` with a `repos.local.conf`), used only by that builder's offline install. Local overlay repos are **never** included in the public hosted ISO or payload, and the public build pipeline refuses to package a `repos.local.conf` or `repos.local/`.
 
 `manifest.json` (schema version 1) records: `schema`, `pithos_version`, `built_at`, `hermes_bundle` (`appimage` | `wheelhouse`) and its version, the package list with versions, image archives, the model list (name, size, sha256, license file), and the kernel params snapshot. It holds **no secrets** and no personal paths or hostnames.
 

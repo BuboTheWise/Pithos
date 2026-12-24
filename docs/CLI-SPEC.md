@@ -256,6 +256,60 @@ Sources were checked on 2026-11-30. Numbers are community measurements on other 
 
 **Thermal risk.** The GPU should stay under about 90 °C edge under sustained load. 95 °C and up means throttling, and the fix is cooling, not voltage ([BC-250 docs](https://elektricm.github.io/amd-bc250-docs/system/governor/)). The shipped 85/75 °C throttle keeps margin, which is why Pithos keeps it. The community "sweet spot" for sustained load is 1500 MHz at 900 mV ([bc-250.com wiki](https://bc-250.com/wiki?article=linux%2F12-ai-inference)). Lowering `max` to 1500 is the documented fallback if GOV-6 fails in [nyacom's case](../third_party/nyacom-bc250-case/). Known issue: a GPU crash while the governor is running can leave a black screen that needs a hard reboot.
 
+
+### 2.8 Ecosystem repo sync (`etc/pithos/repos.conf`)
+
+**Status:** Deferred and additive, post-M1 (backlog item 56). Iteration 1 phases 0-8 are unchanged. `pithos install` and `pithos update` use **one shared manifest** of the core public Pithos ecosystem repos, so an online install/update and the M5 offline USB image ([OFFLINE-USB-IMAGE-SPEC.md](specs/OFFLINE-USB-IMAGE-SPEC.md) §2.2, §6.1) install and keep the same set of repos.
+
+**Manifest location.** The repo ships `etc/pithos/repos.conf`, installed to `/etc/pithos/repos.conf`. On a `client` profile install ([PEER-DISCOVERY-SPEC.md](specs/PEER-DISCOVERY-SPEC.md) §8) the manifest lives under `~/.config/pithos/` instead (placeholder path under `/home/<user>`), with no system-wide files. Format: one repo per line, `KEY=value` fields, read by a parser and never `source`d. It holds **no secrets**.
+
+**Default public bundle:**
+
+| Order | Repo | Required | Role | Depends on |
+|---|---|---|---|---|
+| 10 | `BuboTheWise/Pithos` | yes (core) | Core installer, CLI, hardware configs and Pithos skill | — |
+| 20 | [`MemPalace/mempalace`](https://github.com/MemPalace/mempalace) (upstream, not a fork) | **yes** | Memory store and MCP server that MemChorus builds on | — |
+| 30 | `BuboTheWise/MemChorus` | **yes** | Modular memory orchestration for Hermes; installed and kept up to date | `mempalace` |
+| 40 | `BuboTheWise/Aedifico` | no | Edification skill and autonomous dev-team rules | — |
+| 50 | `BuboTheWise/Polygraph` | no | Local LLM verification battery | — |
+| 60 | `BuboTheWise/Pinax` | no | Local-first physical Hermes companion specs and firmware | — |
+
+Example `repos.conf` line:
+
+```text
+name=MemChorus url=https://github.com/BuboTheWise/MemChorus required=yes order=30 depends=mempalace python=yes
+```
+
+A required repo (`mempalace`, `MemChorus`) that cannot be installed or updated is a failure reported in the summary and by `pithos check` (§3.1); an optional repo that fails is a WARN and the run continues.
+
+**Local overlay.** Users can add their own or private repos in `/etc/pithos/repos.local.conf` (or `~/.config/pithos/repos.local.conf` for the `client` profile), same format. The overlay is local-only: it is never shipped in the public repo or in the public offline image, and `pithos update` never overwrites it. An overlay line with the same `name` as a default entry overrides that entry (for example, to point at a fork or to set `enabled=no` on an optional repo); it cannot disable `mempalace` or `MemChorus`.
+
+**Target directories.** Each repo is cloned to `/usr/local/share/pithos/ecosystem/<name>` (or `~/.local/share/pithos/ecosystem/<name>` on a `client`), owned by `--user`. Repos are kept as checkouts for skills, docs and firmware; Python packages are installed from them as below.
+
+**Dependency-ordered install and update.** Entries are processed by `order`, and a repo is always processed after every repo it lists in `depends`. So `mempalace` (20) is **always installed or updated before** `MemChorus` (30). For the Python memory stack:
+
+1. Clone or update `mempalace`.
+2. Install `mempalace` into the Hermes/memory Python environment (the Hermes agent venv, the interpreter Hermes runs its plugins with), from the synced upstream checkout, as an editable install or at the commit recorded in state, whichever the MemChorus install docs require at that version. MemChorus documents installing `mempalace` from PyPI (`pip install mempalace>=3.7.0`) into the Hermes agent venv; the checkout from `MemPalace/mempalace` is the source of truth for which version is installed, and online installs may satisfy it from PyPI only when that version matches the checkout.
+3. Clone or update `MemChorus`.
+4. Install `MemChorus` (with its `mcp` extra) into the **same** environment, so `mempalace` and `MemChorus` resolve one coherent dependency set (including the shared OpenTelemetry runtime).
+5. Run `memchorus-doctor --deps-check`. A dependency mismatch is reported as a failure with the fix in §3.1.
+
+Re-running is safe: if the checkout commit and the installed package versions already match, nothing is reinstalled (convergent, §2.1).
+
+**Safe update behavior (`pithos update`):**
+
+| Situation | Behavior |
+|---|---|
+| Clean checkout, upstream ahead | `git pull --ff-only` on the tracked branch, then reinstall in dependency order if it is a Python repo. |
+| Checkout has uncommitted local edits, or untracked files that would be overwritten | **Skip** that repo with a clear warning naming the repo and path, for example `WARN repos: MemChorus has local changes, skipped`. Never `reset --hard`, never stash, never force-checkout, never clobber user work. |
+| History diverged (not fast-forward) | Skip with a warning; never force. |
+| Required repo missing | Clone it. |
+| Optional repo missing and not disabled | Clone it. |
+| `--offline <usb-path>` | No network. Sync from `<usb-path>/repos/<name>.bundle` (verified against `SHA256SUMS`) with `git fetch <bundle>` plus a fast-forward, using the same skip-on-local-edits rule. Python reinstalls use `<usb-path>/wheelhouse/` with `pip --no-index --find-links`. |
+| `--dry-run` | Print per repo `OK`, `CHANGE <commit before> -> <after>`, or `SKIP <why>`; write nothing. |
+
+`pithos uninstall` removes the ecosystem checkouts it created and leaves `repos.local.conf` and any checkout with local edits in place, reporting them.
+
 ---
 
 ## 3. `pithos check`
@@ -294,6 +348,17 @@ Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a on
 | 24 | `data-drive` | The configured data path is mounted and writable: `<data-dir>/ollama` and `<data-dir>/nomad` when `--data-dir` is set, otherwise the OS-disk model directory and `/opt/project-nomad/storage`. The line reports the mount source. | FAIL if the path is missing, not mounted, or not writable. WARN `data-drive-unused` when an extra non-OS disk or an existing mount such as `/data` was detected and `--data-dir` was not set. |
 
 Example output on the reference box: GPU `AMD BC-250 (RADV GFX1013)`. Example output must never show a different GPU or a made-up version number.
+
+
+### 3.1 Memory stack health check (`memchorus-mempalace`, deferred with §2.8)
+
+Checking that the `MemChorus` and `mempalace` directories exist is **not** enough; the real-world failure is a broken or mismatched `mempalace` install. `pithos check` adds one operational check, run as `--user` with the Hermes/memory Python interpreter:
+
+| id | PASS when | FAIL |
+|---|---|---|
+| `memchorus-mempalace` | All of: (1) `import mempalace` and `import memchorus` succeed in the Hermes/memory environment; (2) `memchorus-doctor --deps-check` reports a coherent dependency set; (3) the MemPalace connection MemChorus uses answers a read-only health/status probe (for example `mempalace status` against the resolved palace path) and a read-only recall through MemChorus (for example `memchorus-doctor --recall`) returns without a MemPalace connection error or a silent fallback to local storage. | **FAIL**, naming which step failed, the installed `mempalace` and `MemChorus` versions and commits, and one actionable fix, for example: `FAIL memchorus-mempalace: mempalace import failed in <interpreter>; run sudo pithos update to reinstall mempalace then MemChorus`. If `mempalace` is missing entirely: `run sudo pithos install`. If local edits blocked the update: name the checkout to review. The check writes nothing and never repairs on its own. |
+
+SKIP only when Hermes is skipped (`--no-hermes`) or the memory stack is explicitly disabled. On an offline box the same check runs; the fix points at `pithos update --offline <usb-path>`.
 
 ---
 

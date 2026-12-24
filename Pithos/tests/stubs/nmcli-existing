@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+[[ "$*" =~ "connection\ show\ pithos-peer" ]] && echo "pithos-peer" && exit 0
+exit 1

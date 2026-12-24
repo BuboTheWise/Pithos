@@ -1,0 +1,11 @@
+[connection]
+id=pithos-peer
+type=ethernet
+
+[ipv4]
+method=link-local
+never-default=true
+
+[ipv6]
+method=link-local
+never-default=true

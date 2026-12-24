@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Mock ufw for peer-network tests
+case "$*" in
+    *"status verbose"*) cat <<'EOF'
+Status: active
+Rules with comment 'pithos-peer':
+  allow in on enp1s0 proto udp to any port 5353 comment 'pithos-peer' (added)
+  allow in on enp1s0 proto tcp from 169.254.0.0/16 to any port 11434 comment 'pithos-peer' (added)
+  allow in on enp1s0 proto tcp from fe80::/10 to any port 11434 comment 'pithos-peer' (added)
+EOF
+        exit 0 ;;
+    *) echo "ufw mock: $*"; exit 0 ;;
+esac

@@ -7,6 +7,8 @@ import subprocess
 import json
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
 
 def test_01_generates_output_file(tmp_path):
     """Test that the script creates an output file after successful run."""
@@ -20,7 +22,7 @@ def test_01_generates_output_file(tmp_path):
             "python3", "-m", "scripts.pithos_peer_announce",
             "--output", str(output_path)
         ],
-        cwd=str(Path.home() / ".hermes/kanban/workspaces/t_73a80f28/pithos_repo"),
+        cwd=str(REPO_ROOT),
         capture_output=True,
         check=False
     )
@@ -42,7 +44,7 @@ def test_02_xml_structure(tmp_path):
             "--output", str(output_path),
             "--node-id-file", str(node_id_file)
         ],
-        cwd=str(Path.home() / ".hermes/kanban/workspaces/t_73a80f28/pithos_repo"),
+        cwd=str(REPO_ROOT),
         capture_output=True,
         check=False
     )
@@ -83,7 +85,7 @@ def test_03_txt_record_keys(tmp_path):
             "--output", str(output_path),
             "--config-dir", str(config_dir)
         ],
-        cwd=str(Path.home() / ".hermes/kanban/workspaces/t_73a80f28/pithos_repo"),
+        cwd=str(REPO_ROOT),
         env={**os.environ, **env},
         capture_output=True,
         check=False
@@ -117,7 +119,7 @@ def test_04_model_list_inclusion(tmp_path):
             "--output", str(output_path),
             "--ollama-status-file", str(ollama_status_file)
         ],
-        cwd=str(Path.home() / ".hermes/kanban/workspaces/t_73a80f28/pithos_repo"),
+        cwd=str(REPO_ROOT),
         capture_output=True,
         check=False
     )
@@ -139,7 +141,7 @@ def test_05_exit_codes(tmp_path):
             "--output", str(output_path),
             "--node-id-file", str(node_id_file)
         ],
-        cwd=str(Path.home() / ".hermes/kanban/workspaces/t_73a80f28/pithos_repo"),
+        cwd=str(REPO_ROOT),
         capture_output=True
     )
     
@@ -155,7 +157,7 @@ def test_06_offline_mode(tmp_path):
             "python3", "-m", "scripts.pithos_peer_announce",
             "--output", str(output_path)
         ],
-        cwd=str(Path.home() / ".hermes/kanban/workspaces/t_73a80f28/pithos_repo"),
+        cwd=str(REPO_ROOT),
         capture_output=True,
         check=False
     )
@@ -176,7 +178,7 @@ def test_07_dry_run_mode(tmp_path):
             "--output", str(output_path),
             "--node-id-file", str(node_id_file)
         ],
-        cwd=str(Path.home() / ".hermes/kanban/workspaces/t_73a80f28/pithos_repo"),
+        cwd=str(REPO_ROOT),
         capture_output=True,
         check=False
     )

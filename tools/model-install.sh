@@ -24,7 +24,7 @@
 # HTTPS, with a wget fallback. Split files need llama-gguf-split.
 set -euo pipefail
 
-VERSION="1.7.0"
+VERSION="1.8.0"
 ARCHIVE_ROOT="${PITHOS_MODEL_ARCHIVE:-${HOME}/models/archive}"
 NUM_CTX="65536"
 NUM_CTX_SET=0
@@ -62,6 +62,12 @@ MERGE_OLLAMA_USER_UNIT=0
 usage() {
   cat <<'EOF'
 model-install — archive a Hugging Face GGUF and load it into Ollama.
+
+Kryptos engine: when base `kryptos` (https://github.com/BuboTheWise/Kryptos) is on
+PATH, pull and archive hand the download, SHA256SUMS and Modelfile steps to
+`kryptos install-gguf`; the Pithos checks, ollama create, --test, --smoke-test
+and --prune-shards stay here. Without kryptos the built-in implementation runs
+and prints an install hint. MODEL_INSTALL_ENGINE=builtin|kryptos|auto (default auto).
 
 Usage:
   model-install.sh <pull|archive|load> [options] <ref-or-path>
@@ -1675,12 +1681,105 @@ create_model() {
   fi
 }
 
+# --- Kryptos delegation -----------------------------------------------------
+# Kryptos (https://github.com/BuboTheWise/Kryptos) is the canonical model-lifecycle
+# tool. When base `kryptos` is on PATH, the archive + SHA256SUMS + Modelfile step
+# (store_ref) is done by `kryptos install-gguf ... --no-create`, and the Pithos
+# steps around it stay here: busy-box checks, name-clash check, ollama create,
+# --test, --smoke-test, --prune-shards. Without kryptos, the built-in bash
+# implementation below runs unchanged (standalone use), with a one-line hint.
+# MODEL_INSTALL_ENGINE=builtin forces the built-in implementation;
+# MODEL_INSTALL_ENGINE=kryptos requires kryptos and stops if it is missing.
+KRYPTOS_HINT="kryptos not found: using the built-in model-install implementation. Kryptos is the canonical model-lifecycle tool; install the base package (no PyTorch/ML deps): pip install git+https://github.com/BuboTheWise/Kryptos"
+
+kryptos_available() {
+  command -v kryptos >/dev/null 2>&1 || return 1
+  kryptos install-gguf --help >/dev/null 2>&1
+}
+
+json_str() { # json key -> string value (flat kryptos --json output)
+  printf '%s' "$1" | tr '\n' ' ' | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1
+}
+
+json_list() { # json key -> list items, one per line
+  printf '%s' "$1" | tr '\n' ' ' | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p" \
+    | tr ',' '\n' | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//' | sed '/^$/d'
+}
+
+kryptos_store_ref() {
+  # Same contract as store_ref: sets MODEL_NAME, MODEL_DIR, MERGE_READY, MERGED_REL, TOTAL_BYTES
+  local ref="$1" out rc=0 a f
+  local -a args=()
+  parse_ref "$ref"
+  args=(install-gguf "$ref" --archive-dir "$ARCHIVE_ROOT" --num-ctx "$NUM_CTX" --no-create --json)
+  [[ -n "$NAME" ]] && args+=(--name "$NAME")
+  [[ -n "$PROFILE" ]] && args+=(--profile "$PROFILE")
+  [[ "$RENDERER_SET" -eq 1 ]] && args+=(--renderer "$RENDERER")
+  [[ "$PARSER_SET" -eq 1 ]] && args+=(--parser "$PARSER")
+  [[ -n "${LLAMA_GGUF_SPLIT:-}" ]] && args+=(--gguf-split "$LLAMA_GGUF_SPLIT")
+  for a in ${PARAMS[@]+"${PARAMS[@]}"}; do args+=(--param "$a"); done
+  [[ "$DRY_RUN" -eq 1 ]] && args+=(--dry-run)
+  log "engine: kryptos install-gguf (Kryptos is the canonical model-lifecycle tool)"
+  out=$(kryptos "${args[@]}" 2>&1) || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    printf '%s\n' "$out" >&2
+    die "kryptos install-gguf failed (exit ${rc}). Set MODEL_INSTALL_ENGINE=builtin to use the built-in implementation."
+  fi
+  MODEL_DIR=$(json_str "$out" model_dir)
+  MODEL_NAME=$(json_str "$out" name)
+  [[ -n "$MODEL_DIR" && -n "$MODEL_NAME" ]] || die "could not read model_dir/name from kryptos install-gguf --json output"
+  MODEL_DIR_FOR_SMOKE="$MODEL_DIR"
+  MERGED_REL=""
+  MERGE_READY=1
+  if printf '%s' "$out" | grep -q '"split"[[:space:]]*:[[:space:]]*true'; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      printf '%s' "$out" | grep -q '# FROM' && MERGE_READY=0
+    elif grep -q '^# FROM \./' "$MODEL_DIR/Modelfile" 2>/dev/null; then
+      MERGE_READY=0
+    fi
+    local first
+    first=$(json_list "$out" files | head -n 1)
+    [[ -n "$first" ]] && MERGED_REL=$(merged_name_for "$first"); [[ "$(dirname "$first")" == . ]] || MERGED_REL="$(dirname "$first")/$MERGED_REL"
+  fi
+  TOTAL_BYTES=0
+  if [[ "$DRY_RUN" -eq 0 && -d "$MODEL_DIR" ]]; then
+    while IFS= read -r f; do
+      [[ -n "$f" && -f "$MODEL_DIR/$f" ]] && TOTAL_BYTES=$((TOTAL_BYTES + $(stat -c '%s' -- "$MODEL_DIR/$f")))
+    done < <(json_list "$out" files)
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    log "dry-run: kryptos plan for ${MODEL_NAME} in ${MODEL_DIR}"
+    printf '%s\n' "$out" | sed -n '/"modelfile_text"/s/.*"modelfile_text"[[:space:]]*:[[:space:]]*"\(.*\)",\{0,1\}$/\1/p' \
+      | sed 's/\\n/\n/g; s/^/model-install:   /'
+  else
+    log "archive: ${MODEL_DIR} (SHA256SUMS verified by kryptos)"
+  fi
+}
+
+store_ref_dispatch() {
+  local engine="${MODEL_INSTALL_ENGINE:-auto}"
+  case "$engine" in
+    builtin) store_ref "$1"; return ;;
+    kryptos|auto) ;;
+    *) die "MODEL_INSTALL_ENGINE must be auto, builtin or kryptos" ;;
+  esac
+  if kryptos_available; then
+    kryptos_store_ref "$1"
+    return
+  fi
+  if [[ "$engine" == kryptos ]]; then
+    die "MODEL_INSTALL_ENGINE=kryptos, but kryptos (with install-gguf) is not on PATH. Install base Kryptos: pip install git+https://github.com/BuboTheWise/Kryptos"
+  fi
+  log "$KRYPTOS_HINT"
+  store_ref "$1"
+}
+
 cmd_archive() {
   local ref
   [[ ${#REFS[@]} -eq 1 ]] || die "archive takes one ref"
   validate_test
   ref="${REFS[0]}"
-  store_ref "$ref"
+  store_ref_dispatch "$ref"
   log "archived: ${MODEL_DIR}"
   log "share the folder as-is. A recipient runs: sha256sum -c SHA256SUMS"
   if [[ "$MERGE_READY" -eq 1 ]]; then
@@ -1697,7 +1796,7 @@ cmd_pull() {
   [[ -z "$NAME" || ${#REFS[@]} -eq 1 ]] || die "--name applies to one ref"
   ref="${REFS[0]}"
   warn_qwen4 "$ref"
-  store_ref "$ref"
+  store_ref_dispatch "$ref"
   warn_fit "$TOTAL_BYTES"
   create_model "$MODEL_NAME" "$MODEL_DIR" "$ref"
 }

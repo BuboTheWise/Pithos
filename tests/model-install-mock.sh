@@ -7,6 +7,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # MI-8: override lets the standalone acceptance pass (and ad-hoc runs)
 # point the suite at a copy of the script outside the repo.
 SCRIPT="${MODEL_INSTALL_SCRIPT:-$ROOT/tools/model-install.sh}"
+# Existing cases test the built-in implementation even when Kryptos is installed;
+# the Kryptos delegation cases below set MODEL_INSTALL_ENGINE themselves.
+export MODEL_INSTALL_ENGINE=builtin
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -415,7 +418,7 @@ assert_file "$RM/Qwen3.6-35B-A3B-UD-IQ2_M.gguf"
 
 # --version and --help work standalone (empty cwd)
 out=$(cd /tmp && "$SCRIPT" --version)
-[[ "$out" == "model-install 1.7.0" ]] || fail "--version: got: $out"
+[[ "$out" == "model-install 1.8.0" ]] || fail "--version: got: $out"
 out=$(cd /tmp && "$SCRIPT" --help)
 for word in pull archive load "Reference format" "--profile" "--test" "--archive" "Dependencies" "raw.githubusercontent.com"; do
   printf '%s\n' "$out" | grep -qF -- "$word" || fail "--help missing: $word"
@@ -1418,6 +1421,97 @@ unset MOCK_OLLAMA_LIST MOCK_OLLAMA_SHOW || true
 # the inner suite deletes its own copy and expects the command to be gone.
 rm -f "$MOCK/llama-gguf-split"
 unset MOCK_MERGE_FAIL MOCK_MERGE_TINY MOCK_OLLAMA_LIST || true
+
+# --- Kryptos delegation (model-install 1.8.0) ---
+# Fake kryptos records its arguments and writes a minimal archive, so the
+# delegation path is tested with no network and no real Kryptos install.
+unset MODEL_INSTALL_ENGINE
+KBIN="$TMP/kbin"
+mkdir -p "$KBIN"
+cat >"$KBIN/kryptos" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == install-gguf && "${2:-}" == --help ]]; then exit 0; fi
+[[ "${1:-}" == install-gguf ]] || exit 2
+shift
+printf '%s\n' "$@" >"$FAKE_KRYPTOS_LOG"
+src="$1"; shift
+archive=""; dry=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --archive-dir) archive="$2"; shift 2 ;;
+    --dry-run) dry=1; shift ;;
+    --name|--num-ctx|--profile|--renderer|--parser|--param|--gguf-split) shift 2 ;;
+    *) shift ;;
+  esac
+done
+repo="${src#hf.co/}"; repo="${repo%%:*}"
+dir="$archive/$repo"
+if [[ "$dry" -eq 0 ]]; then
+  mkdir -p "$dir"
+  printf 'model-file-content' >"$dir/Fake-Q4_K_M.gguf"
+  (cd "$dir" && sha256sum Fake-Q4_K_M.gguf >SHA256SUMS)
+  printf '# ollama name: fake:q4_k_m\nFROM ./Fake-Q4_K_M.gguf\nPARAMETER num_ctx 65536\n' >"$dir/Modelfile"
+fi
+printf '{\n  "model_dir": "%s",\n  "name": "fake:q4_k_m",\n  "files": [\n    "Fake-Q4_K_M.gguf"\n  ],\n  "split": false,\n  "modelfile_text": "FROM ./Fake-Q4_K_M.gguf\\nPARAMETER num_ctx 65536\\n",\n  "status": "archived"\n}\n' "$dir"
+EOF
+chmod +x "$KBIN/kryptos"
+KLOG="$TMP/kryptos-args.log"
+KA="$TMP/karchive"
+
+# archive delegates to kryptos install-gguf --no-create with mapped options
+if ! out=$(PATH="$KBIN:$MOCK:$PATH" FAKE_KRYPTOS_LOG="$KLOG" "$SCRIPT" archive hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M \
+    --archive "$KA" --name custom:name --num-ctx 32768 2>&1); then
+  printf '%s\n' "$out" >&2; fail "K1: archive with fake kryptos failed"
+fi
+printf '%s\n' "$out" | grep -q 'engine: kryptos install-gguf' || fail "K1: delegation not announced"
+for want in hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M --archive-dir "$KA" --num-ctx 32768 --no-create --json --name custom:name; do
+  grep -qxF -- "$want" "$KLOG" || fail "K1: kryptos args missing: $want"
+done
+[[ -f "$KA/unsloth/Qwen3.6-35B-A3B-GGUF/SHA256SUMS" ]] || fail "K1: archive not written by kryptos"
+printf 'K1 ok: archive delegates to kryptos install-gguf with mapped options\n'
+
+# pull delegates the archive step, then runs ollama create here
+: >"$TMP/ollama-create.log"
+if ! out=$(PATH="$KBIN:$MOCK:$PATH" FAKE_KRYPTOS_LOG="$KLOG" "$SCRIPT" pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M \
+    --archive "$KA" --force 2>&1); then
+  printf '%s\n' "$out" >&2; fail "K2: pull with fake kryptos failed"
+fi
+printf '%s\n' "$out" | grep -q 'engine: kryptos install-gguf' || fail "K2: delegation not announced"
+printf '%s\n' "$out" | grep -q 'ollama-create: fake:q4_k_m' || fail "K2: ollama create not run for the kryptos name"
+printf 'K2 ok: pull delegates archive to kryptos, then ollama create\n'
+
+# --dry-run is passed through
+PATH="$KBIN:$MOCK:$PATH" FAKE_KRYPTOS_LOG="$KLOG" "$SCRIPT" archive hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M \
+  --archive "$TMP/kdry" --dry-run >/dev/null 2>&1 || fail "K3: dry-run with fake kryptos failed"
+grep -qxF -- '--dry-run' "$KLOG" || fail "K3: --dry-run not passed to kryptos"
+[[ ! -e "$TMP/kdry" ]] || fail "K3: dry-run wrote the archive"
+printf 'K3 ok: --dry-run delegated and writes nothing\n'
+
+# MODEL_INSTALL_ENGINE=builtin ignores kryptos
+out=$(PATH="$KBIN:$MOCK:$PATH" FAKE_KRYPTOS_LOG="$KLOG" MODEL_INSTALL_ENGINE=builtin "$SCRIPT" archive \
+  hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M --archive "$TMP/kbuiltin" 2>&1) || { printf '%s\n' "$out" >&2; fail "K4: builtin engine failed"; }
+printf '%s\n' "$out" | grep -q 'engine: kryptos' && fail "K4: builtin engine still delegated"
+printf 'K4 ok: MODEL_INSTALL_ENGINE=builtin uses the built-in implementation\n'
+
+# Without kryptos: built-in implementation plus install hint
+out=$(PATH="$MOCK:$PATH" MODEL_INSTALL_ENGINE=auto "$SCRIPT" archive \
+  hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M --archive "$TMP/knok" 2>&1) || { printf '%s\n' "$out" >&2; fail "K5: fallback failed"; }
+if ! PATH="$KBIN:$PATH" command -v kryptos >/dev/null || ! command -v kryptos >/dev/null 2>&1; then
+  printf '%s\n' "$out" | grep -q 'kryptos not found: using the built-in' || fail "K5: missing install hint"
+  printf '%s\n' "$out" | grep -q 'BuboTheWise/Kryptos' || fail "K5: hint lacks the Kryptos install source"
+fi
+printf 'K5 ok: without kryptos the built-in implementation runs with an install hint\n'
+
+# MODEL_INSTALL_ENGINE=kryptos without kryptos stops with the hint
+if ! command -v kryptos >/dev/null 2>&1; then
+  if out=$(PATH="$MOCK:$PATH" MODEL_INSTALL_ENGINE=kryptos "$SCRIPT" archive \
+      hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M --archive "$TMP/kreq" 2>&1); then
+    fail "K6: MODEL_INSTALL_ENGINE=kryptos succeeded without kryptos"
+  fi
+  printf '%s\n' "$out" | grep -q 'pip install git+https://github.com/BuboTheWise/Kryptos' || fail "K6: missing install hint"
+  printf 'K6 ok: MODEL_INSTALL_ENGINE=kryptos without kryptos stops with the install hint\n'
+fi
 
 # --- MI-8: acceptance 14 — standalone copy, zero repo context ---
 # This top-level pass exercised the in-repo copy. Copy ONLY the script

@@ -27,6 +27,14 @@ Speeds on a Pithos unit have not been recorded yet. Run [`tools/ollama-bench.sh`
 
 [`tools/model-install.sh`](../tools/model-install.sh) is `ollama pull` for Hugging Face. It keeps the published files on disk so a later load does not need the registry, and so a machine that cannot run the quant can still carry it to one that can. Spec: [Model install (with built-in archive)](specs/model-install.md).
 
+[Kryptos](https://github.com/BuboTheWise/Kryptos) is the canonical model-lifecycle tool for the Pithos ecosystem. When base `kryptos` is installed (Pithos nodes install it from the ecosystem manifest, base install only, no PyTorch/ML deps), `tools/model-install.sh pull` and `archive` delegate the download, `SHA256SUMS` and `Modelfile` steps to `kryptos install-gguf`, which uses the same refs, archive layout, `SHA256SUMS` format and `Modelfile` defaults (`PARAMETER num_ctx 65536`). The Pithos checks around it (busy box, name clash, `ollama create`, `--test`, `--smoke-test`) stay in `tools/model-install.sh`. Without `kryptos`, the script uses its built-in implementation and prints how to install Kryptos. `kryptos install-gguf` can also be run directly, including on a local `.gguf` file:
+
+```bash
+kryptos install-gguf hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M        # archive + SHA256SUMS + Modelfile + ollama create
+kryptos install-gguf hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M --no-create   # archive only
+MODEL_INSTALL_ENGINE=builtin tools/model-install.sh pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
+```
+
 The archive root defaults to `~/models/archive` (`PITHOS_MODEL_ARCHIVE` or `--archive` to put it on another disk). Layout is `<org>/<repo>/` with the files as published, `SHA256SUMS`, and a `Modelfile`. A copied folder is enough: from that directory, `ollama create <name> -f Modelfile` needs no script and no network. The Modelfile uses a relative `FROM ./<file>.gguf`. Split quants are merged with `llama-gguf-split` when that tool is installed; otherwise the Modelfile says the shards still have to be merged. Qwen4 gets `RENDERER qwen4` and `PARSER qwen4`. Other families keep Ollama's defaults. `num_ctx` defaults to 65536.
 
 Sharing is copying the folder (rsync or a USB disk). The recipient runs `sha256sum -c SHA256SUMS`. Re-distribution has to follow the model's license. Most GGUFs here are Apache-2.0 or MIT. Some are not. The script saves `README.md` and `LICENSE` (when the repo published them) over the same plain-HTTPS download, so the terms sit next to the weights.
@@ -149,7 +157,7 @@ These models analyze output from Suricata, Zeek, CrowdSec, Wazuh, nmap and OpenV
 
 Models get pulled, gated, relicensed or renamed. Hosting sites change their terms. A Pithos box should keep working, and keep its ability to **re-share**, even if the original download disappears.
 
-A Pithos unit is a library and a courier, not only a runner. Archive models the box cannot run (a Q4 or Q6 35B, or anything larger) so a stronger offline machine can load them later with no internet. [`tools/model-install.sh`](../tools/model-install.sh) stores each repo as plain files under `~/models/archive/<org>/<repo>/` (or any directory you pass). Copy that folder to share it.
+A Pithos unit is a library and a courier, not only a runner. Archive models the box cannot run (a Q4 or Q6 35B, or anything larger) so a stronger offline machine can load them later with no internet. [`tools/model-install.sh`](../tools/model-install.sh) (delegating to `kryptos install-gguf` when Kryptos is installed) stores each repo as plain files under `~/models/archive/<org>/<repo>/` (or any directory you pass). Copy that folder to share it.
 
 **For each archived model, keep:**
 

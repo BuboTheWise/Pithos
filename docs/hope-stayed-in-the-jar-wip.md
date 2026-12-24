@@ -4,7 +4,7 @@
 
 A response to ["Working as Intended (Official Original)"](https://www.youtube.com/watch?v=Z6_ENp_fO_Y) by [Telosapien](https://www.youtube.com/@telosapien). Please watch and support the original.
 
-Listen to the work-in-progress rough draft: [hope-stayed-in-the-jar-wip.mp3](../assets/audio/hope-stayed-in-the-jar-wip.mp3) (dark techno-synth, 126 BPM, D minor).
+Listen to the work-in-progress rough draft: [hope-stayed-in-the-jar.mp3](../assets/audio/hope-stayed-in-the-jar.mp3) (dark techno-synth, 126 BPM, D minor).
 
 ### Verse 1
 *Answers: the original warns that a friendly AI voice is not a person and has no awareness.*

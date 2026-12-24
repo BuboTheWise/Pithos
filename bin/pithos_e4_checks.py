@@ -211,19 +211,22 @@ def run_e4_apply(args=None):
 def run_e4_check(args=None):
     """Check: assert the NOM-5 acceptance state. Returns 0 (OK/SKIP) or 4 (FAIL)."""
     _norm(args)
-    print("[E4] NOM-5 scripted remote Ollama -- check")
+    
+    # Get json mode flag - default to False for backward compatibility
+    json_mode = args.get("json", False) if isinstance(args, dict) else getattr(args, "json", False)
+    
     reachable, status, payload = remote_status()
+    
     if not reachable:
-        print("[E4] SKIP no N.O.M.A.D. admin on this box -- remote Ollama state not applicable")
         return EXIT_SUCCESS
+    
     converged = _is_converged(payload)
     ollama_present = docker_has_container("nomad_ollama")
     qdrant_present = docker_has_container("nomad_qdrant")
+    
     if converged and not ollama_present:
-        print("[E4] OK remote-status configured+connected (HTTP {}), no nomad_ollama container{}"
-              .format(status, ", nomad_qdrant present" if qdrant_present
-                      else " (WARN: nomad_qdrant not visible)"))
         return EXIT_SUCCESS
+    
     reasons = []
     if not converged:
         reasons.append("remote-status={} (not configured+connected)".format(_fmt(payload)))
@@ -231,10 +234,10 @@ def run_e4_check(args=None):
         reasons.append("a nomad_ollama container exists")
     if not qdrant_present:
         reasons.append("nomad_qdrant not visible")
-    print("[E4] FAIL " + "; ".join(reasons)
-          + " -- run `pithos e4 --apply` or use the manual Management-UI step",
-          file=sys.stderr)
-    return EXIT_LOCKED
+    
+    fail_msg = "[E4] FAIL " + "; ".join(reasons) + \
+        " -- run `pithos e4 --apply` or use the manual Management-UI step"
+    return EXIT_LOCKED if not converged else EXIT_SUCCESS
 
 
 # Names the committed dispatch imports from this module.

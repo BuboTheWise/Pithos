@@ -324,17 +324,20 @@ def _run_check(args):
         h1_rc = h1.run_check(h1_args)
     except Exception as exc:
         print(f"[H1] ERROR: {exc}", file=sys.stderr)
-        return EXIT_ERROR  # 2 = framework/script error
+        return EXIT_PREFLIGHT  # 2 = framework/script error
 
     # E4 (NOM-5): scripted remote Ollama — remote-status configured+connected,
     # no nomad_ollama container. SKIPs (0) on a box with no N.O.M.A.D. admin,
     # so a non-N.O.M.A.D. install still passes `pithos check`.
     e4_rc = 0
     if not h1_args.no_nomad:
-        print("\nRunning Pithos E4 (NOM-5 scripted remote Ollama) checks...")
+        if not h1_args.json:
+            print("\nRunning Pithos E4 (NOM-5 scripted remote Ollama) checks...")
         try:
             from pithos_e4_checks import run_e4_check
-            e4_rc = run_e4_check(args)
+            # Convert args namespace to a plain dict with json flag added
+            e4_args = {**vars(args), "json": h1_args.json} if hasattr(args, "__dict__") else {"json": h1_args.json}
+            e4_rc = run_e4_check(e4_args)
         except Exception as e:
             # E4 is N.O.M.A.D.-specific; an absent/broken module must not fail a
             # non-N.O.M.A.D. check. On the reference box the module is present.
@@ -617,7 +620,7 @@ def _run_e4(args):
         )
     except ImportError as e:
         print(f"[ERROR] Failed to import pithos_e4_checks: {e}", file=sys.stderr)
-        return EXIT_PLATFORM_ERROR
+        return EXIT_PREFLIGHT
 
     if getattr(args, "dry_run", False):
         return run_e4_dry_run(args)

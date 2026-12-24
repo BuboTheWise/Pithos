@@ -273,6 +273,13 @@ Sources were checked on 2026-11-30. Numbers are community measurements on other 
 | 40 | `BuboTheWise/Aedifico` | no | Edification skill and autonomous dev-team rules | — |
 | 50 | `BuboTheWise/Polygraph` | no | Local LLM verification battery | — |
 | 60 | `BuboTheWise/Pinax` | no | Local-first physical Hermes companion specs and firmware | — |
+| 70 | [`BuboTheWise/Kryptos`](https://github.com/BuboTheWise/Kryptos) | no | Canonical model-lifecycle tool: Hugging Face search/pull, GGUF archive with `SHA256SUMS`, Ollama `Modelfile` generation and import (`kryptos install-gguf`), plus abliteration, quantization and verification | — |
+
+**Kryptos (model lifecycle).** `BuboTheWise/Kryptos` is the canonical model-lifecycle dependency of Pithos. On Pithos / BC-250 nodes it is installed as the **base install only** (`pip install .`: `pyyaml` + `huggingface_hub`; zero PyTorch, CUDA, ROCm or `transformers`), which provides `kryptos search`, `kryptos pull` and `kryptos install-gguf`. The ML extra (`pip install '.[ml]'`, adding PyTorch and `transformers`) is optional and only for GPU forging workstations that abliterate, quantize or verify models; it is never installed by a default Pithos node install. `kryptos install-gguf` follows the [model-install](specs/model-install.md) conventions (`hf.co/<org>/<repo>:<quant>` refs, split GGUF sets, `~/models/archive/<org>/<repo>/`, `SHA256SUMS`, `Modelfile` with `PARAMETER num_ctx 65536`, optional `mmproj` projector). Its manifest line is `python=yes` with no ML extra:
+
+```text
+name=Kryptos url=https://github.com/BuboTheWise/Kryptos required=no order=70 python=yes
+```
 
 Example `repos.conf` line:
 

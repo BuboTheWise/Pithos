@@ -18,10 +18,10 @@ A *pithos* is the large Greek storage jar from the story usually told as "Pandor
 
 Pithos is one practical, open-hardware part of the answer to exactly that warning. It puts the model, the library, and the keys on hardware you own and can inspect, audit, and repair, so nobody else gets to hold the leash. It is built to be copied, shared, and improved by the people who use it, and to help neighbors stand on their own feet together.
 
-**Work-in-progress response:** "Hope Stayed in the Jar", a rough-draft answer song in dark techno-synth, sung in the voice of the hope that stayed in the jar.
+**Answer song — "Hope Stayed in the Jar":** It doesn't argue with Telosapien's warning—it agrees with it, then answers it with dark hope: people who hold their own keys, keep their own knowledge, and stand together with their neighbors.
 
-- Listen: [hope-stayed-in-the-jar-wip.mp3](assets/audio/hope-stayed-in-the-jar-wip.mp3)
-- Lyrics (work in progress): [docs/hope-stayed-in-the-jar-wip.md](docs/hope-stayed-in-the-jar-wip.md)
+- Listen: [hope-stayed-in-the-jar.mp3](assets/audio/hope-stayed-in-the-jar.mp3)
+- Lyrics: [docs/hope-stayed-in-the-jar-wip.md](docs/hope-stayed-in-the-jar-wip.md)
 
 ## Mission
 

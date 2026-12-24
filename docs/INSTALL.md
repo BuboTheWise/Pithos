@@ -369,6 +369,32 @@ docker ps                                            # nomad_* up, no running no
 
 ---
 
+## Install via Hermes (`pithos-install` skill)
+
+Prefer to let a local Hermes agent drive the install? The repo ships an idempotent
+installer skill. Copy it from this repo into your Hermes skills directory, then ask
+Hermes to "install pithos".
+
+```bash
+mkdir -p ~/.hermes/skills/pithos-install
+cp /home/<user>/Pithos/skills/pithos-install/SKILL.md ~/.hermes/skills/pithos-install/SKILL.md
+```
+
+The skill lives at `~/.hermes/skills/pithos-install/SKILL.md` (resolved from
+`$HERMES_HOME/skills/`). It will:
+
+- Bootstrap the pithos CLI if missing (`cp ${PITHOS_REPO_PATH:-/home/<user>/Pithos}/bin/pithos /usr/local/bin/pithos`)
+- Verify passwordless sudo before proceeding
+- Run `sudo -n pithos install --no-hermes --yes`, logging to `/var/log/pithos/`
+- Handle every exit code (0 converged, 2 preflight fail, 3 reboot required, 4 locked, 1-9 usage, 10 dry-run, 20-29 phase failures)
+- On success, run `pithos check --json` to verify idempotency and final state
+- Never modify `~/.hermes/hermes-agent`
+
+Full contract and usage: [Hermes pithos-install Skill Spec](specs/hermes-install-skill.md).
+
+---
+
+
 ## Toggle headless / gui
 
 ```fish

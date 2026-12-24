@@ -73,6 +73,7 @@ Keep the bootable hybrid ISO payload compact; keep models and optional N.O.M.A.D
 - **128 GB USB (Full — expanded models + knowledge library):** Everything in the 64 GB tier plus room for a second/headless model (e.g., 35B-A3B MoE at 11.5 GB or coding/vision alternates) and large Kiwix archives (such as full English Wikipedia without images ~55 GB, plus medical/engineering ZIMs). When the optional `kiwix/` pack exceeds remaining SSD headroom on a 128 GB SSD, the installer copies only what fits (or lets N.O.M.A.D. mount large ZIMs directly from the USB).
 - *(A 32 GB stick remains viable as a minimal models-only fallback with no Kiwix ZIMs and only the starter 9B + embedder pack.)*
 - `PITHOS-MODELS` can be rewritten independently (copy other models or ZIM files onto it) without rebuilding the boot image. The installer finds partitions **by label**, never by device name.
+- Optional music-creation model checkpoints for the planned opt-in local music-creation feature module ([BACKLOG](../BACKLOG.md) item 57, deferred until the standalone tooling matures) can ride on the swappable `PITHOS-MODELS` partition, for example on 128 GB USB sticks, without bloating the default 64 GB image.
 
 ---
 

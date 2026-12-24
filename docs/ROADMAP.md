@@ -22,6 +22,10 @@ Deferred specifications live in [docs/specs/](specs/):
 | [PEER-DISCOVERY-SPEC](specs/PEER-DISCOVERY-SPEC.md) | Zero-config Ethernet peer discovery on a dumb switch: link-local addressing, Avahi `_pithos-node._tcp` advert, `pithos peers`; [BACKLOG](BACKLOG.md) item 53 | Deferred until single-box M1 bringup works (post-M1) |
 | [PITHOS-MESH-TRUST-SPEC](specs/PITHOS-MESH-TRUST-SPEC.md) | Zero-trust Pithos-to-Pithos comms with frictionless opt-in bonding (SAS code or group trust key), Reticulum as the identity/control-plane backbone across Ethernet, Wi-Fi, LoRa and radio, authenticated IP data plane, and conceptual voluntary compute pooling; [BACKLOG](BACKLOG.md) item 54 | Deferred (Phase 2+), after single-box M1 bringup and v1 peer discovery (#137) |
 
+### Future empowerment modules
+
+- **Optional local music creation** (deferred, post-M1; [BACKLOG](BACKLOG.md) item 57). Being able to create music is also empowering, so once the standalone local music-creation tooling is mature it will be rolled directly into Pithos as an opt-in feature module (`pithos install --with-music`) alongside local AI and offline knowledge. It stays off by default and does not block M1 (#126, #115). Optional music-creation model checkpoints can ride on the swappable `PITHOS-MODELS` partition of the offline USB ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) §2.2).
+
 ## Hardware testing
 
 |  | Item | Notes | Status |

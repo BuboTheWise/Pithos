@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1250" viewBox="0 0 2400 1250" font-family="Inter, Liberation Sans, Arial, sans-serif">
+<defs>
+<marker id="mD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#38bdf8"/></marker>
+<marker id="mDS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#38bdf8"/></marker>
+<marker id="mA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f59e0b"/></marker>
+<marker id="mAS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#f59e0b"/></marker>
+<marker id="mC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#22d3ee"/></marker>
+<marker id="mCS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#22d3ee"/></marker>
+<marker id="mE" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#34d399"/></marker>
+<marker id="mES" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#34d399"/></marker>
+<marker id="mV" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#a78bfa"/></marker>
+<marker id="mVS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#a78bfa"/></marker>
+<marker id="mI" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e2e8f0"/></marker>
+<marker id="mIS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#e2e8f0"/></marker>
+<marker id="mO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fdba74"/></marker>
+<marker id="mOS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#fdba74"/></marker>
+<marker id="mR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fb7185"/></marker>
+<marker id="mRS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#fb7185"/></marker>
+</defs>
+<rect x="0.0" y="0.0" width="2400.0" height="1250.0" rx="0" fill="#0f172a" stroke="none" stroke-width="0"/>
+<text x="1200.0" y="58.0" font-size="44" fill="#e2e8f0" text-anchor="middle" font-weight="800" letter-spacing="2">ELPIS — PITHOS LiFePO4 SOLAR POWER CASE</text>
+<text x="1200.0" y="94.0" font-size="24" fill="#94a3b8" text-anchor="middle" font-weight="500">Preliminary internal bay layout and recessed bezel / port plate</text>
+<rect x="300.0" y="110.0" width="1800.0" height="50.0" rx="8" fill="#3b2a07" stroke="#f59e0b" stroke-width="2"/>
+<text x="1200.0" y="143.0" font-size="25" fill="#fcd34d" text-anchor="middle" font-weight="700" letter-spacing="0.5">PRELIMINARY TO-SCALE LAYOUT (564 × 437 mm INTERIOR) — VERIFY KOAH 25×20×12 BASE/LID SPLIT BEFORE CUTTING</text>
+<text x="573.0" y="206.0" font-size="28" fill="#e2e8f0" text-anchor="middle" font-weight="800" letter-spacing="1">VIEW 1 — TOP-DOWN INTERNAL BAY LAYOUT</text>
+<text x="573.0" y="234.0" font-size="19" fill="#94a3b8" text-anchor="middle" font-weight="500">Koah 25 × 20 × 12 wheeled · interior 564 × 437 × 274 mm · port plate removed · rounded interior corners</text>
+<rect x="150.0" y="286.0" width="846.0" height="655.5" rx="45.0" fill="#0b1324" stroke="#cbd5e1" stroke-width="3.5"/>
+<rect x="156.0" y="292.0" width="834.0" height="643.5" rx="39.0" fill="none" stroke="#334155" stroke-width="1.2"/>
+<line x1="225.0" y1="296.0" x2="225.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="300.0" y1="296.0" x2="300.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="375.0" y1="296.0" x2="375.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="450.0" y1="296.0" x2="450.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="525.0" y1="296.0" x2="525.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="600.0" y1="296.0" x2="600.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="675.0" y1="296.0" x2="675.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="750.0" y1="296.0" x2="750.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="825.0" y1="296.0" x2="825.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="900.0" y1="296.0" x2="900.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="975.0" y1="296.0" x2="975.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="361.0" x2="986.0" y2="361.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="436.0" x2="986.0" y2="436.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="511.0" x2="986.0" y2="511.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="586.0" x2="986.0" y2="586.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="661.0" x2="986.0" y2="661.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="736.0" x2="986.0" y2="736.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="811.0" x2="986.0" y2="811.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="160.0" y1="886.0" x2="986.0" y2="886.0" stroke="#1b2942" stroke-width="1"/>
+<rect x="778.5" y="286.0" width="217.5" height="655.5" rx="0" fill="#0a2533" stroke="none" stroke-width="0" opacity="0.62"/>
+<line x1="778.5" y1="298.0" x2="778.5" y2="929.5" stroke="#22d3ee" stroke-width="2" stroke-dasharray="10 7"/>
+<rect x="162.0" y="295.0" width="600.0" height="345.0" rx="6" fill="#3b2a0a" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="12 7"/>
+<text x="462.0" y="325.0" font-size="18" fill="#fcd34d" text-anchor="middle" font-weight="600">INVERTER BAY — clearance footprint ~400 × 230 mm (plug + DC terminals)</text>
+<rect x="233.2" y="305.5" width="457.5" height="324.0" rx="8" fill="#5a3d0a" stroke="#f59e0b" stroke-width="2.5"/>
+<text x="462.0" y="392.5" font-size="25" fill="#fde68a" text-anchor="middle" font-weight="800">VICTRON PHOENIX 12/800</text>
+<text x="462.0" y="431.5" font-size="18" fill="#fde68a" text-anchor="middle" font-weight="500">inverter body 305 × 216 mm (top view) · height ~105 mm</text>
+<rect x="245.2" y="479.5" width="66.0" height="93.0" rx="4" fill="#3a2a0c" stroke="#fcd34d" stroke-width="1.5"/>
+<text x="278.2" y="520.0" font-size="16" fill="#fde68a" text-anchor="middle" font-weight="700">DC</text>
+<text x="278.2" y="548.5" font-size="14" fill="#fde68a" text-anchor="middle" font-weight="700">TERM.</text>
+<rect x="612.8" y="479.5" width="66.0" height="93.0" rx="4" fill="#3a2a0c" stroke="#fcd34d" stroke-width="1.5"/>
+<text x="645.8" y="520.0" font-size="16" fill="#fde68a" text-anchor="middle" font-weight="700">AC</text>
+<text x="645.8" y="548.5" font-size="14" fill="#fde68a" text-anchor="middle" font-weight="700">OUT</text>
+<line x1="329.2" y1="500.5" x2="593.2" y2="500.5" stroke="#fdba74" stroke-width="3.5" marker-end="url(#mO)"/>
+<line x1="329.2" y1="560.5" x2="593.2" y2="560.5" stroke="#fdba74" stroke-width="3.5" marker-end="url(#mO)"/>
+<text x="462.0" y="473.5" font-size="16" fill="#fdba74" text-anchor="middle" font-weight="700">AIRFLOW   intake → exhaust</text>
+<rect x="150.0" y="649.0" width="628.5" height="15.0" rx="0" fill="#64748b" stroke="#e2e8f0" stroke-width="1.5"/>
+<text x="600.0" y="644.5" font-size="14" fill="#38bdf8" text-anchor="middle" font-weight="700">10 mm baffle</text>
+<rect x="153.0" y="673.0" width="343.5" height="207.0" rx="10" fill="#0b3327" stroke="#34d399" stroke-width="2.5"/>
+<text x="324.0" y="754.0" font-size="22" fill="#a7f3d0" text-anchor="middle" font-weight="800">LiTime 12 V 100 Ah</text>
+<text x="324.0" y="793.0" font-size="18" fill="#a7f3d0" text-anchor="middle" font-weight="600">Xtra-Mini · UPRIGHT</text>
+<text x="324.0" y="832.0" font-size="16" fill="#a7f3d0" text-anchor="middle" font-weight="500">229 × 138 mm · height 208 mm</text>
+<circle cx="195.0" cy="703.0" r="10.0" fill="#064e3b" stroke="#34d399" stroke-width="2"/>
+<text x="195.0" y="712.0" font-size="16" fill="#a7f3d0" text-anchor="middle" font-weight="800">+</text>
+<circle cx="454.5" cy="703.0" r="10.0" fill="#064e3b" stroke="#34d399" stroke-width="2"/>
+<text x="454.5" y="712.0" font-size="16" fill="#a7f3d0" text-anchor="middle" font-weight="800">−</text>
+<rect x="498.0" y="679.0" width="279.0" height="195.0" rx="6" fill="#0b3327" stroke="#34d399" stroke-width="2.5"/>
+<text x="637.5" y="736.0" font-size="18" fill="#a7f3d0" text-anchor="middle" font-weight="800">VICTRON</text>
+<text x="637.5" y="769.0" font-size="18" fill="#a7f3d0" text-anchor="middle" font-weight="800">SMARTSOLAR</text>
+<text x="637.5" y="802.0" font-size="18" fill="#a7f3d0" text-anchor="middle" font-weight="800">MPPT 100/30</text>
+<text x="637.5" y="838.0" font-size="15" fill="#a7f3d0" text-anchor="middle" font-weight="500">186 × 130 mm · h 70 mm</text>
+<rect x="784.5" y="295.0" width="111.6" height="235.0" rx="5" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<circle cx="840.3" cy="334.2" r="12.0" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+<text x="840.3" y="339.2" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">c1</text>
+<circle cx="840.3" cy="412.5" r="12.0" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+<text x="840.3" y="417.5" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">c2</text>
+<circle cx="840.3" cy="490.9" r="12.0" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+<text x="840.3" y="495.9" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">c3</text>
+<text x="907.5" y="328.0" font-size="16" fill="#a5f3fc" text-anchor="start" font-weight="800">BLUE SEA 5194</text>
+<text x="907.5" y="358.0" font-size="14" fill="#a5f3fc" text-anchor="start" font-weight="500">independent</text>
+<text x="907.5" y="394.0" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="500">c1 BATTERY</text>
+<text x="907.5" y="421.0" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="500">c2 SYSTEM</text>
+<text x="907.5" y="448.0" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="500">c3 LINK B</text>
+<rect x="784.5" y="541.0" width="111.6" height="235.0" rx="5" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<circle cx="840.3" cy="580.2" r="12.0" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+<text x="840.3" y="585.2" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">o1</text>
+<circle cx="840.3" cy="658.5" r="12.0" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+<text x="840.3" y="663.5" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">o2</text>
+<circle cx="840.3" cy="736.9" r="12.0" fill="#0f172a" stroke="#22d3ee" stroke-width="2"/>
+<text x="840.3" y="741.9" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">o3</text>
+<text x="907.5" y="574.0" font-size="16" fill="#a5f3fc" text-anchor="start" font-weight="800">BLUE SEA 5196</text>
+<text x="907.5" y="604.0" font-size="14" fill="#67e8f9" text-anchor="start" font-weight="700">+ JUNCTION</text>
+<text x="907.5" y="637.0" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="500">o1 INVERTER</text>
+<text x="907.5" y="664.0" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="500">o2 SAFETYHUB</text>
+<text x="907.5" y="691.0" font-size="14" fill="#e2e8f0" text-anchor="start" font-weight="500">o3 LINK A</text>
+<rect x="790.5" y="787.0" width="193.5" height="150.0" rx="5" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<text x="886.5" y="850.0" font-size="15" fill="#a5f3fc" text-anchor="middle" font-weight="800">SAFETYHUB 150</text>
+<text x="886.5" y="883.0" font-size="14" fill="#a5f3fc" text-anchor="middle" font-weight="500">BLUE SEA 7748</text>
+<rect x="505.5" y="880.0" width="180.0" height="57.0" rx="4" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2"/>
+<text x="595.5" y="916.0" font-size="13" fill="#a5f3fc" text-anchor="middle" font-weight="700">SMARTSHUNT 500 A</text>
+<rect x="162.0" y="886.0" width="223.5" height="51.0" rx="4" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2"/>
+<text x="273.0" y="919.0" font-size="13" fill="#a5f3fc" text-anchor="middle" font-weight="700">BLUE SEA 2128 · − BUS</text>
+<line x1="150.0" y1="266.0" x2="996.0" y2="266.0" stroke="#38bdf8" stroke-width="1.8" marker-start="url(#mDS)" marker-end="url(#mD)"/>
+<line x1="150.0" y1="286.0" x2="150.0" y2="258.0" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="996.0" y1="286.0" x2="996.0" y2="258.0" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="573.0" y="257.0" font-size="20" fill="#38bdf8" text-anchor="middle" font-weight="600">564 mm</text>
+<line x1="124.0" y1="286.0" x2="124.0" y2="941.5" stroke="#38bdf8" stroke-width="1.8" marker-start="url(#mDS)" marker-end="url(#mD)"/>
+<line x1="150.0" y1="286.0" x2="116.0" y2="286.0" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="150.0" y1="941.5" x2="116.0" y2="941.5" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="114.0" y="613.8" font-size="20" fill="#38bdf8" text-anchor="middle" font-weight="600" transform="rotate(-90 114.0 613.8)">437 mm</text>
+<line x1="162.0" y1="969.5" x2="762.0" y2="969.5" stroke="#38bdf8" stroke-width="1.8" marker-start="url(#mDS)" marker-end="url(#mD)"/>
+<line x1="162.0" y1="941.5" x2="162.0" y2="977.5" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="762.0" y1="941.5" x2="762.0" y2="977.5" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="462.0" y="991.5" font-size="18" fill="#38bdf8" text-anchor="middle" font-weight="600">~400 mm</text>
+<line x1="778.5" y1="969.5" x2="996.0" y2="969.5" stroke="#38bdf8" stroke-width="1.8" marker-start="url(#mDS)" marker-end="url(#mD)"/>
+<line x1="778.5" y1="941.5" x2="778.5" y2="977.5" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="996.0" y1="941.5" x2="996.0" y2="977.5" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="887.2" y="991.5" font-size="18" fill="#38bdf8" text-anchor="middle" font-weight="600">~145 mm</text>
+<text x="1823.0" y="206.0" font-size="28" fill="#e2e8f0" text-anchor="middle" font-weight="800" letter-spacing="1">VIEW 2 — INTERNAL RECESSED BEZEL / PORT PLATE</text>
+<text x="1823.0" y="234.0" font-size="19" fill="#94a3b8" text-anchor="middle" font-weight="500">564 × 437 mm plate at ~225 mm depth · lid open whenever the case runs</text>
+<rect x="1400.0" y="286.0" width="846.0" height="655.5" rx="45.0" fill="#0b1324" stroke="#cbd5e1" stroke-width="3.5"/>
+<rect x="1406.0" y="292.0" width="834.0" height="643.5" rx="39.0" fill="none" stroke="#334155" stroke-width="1.2"/>
+<line x1="1475.0" y1="296.0" x2="1475.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="1550.0" y1="296.0" x2="1550.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="1625.0" y1="296.0" x2="1625.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="1700.0" y1="296.0" x2="1700.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="1775.0" y1="296.0" x2="1775.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="1850.0" y1="296.0" x2="1850.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="1925.0" y1="296.0" x2="1925.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="2000.0" y1="296.0" x2="2000.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="2075.0" y1="296.0" x2="2075.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="2150.0" y1="296.0" x2="2150.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="2225.0" y1="296.0" x2="2225.0" y2="931.5" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="361.0" x2="2236.0" y2="361.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="436.0" x2="2236.0" y2="436.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="511.0" x2="2236.0" y2="511.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="586.0" x2="2236.0" y2="586.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="661.0" x2="2236.0" y2="661.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="736.0" x2="2236.0" y2="736.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="811.0" x2="2236.0" y2="811.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="1410.0" y1="886.0" x2="2236.0" y2="886.0" stroke="#1b2942" stroke-width="1"/>
+<line x1="2028.5" y1="298.0" x2="2028.5" y2="929.5" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="10 7"/>
+<line x1="1412.0" y1="656.5" x2="2028.5" y2="656.5" stroke="#64748b" stroke-width="1.5" stroke-dasharray="8 6"/>
+<rect x="1499.0" y="385.0" width="138.0" height="138.0" rx="6" fill="#1e293b" stroke="#fdba74" stroke-width="2.2"/>
+<circle cx="1568.0" cy="454.0" r="60.0" fill="none" stroke="#fdba74" stroke-width="1.6"/>
+<circle cx="1568.0" cy="454.0" r="16.5" fill="#0f172a" stroke="#fdba74" stroke-width="2"/>
+<text x="1568.0" y="460.0" font-size="15" fill="#e2e8f0" text-anchor="middle" font-weight="800">FAN 1</text>
+<text x="1568.0" y="545.0" font-size="15" fill="#fdba74" text-anchor="middle" font-weight="700">INTAKE</text>
+<rect x="1781.0" y="385.0" width="138.0" height="138.0" rx="6" fill="#1e293b" stroke="#fdba74" stroke-width="2.2"/>
+<circle cx="1850.0" cy="454.0" r="60.0" fill="none" stroke="#fdba74" stroke-width="1.6"/>
+<circle cx="1850.0" cy="454.0" r="16.5" fill="#0f172a" stroke="#fdba74" stroke-width="2"/>
+<text x="1850.0" y="460.0" font-size="15" fill="#e2e8f0" text-anchor="middle" font-weight="800">FAN 2</text>
+<text x="1850.0" y="545.0" font-size="15" fill="#fdba74" text-anchor="middle" font-weight="700">EXHAUST</text>
+<line x1="1646.0" y1="454.0" x2="1772.0" y2="454.0" stroke="#fdba74" stroke-width="3.5" marker-end="url(#mO)"/>
+<text x="1709.0" y="349.0" font-size="16" fill="#fdba74" text-anchor="middle" font-weight="800">2× 92 mm NOCTUA NF-A9 · PUSH-PULL</text>
+<text x="1709.0" y="580.0" font-size="15" fill="#fdba74" text-anchor="middle" font-weight="500">over inverter bay</text>
+<rect x="2072.0" y="322.0" width="121.5" height="96.0" rx="6" fill="#251c45" stroke="#a78bfa" stroke-width="2.4"/>
+<text x="2132.8" y="379.0" font-size="16" fill="#ddd6fe" text-anchor="middle" font-weight="800">LINK A</text>
+<rect x="2072.0" y="442.0" width="121.5" height="96.0" rx="6" fill="#251c45" stroke="#a78bfa" stroke-width="2.4"/>
+<text x="2132.8" y="499.0" font-size="16" fill="#ddd6fe" text-anchor="middle" font-weight="800">LINK B</text>
+<text x="2132.0" y="571.0" font-size="13" fill="#ddd6fe" text-anchor="middle" font-weight="700">PARALLEL LINK</text>
+<text x="2132.0" y="598.0" font-size="13" fill="#ddd6fe" text-anchor="middle" font-weight="700">MAX 4 CASES</text>
+<text x="2132.0" y="625.0" font-size="13" fill="#ddd6fe" text-anchor="middle" font-weight="700">125 A FUSED</text>
+<circle cx="1487.0" cy="781.0" r="49.5" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.5"/>
+<circle cx="1487.0" cy="781.0" r="31.5" fill="#0f172a" stroke="#22d3ee" stroke-width="1.6"/>
+<text x="1487.0" y="786.0" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="800">POWER</text>
+<text x="1487.0" y="874.0" font-size="11" fill="#fb7185" text-anchor="middle" font-weight="700">ISOLATES THIS</text>
+<text x="1487.0" y="895.0" font-size="11" fill="#fb7185" text-anchor="middle" font-weight="700">BATTERY · UNPLUG</text>
+<text x="1487.0" y="916.0" font-size="11" fill="#fb7185" text-anchor="middle" font-weight="700">LINK TO DE-ENERGIZE</text>
+<circle cx="1607.0" cy="769.0" r="19.5" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<text x="1607.0" y="724.0" font-size="13" fill="#a5f3fc" text-anchor="middle" font-weight="700">INVERTER</text>
+<rect x="1667.0" y="736.0" width="81.0" height="66.0" rx="6" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<text x="1707.5" y="774.0" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">PP45</text>
+<text x="1707.5" y="721.0" font-size="13" fill="#a5f3fc" text-anchor="middle" font-weight="700">SOLAR / AC IN</text>
+<rect x="1769.0" y="736.0" width="75.0" height="66.0" rx="6" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<rect x="1859.0" y="736.0" width="75.0" height="66.0" rx="6" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<text x="1806.5" y="774.0" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">PP45</text>
+<text x="1896.5" y="774.0" font-size="13" fill="#e2e8f0" text-anchor="middle" font-weight="700">PP45</text>
+<text x="1851.5" y="721.0" font-size="13" fill="#a5f3fc" text-anchor="middle" font-weight="700">12V OUT (×2)</text>
+<circle cx="1988.0" cy="769.0" r="24.0" fill="#0a2f3d" stroke="#22d3ee" stroke-width="2.2"/>
+<text x="1988.0" y="773.0" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="700">USB-C</text>
+<text x="1988.0" y="715.0" font-size="12" fill="#a5f3fc" text-anchor="middle" font-weight="700">USB-C PD</text>
+<text x="1988.0" y="838.0" font-size="12" fill="#a5f3fc" text-anchor="middle" font-weight="700">100 W</text>
+<rect x="2102.0" y="724.0" width="108.0" height="96.0" rx="8" fill="#3b2a0a" stroke="#f59e0b" stroke-width="2.4"/>
+<circle cx="2156.0" cy="772.0" r="30.0" fill="#3a2a0c" stroke="#f59e0b" stroke-width="2"/>
+<text x="2156.0" y="777.0" font-size="13" fill="#fde68a" text-anchor="middle" font-weight="800">AC</text>
+<text x="2156.0" y="709.0" font-size="14" fill="#fde68a" text-anchor="middle" font-weight="700">AC OUT</text>
+<text x="2156.0" y="847.0" font-size="12" fill="#fde68a" text-anchor="middle" font-weight="700">NEMA 5-15R · covered</text>
+<line x1="1400.0" y1="266.0" x2="2246.0" y2="266.0" stroke="#38bdf8" stroke-width="1.8" marker-start="url(#mDS)" marker-end="url(#mD)"/>
+<line x1="1400.0" y1="286.0" x2="1400.0" y2="258.0" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="2246.0" y1="286.0" x2="2246.0" y2="258.0" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="1823.0" y="257.0" font-size="20" fill="#38bdf8" text-anchor="middle" font-weight="600">564 mm</text>
+<line x1="2272.0" y1="286.0" x2="2272.0" y2="941.5" stroke="#38bdf8" stroke-width="1.8" marker-start="url(#mDS)" marker-end="url(#mD)"/>
+<line x1="2246.0" y1="286.0" x2="2280.0" y2="286.0" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="2246.0" y1="941.5" x2="2280.0" y2="941.5" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="2296.0" y="613.8" font-size="20" fill="#38bdf8" text-anchor="middle" font-weight="600" transform="rotate(-90 2296.0 613.8)">437 mm</text>
+</svg>

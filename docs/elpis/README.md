@@ -380,6 +380,10 @@ Wire spools are partly used, so a multi-case build shares rolls and costs less p
   - plate at about 225 mm, with cable storage above it and in the lid.
 - Measure the base/lid split before building. If the base is shallow, lay the battery on its side and turn the inverter across the case.
 
+![Elpis preliminary top-down internal bay and recessed bezel port-plate layout](elpis-layout-preliminary.png)
+
+Vector source: [elpis-layout-preliminary.svg](elpis-layout-preliminary.svg). Preliminary to-scale layout of the 564 × 437 mm interior. The ~145 mm distribution strip is drawn across the width at the right end, because a flat MPPT beside the battery only fits in that arrangement. Published footprints of the 5194, 5196, SafetyHub 150, SmartShunt and 2128 do not all fit in one 145 × 437 mm column, so the SafetyHub 150, SmartShunt and 2128 are drawn smaller than scale in that strip. Verify the Koah base/lid split before cutting.
+
 **Port plate (no 12 V input):**
 - **POWER** (Blue Sea m-Series), with the label "isolates this battery; when linked, unplug LINK to fully de-energize"
 - **INVERTER** toggle

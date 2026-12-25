@@ -33,6 +33,22 @@ EXIT_REBOOT_REQUIRED = 3
 EXIT_LOCKED = 4
 EXIT_DRY_RUN_CHANGED = 10
 EXIT_PHASE_FAILURE = 20
+EXIT_PHASE_ONE_FAILURE = 21  # Phase 1 failed (spec §Exit codes: 20 + phase number)
+
+# Phase 1a base packages that must be present on every install (issue #130 / REQ-SYS).
+# Kept in sync with docs/INSTALLER-REQUIREMENTS.md.
+BASE_PACKAGES = [
+    "vulkan-radeon",
+    "vulkan-tools",
+    "ufw",
+    "docker",
+    "docker-compose",
+    "jq",
+    "curl",
+    "git",
+    "base-devel",
+]
+
 
 
 # ---------------------------------------------------------------------------
@@ -50,6 +66,10 @@ def parse_args():
     p_install = subparsers.add_parser("install", help="Install Pithos configuration")
     p_install.add_argument("--dry-run", action="store_true",
                            help="Print what would be changed without applying")
+    p_install.add_argument("--no-system-upgrade", action="store_true",
+                           help="Skip pacman -Syu (install base packages only)")
+    p_install.add_argument("--untested-debian", action="store_true",
+                           help="Treat untested Debian as acceptable (preflight warning only)")
     p_install.add_argument("--no-acpi-fix", action="store_true",
                            help="Skip ACPI fix (SSDT tables and initramfs hook)")
     p_install.add_argument("--no-nomad-hold", action="store_true",
@@ -176,23 +196,54 @@ import pithos_lib as lib
 
 def _run_install(args):
     """Install Pithos configuration (idempotent).
-    
-    Convergent sequence per CLI-SPEC §2:
-    1. pacman -Syu --needed (detect missing deps)
-    2. ollama pull required models
-    3. hermes profile update
-    4. NUP sequence completion
+
+    Convergent sequence per CLI-SPEC §2 (phases 0-1 wired per issue #130):
+    0. Preflight — read-only checks; abort before any system change
+    1a. pacman system upgrade + base packages (--noconfirm, never prompts)
+    1b. kernel/bootloader/TTM/swap/render groups (B7, B3, B4, B5, B6 order)
+    then the phase 4/7/8 tails (ollama / hermes / NUP).
     """
     global _IN_DRY_RUN
     _IN_DRY_RUN = getattr(args, "dry_run", False)
-    
+
     step_engine = StepEngine(dry_run=_IN_DRY_RUN)
     results = []
-    
-    # Step 1: pacman -Syu --needed (detect and apply missing deps)
-    print("[INSTALL] Detecting system state...")
-    pacman_result = _run_pacman_update(step_engine)
-    results.append(pacman_result)
+
+    # Phase 0: preflight — read-only; abort before any system change (#130).
+    print("[INSTALL] Phase 0: running preflight checks...")
+    try:
+        import pithos_b1_checks as _b1
+        rc = _b1.run_all_checks(
+            argparse.Namespace(untested_debian=getattr(args, "untested_debian", False))
+        )
+    except Exception as exc:  # a broken preflight module must not crash the installer
+        rc = EXIT_PREFLIGHT
+        print(f"[PHASE 0] FAIL: preflight raised {type(exc).__name__}: {exc}")
+    if rc != 0:
+        results.append(StepResult("preflight", "FAIL", f"rc={rc}"))
+        print("[PHASE 0] FAILED — aborting before any system changes.")
+        _print_abort_summary(results)
+        return EXIT_PREFLIGHT
+    results.append(StepResult("preflight", "OK", "all preflight checks passed"))
+    print("[PHASE 0] OK")
+
+    # Phase 1a: pacman -Syu (skippable) + base packages, non-interactive (#130).
+    print("[INSTALL] Phase 1a: installing/updating base packages...")
+    pacman_results = _run_pacman_update(step_engine, args)
+    results.extend(pacman_results)
+    if any(r.status == "FAIL" for r in pacman_results):
+        print("[PHASE 1a] FAILED — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_ONE_FAILURE
+
+    # Phase 1b: kernel/bootloader, TTM/modprobe/tmpfiles, swap, render groups (#130).
+    print("[INSTALL] Phase 1b: applying system tunables...")
+    phase1b_fail = _run_phase_oneb(step_engine, args)
+    if phase1b_fail is not None:
+        results.append(phase1b_fail)
+        print(f"[PHASE 1b] FAILED ({phase1b_fail.step}) — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_ONE_FAILURE
     
     if getattr(args, "no_nomad_hold", False):
         print("[INSTALL] Skipping N.O.M.A.D. hold...")
@@ -242,29 +293,161 @@ def _run_install(args):
     return exit_code
 
 
-def _run_pacman_update(step_engine):
-    """Run pacman -Syu --needed (detect missing packages)."""
-    if step_engine.dry_run:
-        result = StepResult("pacman", "CHANGE", "Would run: pacman -Syu --needed")
-        print(f"  [DRY-RUN] {result.step}: {result.message}")
-        return result
-    
-    try:
-        _, stdout, _ = _cmd("pacman", "-Syu", "--needed", "-q")
-        if stdout.strip():
-            pkgs = stdout.strip().split("\n")
-            msg = f"Upgraded packages: {', '.join(pkgs[:5])}" + ("..." if len(pkgs) > 5 else "")
-            
-            # Add to step_engine._step_messages for logging
-            step_engine._step_messages.append(f"[OK] {result.step}: {msg}") if 'result' in locals() and hasattr(result, 'step') else None
-            result = StepResult("pacman", "OK", msg)
+def _run_pacman_update(step_engine, args=None):
+    """Phase 1a - pacman system upgrade + base packages (issue #130).
+
+    Never interactive: every invocation carries ``--noconfirm``. The full
+    upgrade ``-Syu`` runs unless ``--no-system-upgrade`` is set; the base
+    package set in BASE_PACKAGES is then ensured with
+    ``pacman -S --needed --noconfirm``, which is idempotent (an already
+    converged system reports OK, per REQ-SYS / IDEM-7).
+    Returns a list of StepResults ("pacman-syu", "pacman-base").
+    """
+    dry_run = step_engine.dry_run
+    no_system_upgrade = bool(getattr(args, "no_system_upgrade", False)) if args else False
+    out_results = []
+
+    # System upgrade: pacman -Syu --noconfirm (skipped with --no-system-upgrade)
+    if not no_system_upgrade:
+        if dry_run:
+            r = StepResult("pacman-syu", "CHANGE", "Would run: pacman -Syu --noconfirm")
+            print(f"  [DRY-RUN] {r.step}: {r.message}")
         else:
-            result = StepResult("pacman", "OK", "No packages to upgrade")
-            
-    except subprocess.CalledProcessError as e:
-        result = StepResult("pacman", "FAIL", f"Command failed: {e}")
-    
-    return result
+            try:
+                rc, _, stderr = _cmd("pacman", "-Syu", "--noconfirm")
+            except FileNotFoundError:
+                rc, stderr = 127, "pacman not found in PATH"
+            if rc == 0:
+                r = StepResult("pacman-syu", "CHANGE", "System packages upgraded (pacman -Syu)")
+                print(f"  [pacman] OK: {r.message}")
+            else:
+                msg = f"pacman -Syu failed (rc={rc}): {(stderr or '').strip()[:120]}"
+                r = StepResult("pacman-syu", "FAIL", msg)
+                print(f"  [pacman] FAIL: {msg}")
+        out_results.append(r)
+        if r.status == "FAIL":
+            return out_results
+    else:
+        r = StepResult("pacman-syu", "SKIP", "--no-system-upgrade set")
+        print(f"  [pacman] SKIP: {r.message}")
+        out_results.append(r)
+
+    # Base packages: pacman -S --needed --noconfirm (idempotent, REQ-SYS)
+    missing = _probe_missing_base_packages()
+    to_install = list(BASE_PACKAGES) if missing is None else missing
+
+    if dry_run:
+        if to_install:
+            r = StepResult("pacman-base", "CHANGE", f"Would install: {', '.join(to_install)}")
+            print(f"  [DRY-RUN] {r.step}: {r.message}")
+        else:
+            r = StepResult("pacman-base", "OK", f"All base packages present ({len(BASE_PACKAGES)} checked)")
+            print(f"  [pacman] OK: {r.message}")
+    elif to_install:
+        try:
+            rc, _, stderr = _cmd("pacman", "-S", "--needed", "--noconfirm", *to_install)
+        except FileNotFoundError:
+            rc, stderr = 127, "pacman not found in PATH"
+        if rc == 0:
+            r = StepResult("pacman-base", "CHANGE", f"Installed base packages: {', '.join(to_install)}")
+            print(f"  [pacman] OK: installed {len(to_install)} package(s)")
+        else:
+            r = StepResult("pacman-base", "FAIL", f"pacman install failed (rc={rc}): {(stderr or '').strip()[:120]}")
+            print(f"  [pacman] FAIL: {r.message}")
+    else:
+        r = StepResult("pacman-base", "OK", f"All base packages present ({len(BASE_PACKAGES)} checked)")
+        print(f"  [pacman] OK: {r.message}")
+    out_results.append(r)
+    return out_results
+
+
+def _probe_missing_base_packages():
+    """Read-only check of BASE_PACKAGES; returns None if pacman is unavailable."""
+    missing = []
+    for pkg in BASE_PACKAGES:
+        try:
+            rc, _, _ = _cmd("pacman", "-Q", pkg)
+        except FileNotFoundError:
+            return None
+        if rc != 0:
+            missing.append(pkg)
+    return missing
+
+
+# Phase 1b module order per issue #130 / CLI-SPEC §2.2:
+#   B7 AUR/build user -> B3 kernel params -> B4 sysctl/modprobe/tmpfiles
+#   -> B5 swap/fstab -> B6 render/video groups.
+_PHASE_ONEB_STEPS = [
+    ("B7", "pithos_b7_checks"),
+    ("B3", "pithos_b3_checks"),
+    ("B4", "pithos_b4_checks"),
+    ("B5", "pithos_b5_checks"),
+    ("B6", "pithos_b6_checks"),
+]
+
+
+def _invoke_phase_oneb_step(mod_name, ns, dry_run):
+    """Call a Phase 1b module's check/dry-run or apply entry point."""
+    import importlib
+    mod = importlib.import_module(mod_name)
+
+    if mod_name == "pithos_b7_checks":
+        res = mod.run_dry_run(ns) if dry_run else mod.run_apply(ns)
+    elif mod_name == "pithos_b3_checks":
+        if dry_run:
+            res = mod.run_check(ns)
+        else:
+            res = mod.run_apply(mod.parse_params_env(), mod.detect_bootloader(), dry_run=False)
+    elif mod_name == "pithos_b4_checks":
+        res = mod.run_b4_dry_run(ns) if dry_run else mod.run_b4_apply(ns)
+    elif mod_name == "pithos_b5_checks":
+        # B5 has no dedicated dry-run entry; run_all_checks is read-only.
+        res = mod.run_all_checks(ns) if dry_run else mod.run_b5_apply(ns)
+    elif mod_name == "pithos_b6_checks":
+        res = mod.run_check(ns) if dry_run else mod.run_apply(ns)
+    else:  # pragma: no cover - defensive; the order table is fixed above
+        raise RuntimeError(f"unknown phase-1b module: {mod_name}")
+    return res if isinstance(res, int) else 0
+
+
+def _run_phase_oneb(step_engine, args=None):
+    """Run Phase 1b modules in the required order (#130).
+
+    Dry-run uses each module's read-only check entry point (rc==0 means
+    converged -> OK, non-zero means work is pending -> CHANGE). A real run
+    uses the apply entry points; any failure returns a FAIL StepResult so
+    the caller aborts with EXIT_PHASE_ONE_FAILURE. Returns None on success.
+    """
+    dry_run = step_engine.dry_run
+    ns = argparse.Namespace(
+        dry_run=dry_run,
+        command="check" if dry_run else "apply",
+        untested_debian=bool(getattr(args, "untested_debian", False)) if args else False,
+    )
+    for label, mod_name in _PHASE_ONEB_STEPS:
+        try:
+            rc = _invoke_phase_oneb_step(mod_name, ns, dry_run)
+        except Exception as exc:
+            result = StepResult(label, "FAIL", f"{mod_name} raised {type(exc).__name__}: {exc}")
+            print(f"  [{label}] FAIL: {result.message}")
+            return result
+        if rc != 0:
+            status = "CHANGE" if dry_run else "FAIL"
+            detail = f"non-zero status ({rc}) from {mod_name}"
+        else:
+            status = "OK"
+            detail = f"{mod_name} {'converged' if dry_run else 'applied cleanly'}"
+        result = StepResult(label, status, detail)
+        print(f"  [{label}] {status}: {detail}")
+        if status == "FAIL":
+            return result
+    return None
+
+
+def _print_abort_summary(results):
+    """Machine-readable per-step summary printed when install aborts early."""
+    for r in results:
+        print(f"[ABORT-SUMMARY] {r.step}: {r.status} - {r.message}")
 
 
 def _run_ollama_install(step_engine, models=None):

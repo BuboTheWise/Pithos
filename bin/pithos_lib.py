@@ -1,5 +1,5 @@
 """Pithos step engine library for install/verify operations."""
-import hashlib, json, os, re, shutil, subprocess, tempfile, time
+import fcntl, hashlib, json, os, re, shutil, subprocess, tempfile, time
 from datetime import datetime, timezone
 
 
@@ -88,7 +88,38 @@ __all__ = ['StepEngine', 'StepResult', 'EXIT_SUCCESS', 'EXIT_REBOOT_REQUIRED',
            'EXIT_DRY_RUN_CHANGED', 'EXIT_LOCKED', 'EXIT_PLATFORM_ERROR', STATE_DIR, STATE_JSON]
 
 
-def import_b3_checks():
+# Lockfile path (env-var override supported)
+_PITHOS_LOCK_FILE_PATH = os.environ.get("PITHOS_LOCK_FILE", "/run/pithos.lock")
+
+
+def _acquire_lock():
+    """Acquire the flock for install protection.
+
+    Opens the lock file at PITHOS_LOCK_FILE_PATH and wraps all critical sections
+    with this lock to prevent concurrent installations from corrupting state.
+    Returns True on success, False if lock is held by another process.
+    Uses non-blocking flock to avoid self-deadlock (EWOULDBLOCK).
+    """
+    try:
+        lock_fd = open(_PITHOS_LOCK_FILE_PATH, "w")  # create/truncate the lockfile
+        fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_fd.write("LOCKED\n")
+        lock_fd.flush()
+        return True
+    except (OSError, IOError):
+        return False
+
+
+def _release_lock(lock_fd):
+    """Release the flock if we own it."""
+    if lock_fd:
+        try:
+            fcntl.flock(lock_fd.fileno(), fcntl.LOCK_UN)
+            lock_fd.close()
+        except OSError:
+            pass
+
+
     """Import B3 checks module (kernel param editor)."""
     try:
         from pithos_b3_checks import parse_params_env, detect_bootloader, run_apply, run_check

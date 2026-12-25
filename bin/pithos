@@ -38,7 +38,8 @@ EXIT_PHASE_FAILURE = 20
 EXIT_PHASE_ONE_FAILURE = 21  # Phase 1 failed (spec §Exit codes: 20 + phase number)
 EXIT_PHASE_TWO_FAILURE = 22  # Phase 2 failed — governor/ACPI wiring (#131-A)
 EXIT_PHASE_THREE_FAILURE = 23  # Phase 3 failed — ollama service wiring (#131-B)
-EXIT_PHASE_FOUR_FAILURE = 24  # Phase 4 failed — model presence/pull (#131-C)
+EXIT_PHASE_FOUR_FAILURE = 24  # Phase 4 — Ollama model pull failed (#131-C)
+EXIT_PHASE_FIVE_FAILURE = 25  # Phase 5 — N.O.M.A.D. deploy failed (#132-A)
 
 # IDEM-10 (issue #128): exclusive installer lock. A second concurrent
 # installer exits EXIT_LOCKED (4) without touching the system.
@@ -95,7 +96,14 @@ def parse_args():
     p_install.add_argument("--no-model", dest="no_model", action="store_true",
                            help="Skip all model pulls in phase 4 (env PITHOS_PULL_MODELS=no)")
     p_install.add_argument("--no-nomad-hold", action="store_true",
-                           help="Don't hold N.O.M.A.D. updates")
+                           help="Do NOT hold N.O.M.A.D. updates (default)")
+
+    # Phase 5 — N.O.M.A.D. (#132-A): --no-nomad skips the phase; --nomad-hold
+    # holds NUP-1/2/6/7 (NUP-8) but still runs NUP-4 + limits.
+    p_install.add_argument("--no-nomad", action="store_true",
+                           help="Skip N.O.M.A.D. install entirely (Phase 5)")
+    p_install.add_argument("--nomad-hold", action="store_true",
+                           help="Hold N.O.M.A.D. updates (NUP-8): skip NUP-1/2/6/7")
     p_install.add_argument("--serve-lan", action="store_true",
                            help="Allow Ollama to serve on LAN")
     p_install.add_argument("--data-dir", type=str, default=None,
@@ -250,7 +258,7 @@ def _run_install(args):
     1b. kernel/bootloader/TTM/swap/render groups (B7, B3, B4, B5, B6 order)
     2. GPU governor & ACPI tables (--no-governor / --no-acpi-fix skip either half)
     3. Ollama service — package, enabled unit, owned drop-in (restart only if it changed)
-    then the phase 4/7/8 tails (ollama models / hermes / NUP).
+    # then Phase 5 (N.O.M.A.D. per #132-A: E3/E4/E5/E6) and the Hermes tail.
     """
     global _IN_DRY_RUN
     _IN_DRY_RUN = getattr(args, "dry_run", False)
@@ -326,7 +334,17 @@ def _run_install(args):
         print(f"[PHASE 4] FAILED ({phase4_fail.step}) — aborting remaining phases.")
         _print_abort_summary(results)
         return EXIT_PHASE_FOUR_FAILURE
-    
+
+    # Phase 5: N.O.M.A.D. — E3 content-disk, E4 remote Ollama (NOM-5),
+    # E5 memory limits (NOM-6), E6 NUP updates (NUP-8) (#132-A / issue #132).
+    print("[INSTALL] Phase 5: deploying N.O.M.A.D....")
+    phase5_fail = _run_phase_five(step_engine, args)
+    if phase5_fail is not None:
+        results.append(phase5_fail)
+        print(f"[PHASE 5] FAILED ({phase5_fail.step}) — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_FIVE_FAILURE
+
     # Step 3: Hermes profile update
     if getattr(args, "no_hermes", False):
         print("[INSTALL] Skipping Hermes update (--no-hermes / PITHOS_HERMES=no)")
@@ -336,12 +354,7 @@ def _run_install(args):
         print(f"[INSTALL] Updating Hermes profiles (user: {user or 'unknown'})...")
         hermes_result = _run_hermes_update(step_engine, user=user)
         results.append(hermes_result)
-    
-    # Step 4: NUP sequence (NOMAD updates hold status)
-    print("[INSTALL] Completing NUP sequence...")
-    nup_result = _run_nup_sequence(step_engine)
-    results.append(nup_result)
-    
+
     # Summary
     print(f"\n[INSTALL] Summary:")
     for r in results:
@@ -809,6 +822,75 @@ def _run_phase_four(step_engine, args=None):
     return None
 
 
+def _run_phase_five(step_engine, args=None):
+    """Run Phase 5 — N.O.M.A.D. (#132-A / issue #132).
+
+    Contract mirrors _run_phase_four: returns a FAIL StepResult (caller
+    aborts with EXIT_PHASE_FIVE_FAILURE=25) or None when the phase is clean.
+    Per CLI-SPEC §2.2 / REQ-NOM / REQ-NUP: unless --no-nomad
+    (PITHOS_NOMAD=no), run the Phase 5 modules in order:
+      E3  content-disk / data-dir placement (NOM-9/10/11)
+      E4  NOM-5 remote Ollama (wait admin, configure-remote)
+      E5  runtime memory limits verification (NOM-6)
+      E6  NUP-1..8 update path (NUP-8 hold honored via args.hold)
+    Dry-run invokes each module's dry-run variant (prints, no writes, no pulls).
+    """
+    if bool(getattr(args, "no_nomad", False)) or os.environ.get(
+            "PITHOS_NOMAD", "").strip().lower() in ("no", "false", "0"):
+        print("  [p5] SKIP: --no-nomad / PITHOS_NOMAD=no")
+        return None
+
+    import pithos_e3_checks as e3
+    import pithos_e4_checks as e4
+    import pithos_e5_checks as e5
+    import pithos_e6_checks as e6
+
+    # NUP-8: --nomad-hold (or PITHOS_NOMAD_HOLD=yes) holds NUP-1/2/6/7 while
+    # NUP-4 + config convergence + limits still run. --no-nomad-hold wins.
+    hold = (bool(getattr(args, "nomad_hold", False))
+            or os.environ.get("PITHOS_NOMAD_HOLD", "").strip().lower() in ("yes", "true", "1"))
+    if bool(getattr(args, "no_nomad_hold", False)):
+        hold = False
+
+    e_args = argparse.Namespace(
+        no_nomad=False,
+        hold=hold,
+        dry_run=step_engine.dry_run,
+        content_disk=getattr(args, "content_disk", None),
+        data_dir=getattr(args, "data_dir", None),
+    )
+
+    if step_engine.dry_run:
+        steps = [
+            ("e3", "content-disk/data-dir", e3.run_e3_dry_run),
+            ("e4", "NOM-5 remote Ollama", e4.run_e4_dry_run),
+            ("e5", "memory limits (NOM-6)", e5.run_e5_dry_run),
+            ("e6", "NUP-1..8 update path", e6.run_e6_dry_run),
+        ]
+    else:
+        steps = [
+            ("e3", "content-disk/data-dir", e3.run_e3_apply),
+            ("e4", "NOM-5 remote Ollama", e4.run_e4_apply),
+            ("e5", "memory limits (NOM-6)", e5.run_e5_check),
+            ("e6", "NUP-1..8 update path", e6.run_e6_apply),
+        ]
+
+    for name, label, fn in steps:
+        print(f"[INSTALL] Phase 5: {name.upper()} ({label})...")
+        try:
+            rc = fn(e_args)
+        except Exception as exc:
+            result = StepResult(name, "FAIL", f"{type(exc).__name__}: {exc}")
+            print(f"  [p5] FAIL: {result.message}")
+            return result
+        if rc not in (0, lib.EXIT_DRY_RUN_CHANGED):
+            result = StepResult(name, "FAIL", f"rc={rc}")
+            print(f"  [p5] FAIL: {result.message}")
+            return result
+        print(f"  [p5] OK: {name} ({label}) rc={rc}")
+    return None
+
+
 def _print_abort_summary(results):
     """Machine-readable per-step summary printed when install aborts early."""
     for r in results:
@@ -828,19 +910,6 @@ def _run_hermes_update(step_engine, user=None):
         return StepResult("hermes", "SKIP", "Hermes already up to date")
     except subprocess.CalledProcessError as e:
         return StepResult("hermes", "FAIL", f"Update failed: {e}")
-
-
-def _run_nup_sequence(step_engine):
-    """Apply NUP sequence (NOMAD updates hold)."""
-    if step_engine.dry_run:
-        return StepResult("nup", "CHANGE", "Would apply NUP sequence")
-    
-    try:
-        # Placeholder for NUP sequence - actual implementation would handle NOMAD state
-        _, stdout, _ = _cmd("systemctl", "status", "nomad.service") or ""
-        return StepResult("nup", "OK", "NUP sequence complete")
-    except subprocess.CalledProcessError as e:
-        return StepResult("nup", "FAIL", f"Sequence failed: {e}")
 
 
 def _run_check(args):

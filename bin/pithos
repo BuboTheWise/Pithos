@@ -2,6 +2,7 @@
 """Pithos CLI entrypoint - installer for Arch-family systems with BC-250 GPU."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -38,6 +39,14 @@ EXIT_PHASE_ONE_FAILURE = 21  # Phase 1 failed (spec §Exit codes: 20 + phase num
 EXIT_PHASE_TWO_FAILURE = 22  # Phase 2 failed — governor/ACPI wiring (#131-A)
 EXIT_PHASE_THREE_FAILURE = 23  # Phase 3 failed — ollama service wiring (#131-B)
 EXIT_PHASE_FOUR_FAILURE = 24  # Phase 4 failed — model presence/pull (#131-C)
+
+# IDEM-10 (issue #128): exclusive installer lock. A second concurrent
+# installer exits EXIT_LOCKED (4) without touching the system.
+# PITHOS_LOCK_FILE overrides the path so tests can point it at a temp dir.
+LOCK_FILE = os.environ.get("PITHOS_LOCK_FILE", "/run/pithos.lock")
+# The fd is retained for the process lifetime; a function-local fd would be
+# garbage-collected and release the flock immediately.
+_LOCK_FD = None
 
 # Phase 1a base packages that must be present on every install (issue #130 / REQ-SYS).
 # Kept in sync with docs/INSTALLER-REQUIREMENTS.md.
@@ -184,6 +193,30 @@ def _require_root():
         sys.exit(EXIT_PREFLIGHT)
 
 
+def _acquire_lock():
+    """Acquire the exclusive installer lock (IDEM-10).
+
+    Opens LOCK_FILE (O_CREAT|O_RDWR) and takes a non-blocking exclusive
+    flock; exits EXIT_LOCKED (4) if another pithos installer holds it.
+    The fd is retained in the module-level _LOCK_FD for the process
+    lifetime so the lock cannot be dropped by garbage collection.
+    """
+    global _LOCK_FD
+    try:
+        fd = os.open(LOCK_FILE, os.O_CREAT | os.O_RDWR, 0o644)
+    except OSError as exc:
+        print(f"ERROR: cannot open lock file {LOCK_FILE}: {exc}", file=sys.stderr)
+        sys.exit(EXIT_PREFLIGHT)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        print(f"ERROR: another pithos installer holds {LOCK_FILE}; "
+              "wait for it to finish and re-run.", file=sys.stderr)
+        sys.exit(EXIT_LOCKED)
+    _LOCK_FD = fd
+
+
 def _cmd(*args, **kw):
     """Run a command, return (returncode, stdout, stderr)."""
     r = subprocess.run(args, capture_output=True, text=True, **{k: v for k, v in kw.items()
@@ -221,6 +254,12 @@ def _run_install(args):
     """
     global _IN_DRY_RUN
     _IN_DRY_RUN = getattr(args, "dry_run", False)
+
+    # IDEM-10 (issue #128): exclusive installer lock — a second concurrent
+    # install exits EXIT_LOCKED (4) before touching the system. Bypassed on
+    # --dry-run and --print-config (both read-only).
+    if not _IN_DRY_RUN and not getattr(args, "print_config", False):
+        _acquire_lock()
 
     step_engine = StepEngine(dry_run=_IN_DRY_RUN)
     results = []

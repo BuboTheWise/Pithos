@@ -24,10 +24,10 @@ teardown() { rm -rf "${WORKDIR:-}"; }
 @test "_run_install wires phase three after phase two, aborting with 23" {
   l_p2=$(awk '/Phase 2: configuring GPU governor/ {print NR}' "$BIN")
   l_p3=$(awk '/Phase 3: configuring Ollama service/ {print NR}' "$BIN")
-  l_nm=$(awk '/no_nomad_hold", False/ {print NR}' "$BIN")
-  [ -n "$l_p2" ] && [ -n "$l_p3" ] && [ -n "$l_nm" ]
+  l_p4=$(awk '/Phase 4: checking and pulling Ollama models/ {print NR}' "$BIN")
+  [ -n "$l_p2" ] && [ -n "$l_p3" ] && [ -n "$l_p4" ]
   [ "$l_p2" -lt "$l_p3" ]
-  [ "$l_p3" -lt "$l_nm" ]
+  [ "$l_p3" -lt "$l_p4" ]
   run grep -q '_run_phase_three(step_engine, args)' "$BIN"
   [ "$status" -eq 0 ]
   run grep -q 'return EXIT_PHASE_THREE_FAILURE' "$BIN"

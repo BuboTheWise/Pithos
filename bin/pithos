@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 
@@ -36,6 +37,7 @@ EXIT_PHASE_FAILURE = 20
 EXIT_PHASE_ONE_FAILURE = 21  # Phase 1 failed (spec §Exit codes: 20 + phase number)
 EXIT_PHASE_TWO_FAILURE = 22  # Phase 2 failed — governor/ACPI wiring (#131-A)
 EXIT_PHASE_THREE_FAILURE = 23  # Phase 3 failed — ollama service wiring (#131-B)
+EXIT_PHASE_FOUR_FAILURE = 24  # Phase 4 failed — model presence/pull (#131-C)
 
 # Phase 1a base packages that must be present on every install (issue #130 / REQ-SYS).
 # Kept in sync with docs/INSTALLER-REQUIREMENTS.md.
@@ -76,6 +78,13 @@ def parse_args():
                            help="Skip the BC-250 governor setup (PITHOS_GOVERNOR=no; GPU stays at 1500 MHz)")
     p_install.add_argument("--no-acpi-fix", action="store_true",
                            help="Skip ACPI fix (SSDT tables and initramfs hook)")
+    # Phase 4 model flags (CLI-SPEC §2.2, issue #131-C). Env fallbacks per the spec table.
+    p_install.add_argument("--model", type=str, default=None, metavar="TAG",
+                           help="Default chat model tag (default: qwen3.5:9b; env PITHOS_MODEL)")
+    p_install.add_argument("--server-model", dest="server_model", type=str, default=None, metavar="TAG",
+                           help="Extra model pulled for headless mode only (env PITHOS_SERVER_MODEL)")
+    p_install.add_argument("--no-model", dest="no_model", action="store_true",
+                           help="Skip all model pulls in phase 4 (env PITHOS_PULL_MODELS=no)")
     p_install.add_argument("--no-nomad-hold", action="store_true",
                            help="Don't hold N.O.M.A.D. updates")
     p_install.add_argument("--serve-lan", action="store_true",
@@ -270,13 +279,14 @@ def _run_install(args):
         _print_abort_summary(results)
         return EXIT_PHASE_THREE_FAILURE
     
-    if getattr(args, "no_nomad_hold", False):
-        print("[INSTALL] Skipping N.O.M.A.D. hold...")
-    else:
-        # Step 2: Pull required Ollama models
-        print("[INSTALL] Installing Ollama models...")
-        ollama_result = _run_ollama_install(step_engine)
-        results.append(ollama_result)
+    # Phase 4: model presence check + pull missing models (#131-C / issue #131).
+    print("[INSTALL] Phase 4: checking and pulling Ollama models...")
+    phase4_fail = _run_phase_four(step_engine, args)
+    if phase4_fail is not None:
+        results.append(phase4_fail)
+        print(f"[PHASE 4] FAILED ({phase4_fail.step}) — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_FOUR_FAILURE
     
     # Step 3: Hermes profile update
     if getattr(args, "no_hermes", False):
@@ -678,28 +688,92 @@ def _run_phase_three(step_engine, args=None):
     return None
 
 
+# Phase 4 — models (CLI-SPEC §2.2, REQ-MOD). Presence-check first: a tag already
+# in `ollama list` converges to OK; only missing tags are pulled (#131-C).
+DEFAULT_CHAT_MODEL = "qwen3.5:9b"  # PITHOS_MODEL default; on the MODELS.md tested list
+PULL_ATTEMPTS = 3                   # §2.2 Phase 4: retry a failed pull up to 3 times
+
+
+def _phase_four_model_list(args):
+    """Desired tags, precedence per CLI-SPEC §2.2: flags > env > defaults."""
+    chat = getattr(args, "model", None) or os.environ.get("PITHOS_MODEL") or DEFAULT_CHAT_MODEL
+    server = getattr(args, "server_model", None) or os.environ.get("PITHOS_SERVER_MODEL") or ""
+    models = [chat] if chat else []
+    if server and server not in models:
+        models.append(server)
+    return models
+
+
+def _ollama_installed_models():
+    """First column of `ollama list`; None when the command itself fails."""
+    rc, out, _ = _cmd("ollama", "list")
+    if rc != 0:
+        return None
+    names = []
+    for line in (out or "").splitlines()[1:]:  # skip the NAME/ID/SIZE/MODIFIED header
+        fields = line.split()
+        if fields and fields[0] != "NAME":
+            names.append(fields[0])
+    return names
+
+
+def _ollama_pull_with_retry(tag):
+    """Pull one tag; retry up to PULL_ATTEMPTS times with exponential backoff."""
+    last_rc, last_err = 1, ""
+    for attempt in range(1, PULL_ATTEMPTS + 1):
+        rc, _, err = _cmd("ollama", "pull", tag)
+        if rc == 0:
+            return 0, ""
+        last_rc, last_err = rc, (err or "").strip()[:200]
+        if attempt < PULL_ATTEMPTS:
+            time.sleep(2 ** (attempt - 1))  # 1s then 2s between attempts
+    return last_rc, last_err
+
+
+def _run_phase_four(step_engine, args=None):
+    """Run Phase 4 — model presence check and pulls (#131-C / issue #131).
+
+    Contract mirrors _run_phase_two/_run_phase_three: returns a FAIL StepResult
+    (caller aborts with EXIT_PHASE_FOUR_FAILURE=24) or None when clean. Per
+    REQ-MOD / CLI-SPEC §2.2: unless --no-model, check `ollama list` for --model
+    (default qwen3.5:9b) and optional --server-model; a present model converges
+    to OK, a missing one is pulled (CHANGE). Dry-run lists only, never pulls.
+    nomic-embed-text:v1.5 belongs to the N.O.M.A.D. phase, not here.
+    """
+    if bool(getattr(args, "no_model", False)) or os.environ.get("PITHOS_PULL_MODELS", "").strip().lower() in ("no", "false", "0"):
+        print("  [p4] SKIP: --no-model / PITHOS_PULL_MODELS=no")
+        return None
+
+    models = _phase_four_model_list(args)
+    listed = _ollama_installed_models()
+    if listed is None:
+        result = StepResult("models", "FAIL", "`ollama list` failed — is the Ollama service up? (see phase 3)")
+        print(f"  [p4] FAIL: {result.message}")
+        return result
+
+    installed = set(listed)
+    dry_run = step_engine.dry_run
+    for tag in models:
+        if tag in installed:
+            print(f"  [p4] OK: {tag} already present")
+            continue
+        if dry_run:
+            print(f"  [p4] CHANGE: would pull missing model {tag}")
+            continue
+        rc, err = _ollama_pull_with_retry(tag)
+        if rc != 0:
+            result = StepResult("models", "FAIL", f"pull failed for {tag} after {PULL_ATTEMPTS} attempts (rc={rc}): {err}")
+            print(f"  [p4] FAIL: {result.message}")
+            return result
+        print(f"  [p4] CHANGE: pulled missing model {tag}")
+
+    return None
+
+
 def _print_abort_summary(results):
     """Machine-readable per-step summary printed when install aborts early."""
     for r in results:
         print(f"[ABORT-SUMMARY] {r.step}: {r.status} - {r.message}")
-
-
-def _run_ollama_install(step_engine, models=None):
-    """Pull required Ollama models."""
-    if step_engine.dry_run:
-        model_names = [m["name"] for m in models or []]
-        return StepResult("ollama", "CHANGE", f"Would pull: {', '.join(model_names)}")
-    
-    try:
-        ollama_pull = OllamapullModels(models or [])
-        # Pull each model (simplified - real implementation would handle progress)
-        for model in ollama_pull.models:
-            _, stdout, _ = _cmd("ollama", "pull", model["name"])
-            if stdout.strip() and "already exists" in stdout.lower():
-                return StepResult("ollama", "OK", f"Model {model['name']} already present")
-        return StepResult("ollama", "OK", "All models installed")
-    except subprocess.CalledProcessError as e:
-        return StepResult("ollama", "FAIL", f"Pull failed: {e}")
 
 
 def _run_hermes_update(step_engine, user=None):

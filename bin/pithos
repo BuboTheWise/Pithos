@@ -34,6 +34,7 @@ EXIT_LOCKED = 4
 EXIT_DRY_RUN_CHANGED = 10
 EXIT_PHASE_FAILURE = 20
 EXIT_PHASE_ONE_FAILURE = 21  # Phase 1 failed (spec §Exit codes: 20 + phase number)
+EXIT_PHASE_TWO_FAILURE = 22  # Phase 2 failed (spec §Exit codes: 20 + phase number)
 
 # Phase 1a base packages that must be present on every install (issue #130 / REQ-SYS).
 # Kept in sync with docs/INSTALLER-REQUIREMENTS.md.
@@ -70,6 +71,8 @@ def parse_args():
                            help="Skip pacman -Syu (install base packages only)")
     p_install.add_argument("--untested-debian", action="store_true",
                            help="Treat untested Debian as acceptable (preflight warning only)")
+    p_install.add_argument("--no-governor", action="store_true",
+                           help="Skip the BC-250 governor setup (PITHOS_GOVERNOR=no; GPU stays at 1500 MHz)")
     p_install.add_argument("--no-acpi-fix", action="store_true",
                            help="Skip ACPI fix (SSDT tables and initramfs hook)")
     p_install.add_argument("--no-nomad-hold", action="store_true",
@@ -197,10 +200,11 @@ import pithos_lib as lib
 def _run_install(args):
     """Install Pithos configuration (idempotent).
 
-    Convergent sequence per CLI-SPEC §2 (phases 0-1 wired per issue #130):
+    Convergent sequence per CLI-SPEC §2 (phases 0-1 wired per issue #130, phase 2 per #131-A):
     0. Preflight — read-only checks; abort before any system change
     1a. pacman system upgrade + base packages (--noconfirm, never prompts)
     1b. kernel/bootloader/TTM/swap/render groups (B7, B3, B4, B5, B6 order)
+    2. GPU governor & ACPI tables (--no-governor / --no-acpi-fix skip either half)
     then the phase 4/7/8 tails (ollama / hermes / NUP).
     """
     global _IN_DRY_RUN
@@ -244,6 +248,15 @@ def _run_install(args):
         print(f"[PHASE 1b] FAILED ({phase1b_fail.step}) — aborting remaining phases.")
         _print_abort_summary(results)
         return EXIT_PHASE_ONE_FAILURE
+
+    # Phase 2: GPU governor & ACPI tables (#131-A / issue #131).
+    print("[INSTALL] Phase 2: configuring GPU governor and ACPI fix...")
+    phase2_fail = _run_phase_two(step_engine, args)
+    if phase2_fail is not None:
+        results.append(phase2_fail)
+        print(f"[PHASE 2] FAILED ({phase2_fail.step}) — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_TWO_FAILURE
     
     if getattr(args, "no_nomad_hold", False):
         print("[INSTALL] Skipping N.O.M.A.D. hold...")
@@ -441,6 +454,79 @@ def _run_phase_oneb(step_engine, args=None):
         print(f"  [{label}] {status}: {detail}")
         if status == "FAIL":
             return result
+    return None
+
+
+def _run_phase_two(step_engine, args=None):
+    """Run Phase 2 — GPU governor & ACPI fix (#131-A / issue #131).
+
+    Mirrors _run_phase_oneb's contract: returns a FAIL StepResult on any hard
+    failure so the caller aborts with EXIT_PHASE_TWO_FAILURE (22), or None when
+    the phase is clean. Skip flags are enforced here, before any module import:
+    --no-governor skips the governor module entirely; --no-acpi-fix skips the
+    ACPI fix. A pending reboot from the ACPI tables is recorded as REBOOT and
+    never fails the install (collect_logs already counts REBOOT as a change).
+    """
+    dry_run = step_engine.dry_run
+
+    # Step 2a: BC-250 governor (CLI-SPEC §2.2, REQ-GOV). --no-governor → SKIP.
+    if getattr(args, "no_governor", False):
+        print("  [c1] SKIP: --no-governor")
+    else:
+        try:
+            import pithos_c1_checks as _c1
+            if dry_run:
+                # install --dry-run must not mutate anything; the governor has
+                # provably not been applied by this run, so report CHANGE.
+                _c1.run_dry_run_wrapper([])
+                status, detail = "CHANGE", "governor plan emitted; nothing applied"
+            else:
+                rc = _c1.run_apply_wrapper([])
+                if rc == 0:
+                    vrc = _c1.run_verify_wrapper([])
+                    if vrc == 0:
+                        status, detail = "OK", "governor applied and verified (GOV-1)"
+                    else:
+                        status, detail = "FAIL", f"governor verify failed (rc={vrc})"
+                else:
+                    status, detail = "FAIL", f"governor apply failed (rc={rc})"
+        except Exception as exc:
+            status, detail = "FAIL", f"c1 raised {type(exc).__name__}: {exc}"
+        result = StepResult("governor", status, detail)
+        print(f"  [c1] {status}: {detail}")
+        if status == "FAIL":
+            return result
+
+    # Step 2b: ACPI override tables (CLI-SPEC §2.2). --no-acpi-fix → SKIP.
+    if getattr(args, "no_acpi_fix", False):
+        print("  [c2] SKIP: --no-acpi-fix")
+        return None
+
+    try:
+        import pithos_lib as _pl
+        import pithos_c2_checks as _c2
+        ns = argparse.Namespace(no_acpi_fix=False, dry_run=dry_run)
+        if dry_run:
+            rc = _c2.run_c2_dry_run_wrapper(ns)
+            status = "OK" if rc == 0 else "CHANGE"
+            detail = "ACPI fix converged" if rc == 0 else f"ACPI change pending (rc={rc})"
+        else:
+            rc = _c2.run_c2_apply_wrapper(ns)
+            reboot_rc = getattr(_pl, "EXIT_REBOOT_REQUIRED", 128)
+            if rc == 0:
+                status, detail = "OK", "ACPI tables installed cleanly"
+            elif rc == reboot_rc:
+                # Reboot is a pending change, not a failure — record and continue.
+                status, detail = "REBOOT", "reboot required to load ACPI tables"
+            else:
+                status, detail = "FAIL", f"ACPI fix failed (rc={rc})"
+    except Exception as exc:
+        status, detail = "FAIL", f"c2 raised {type(exc).__name__}: {exc}"
+
+    result = StepResult("acpi-fix", status, detail)
+    print(f"  [c2] {status}: {detail}")
+    if status == "FAIL":
+        return result
     return None
 
 

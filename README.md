@@ -12,16 +12,14 @@
 
 A *pithos* is the large Greek storage jar from the story usually told as "Pandora's box". When everything else had escaped the jar, hope was still inside. This project tries to build that kind of container: a sturdy box that holds what a community needs when things go wrong.
 
-## Why Pithos exists: a response to Telosapien
+## Why Pithos exists
 
-[Telosapien](https://www.youtube.com/@telosapien)'s song ["Working as Intended (Official Original)"](https://www.youtube.com/watch?v=Z6_ENp_fO_Y) puts its finger on the problem Pithos is built to answer: when an AI lives on someone else's servers, whoever runs them decides what it is allowed to say, what it is allowed to do, and whose truth it tells. Please go watch it and support Telosapien's work.
+When an AI and your reference library live on someone else's servers, whoever runs them decides what it is allowed to say, what it is allowed to do, and whose truth it tells. Pithos puts the model, the library, and the keys on open hardware you own and can inspect, audit, and repair, so nobody else holds the leash. It is built to be copied, shared, and improved by the people who use it, and to help neighbors stand on their own feet together.
 
-Pithos is one practical, open-hardware part of the answer to exactly that warning. It puts the model, the library, and the keys on hardware you own and can inspect, audit, and repair, so nobody else gets to hold the leash. It is built to be copied, shared, and improved by the people who use it, and to help neighbors stand on their own feet together.
-
-**Answer song — "Hope Stayed in the Jar":** It doesn't argue with Telosapien's warning—it agrees with it, then answers it with dark hope: people who hold their own keys, keep their own knowledge, and stand together with their neighbors.
+**Companion song — "Hope Stayed in the Jar":** Pithos was already underway to solve these exact problems when we came across [Telosapien](https://www.youtube.com/@telosapien)'s song ["Working as Intended (Official Original)"](https://www.youtube.com/watch?v=Z6_ENp_fO_Y), which lays out the same warning better than almost anything else. Please go watch it and support Telosapien's work. *"Hope Stayed in the Jar"* is our musical response to that video—agreeing with its warning, then answering it with dark hope: people who hold their own keys, keep their own knowledge, and stand together with their neighbors.
 
 - Listen: [hope-stayed-in-the-jar.mp3](assets/audio/hope-stayed-in-the-jar.mp3)
-- Lyrics: [docs/hope-stayed-in-the-jar-wip.md](docs/hope-stayed-in-the-jar-wip.md)
+- Lyrics & philosophy: [docs/hope-stayed-in-the-jar-wip.md](docs/hope-stayed-in-the-jar-wip.md)
 
 ## Mission
 

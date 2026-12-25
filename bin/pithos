@@ -34,7 +34,8 @@ EXIT_LOCKED = 4
 EXIT_DRY_RUN_CHANGED = 10
 EXIT_PHASE_FAILURE = 20
 EXIT_PHASE_ONE_FAILURE = 21  # Phase 1 failed (spec §Exit codes: 20 + phase number)
-EXIT_PHASE_TWO_FAILURE = 22  # Phase 2 failed (spec §Exit codes: 20 + phase number)
+EXIT_PHASE_TWO_FAILURE = 22  # Phase 2 failed — governor/ACPI wiring (#131-A)
+EXIT_PHASE_THREE_FAILURE = 23  # Phase 3 failed — ollama service wiring (#131-B)
 
 # Phase 1a base packages that must be present on every install (issue #130 / REQ-SYS).
 # Kept in sync with docs/INSTALLER-REQUIREMENTS.md.
@@ -200,12 +201,14 @@ import pithos_lib as lib
 def _run_install(args):
     """Install Pithos configuration (idempotent).
 
-    Convergent sequence per CLI-SPEC §2 (phases 0-1 wired per issue #130, phase 2 per #131-A):
+    Convergent sequence per CLI-SPEC §2 (phases 0-1 wired per issue #130, phase 2 per #131-A,
+    phase 3 per #131-B):
     0. Preflight — read-only checks; abort before any system change
     1a. pacman system upgrade + base packages (--noconfirm, never prompts)
     1b. kernel/bootloader/TTM/swap/render groups (B7, B3, B4, B5, B6 order)
     2. GPU governor & ACPI tables (--no-governor / --no-acpi-fix skip either half)
-    then the phase 4/7/8 tails (ollama / hermes / NUP).
+    3. Ollama service — package, enabled unit, owned drop-in (restart only if it changed)
+    then the phase 4/7/8 tails (ollama models / hermes / NUP).
     """
     global _IN_DRY_RUN
     _IN_DRY_RUN = getattr(args, "dry_run", False)
@@ -257,6 +260,15 @@ def _run_install(args):
         print(f"[PHASE 2] FAILED ({phase2_fail.step}) — aborting remaining phases.")
         _print_abort_summary(results)
         return EXIT_PHASE_TWO_FAILURE
+    
+    # Phase 3: Ollama service — package, enabled unit, owned drop-in (#131-B / issue #131).
+    print("[INSTALL] Phase 3: configuring Ollama service...")
+    phase3_fail = _run_phase_three(step_engine, args)
+    if phase3_fail is not None:
+        results.append(phase3_fail)
+        print(f"[PHASE 3] FAILED ({phase3_fail.step}) — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_THREE_FAILURE
     
     if getattr(args, "no_nomad_hold", False):
         print("[INSTALL] Skipping N.O.M.A.D. hold...")
@@ -527,6 +539,142 @@ def _run_phase_two(step_engine, args=None):
     print(f"  [c2] {status}: {detail}")
     if status == "FAIL":
         return result
+    return None
+
+
+# Phase 3 — Ollama service (CLI-SPEC §2.2). Values are the pithos-owned baseline;
+# OLLAMA_HOST follows --serve-lan, OLLAMA_MODELS is only set when --data-dir given.
+OLLAMA_SERVICE_NAME = "ollama.service"
+OLLAMA_DROPIN_DIR = "/etc/systemd/system/ollama.service.d"
+OLLAMA_DROPIN_NAME = "10-pithos.conf"
+
+
+def _render_ollama_dropin(serve_lan=False, data_dir=None):
+    """Render the pithos-owned ollama drop-in per CLI-SPEC §2.2 (idempotent text)."""
+    host = "0.0.0.0:11434" if serve_lan else "127.0.0.1:11434"
+    lines = [
+        "# /etc/systemd/system/ollama.service.d/10-pithos.conf  (owned by pithos install)",
+        "[Service]",
+        'Environment="OLLAMA_VULKAN=1"',
+        'Environment="OLLAMA_IGPU_ENABLE=1"',
+        f'Environment="OLLAMA_HOST={host}"',
+        'Environment="OLLAMA_CONTEXT_LENGTH=65536"',
+        'Environment="OLLAMA_FLASH_ATTENTION=1"',
+        'Environment="OLLAMA_KV_CACHE_TYPE=q8_0"',
+        'Environment="OLLAMA_NUM_PARALLEL=1"',
+        'Environment="OLLAMA_MAX_LOADED_MODELS=2"',
+        'Environment="OLLAMA_KEEP_ALIVE=-1"',
+        'Environment="OLLAMA_NO_CLOUD=1"',
+    ]
+    if data_dir:
+        lines.append(f'Environment="OLLAMA_MODELS={os.path.join(data_dir, "ollama")}"')
+    lines += [
+        "AmbientCapabilities=CAP_PERFMON",
+        "ManagedOOMMemoryPressure=auto",
+        "ManagedOOMSwap=auto",
+        "OOMScoreAdjust=-500",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _ollama_dropin_path():
+    """Drop-in path; module globals are test-overridable (resolved at call time)."""
+    return os.path.join(OLLAMA_DROPIN_DIR, OLLAMA_DROPIN_NAME)
+
+
+def _run_phase_three(step_engine, args=None):
+    """Run Phase 3 — Ollama service (#131-B / issue #131).
+
+    Contract mirrors _run_phase_two: returns a FAIL StepResult on any hard
+    failure so the caller aborts with EXIT_PHASE_THREE_FAILURE (23), or None
+    when the phase is clean. Steps per CLI-SPEC §2.2:
+
+      3a. pacman -S --needed ollama-vulkan (pulls in ollama), then
+          systemctl enable — package present, unit enabled for boot.
+      3b. optional --data-dir: create <dir>/ollama mode 0755, owner ollama.
+      3c. write or compare the owned drop-in /etc/systemd/system/
+          ollama.service.d/10-pithos.conf (OLLAMA_HOST defaults to
+          127.0.0.1:11434; 0.0.0.0:11434 with --serve-lan). On change:
+          daemon-reload + one restart. Unchanged content → no reload, no
+          restart (OK if unchanged). Dry-run only compares, never mutates.
+
+    Model pulls are Phase 4 (#131-C), not this card.
+    """
+    dry_run = step_engine.dry_run
+    serve_lan = bool(getattr(args, "serve_lan", False))
+    data_dir = getattr(args, "data_dir", None)
+    dropin = _ollama_dropin_path()
+    want = _render_ollama_dropin(serve_lan=serve_lan, data_dir=data_dir)
+
+    def _read_existing():
+        try:
+            with open(dropin, "r", encoding="utf-8") as fh:
+                return fh.read()
+        except OSError:
+            return None
+
+    if dry_run:
+        # Compare only; report whether a rewrite + reload/restart would happen.
+        have = _read_existing()
+        status = "OK" if have == want else "CHANGE"
+        detail = ("drop-in converged; nothing to do" if status == "OK"
+                  else "drop-in missing or differs; would rewrite, reload and restart once")
+        result = StepResult("ollama-service", status, detail)
+        print(f"  [p3] {status}: {detail}")
+        return None
+
+    # Step 3a: package + unit. --noconfirm keeps IDEM-7 (never prompts).
+    rc, _, err = _cmd("pacman", "-S", "--needed", "--noconfirm", "ollama-vulkan")
+    if rc != 0:
+        result = StepResult("ollama-service", "FAIL", f"package install failed (rc={rc}): {err.strip()[:200]}")
+        print(f"  [p3] FAIL: {result.message}")
+        return result
+    rc, _, err = _cmd("systemctl", "enable", OLLAMA_SERVICE_NAME)
+    if rc != 0:
+        result = StepResult("ollama-service", "FAIL", f"systemctl enable failed (rc={rc}): {err.strip()[:200]}")
+        print(f"  [p3] FAIL: {result.message}")
+        return result
+
+    # Step 3b: optional data dir for the model store (--data-dir).
+    if data_dir:
+        mdir = os.path.join(data_dir, "ollama")
+        try:
+            os.makedirs(mdir, exist_ok=True)
+            os.chmod(mdir, 0o755)
+        except OSError as exc:
+            result = StepResult("ollama-service", "FAIL", f"could not create model dir {mdir}: {exc}")
+            print(f"  [p3] FAIL: {result.message}")
+            return result
+        try:
+            import pwd, grp
+            os.chown(mdir, pwd.getpwnam("ollama").pw_uid, grp.getgrnam("ollama").gr_gid)
+        except (KeyError, OSError):
+            pass  # ollama user/group absent on this box; permissions left as created
+
+    # Step 3c: drop-in compare/write + reload/restart only when content changed.
+    have = _read_existing()
+    if have == want:
+        result = StepResult("ollama-service", "OK", "drop-in converged; no restart")
+        print(f"  [p3] OK: {result.message}")
+        return None
+
+    os.makedirs(os.path.dirname(dropin), exist_ok=True)
+    with open(dropin, "w", encoding="utf-8") as fh:
+        fh.write(want)
+    rc, _, err = _cmd("systemctl", "daemon-reload")
+    if rc != 0:
+        result = StepResult("ollama-service", "FAIL", f"daemon-reload failed (rc={rc}): {err.strip()[:200]}")
+        print(f"  [p3] FAIL: {result.message}")
+        return result
+    rc, _, err = _cmd("systemctl", "restart", OLLAMA_SERVICE_NAME)
+    if rc != 0:
+        result = StepResult("ollama-service", "FAIL", f"restart failed (rc={rc}): {err.strip()[:200]}")
+        print(f"  [p3] FAIL: {result.message}")
+        return result
+
+    result = StepResult("ollama-service", "CHANGE", "drop-in rewritten; reloaded and restarted once")
+    print(f"  [p3] CHANGE: {result.message}")
     return None
 
 

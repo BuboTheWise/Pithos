@@ -1,0 +1,162 @@
+direction: down
+
+title: |md
+  # Pithos Roadmap: Stack-Ranked Order of Operations
+  Zero timelines. Ordered by dependency unlock and most real-world good per unit effort.
+| {
+  near: top-center
+  style.font-size: 30
+}
+
+r1: |md
+  ### Rank 1 · M1: Single-Box Reproducible Install
+  **Highest leverage: unlocks everything**
+  - BC-250 reference + auto-detected non-BC-250 x86_64 fallback
+  - CachyOS, idempotent `pithos install`
+  - `ollama-vulkan` + `Polygraph`-verified abliterated ~9B (64K)
+  - N.O.M.A.D. + Hermes + firewall on
+| {
+  style.fill: "#1f3a5f"
+  style.stroke: "#6fb1ff"
+  style.font-color: "#f2f6ff"
+  style.stroke-width: 3
+}
+
+r2: |md
+  ### Rank 2 · M2 / M3: Day-One Appliance UX & Outage Survival
+  **Most immediate human good per effort**
+  - "Pithos Home" unified web portal (#62)
+  - Pre-seeded, zero-manual-setup N.O.M.A.D.
+  - `pithos mode` boot switching
+  - Grid-down low-power / battery-survival mode (#64)
+  - Standard local desktop tools by disk size (#66)
+| {
+  style.fill: "#1e3f3a"
+  style.stroke: "#5fd3b5"
+  style.font-color: "#f2f6ff"
+}
+
+r3: |md
+  ### Rank 3 · M5: Signed, Sterile, Self-Replicating Offline USB & Recovery Kit
+  **Multiplies every working box into many**
+  - Host-agnostic builder: any Linux laptop or air-gapped Pithos box
+  - Sterile build: no host cloning, OPSEC-clean
+  - `image.lock` 40-char commits + SHA-256 + CVE/SBOM gate (#58)
+  - Signed `manifest.json`, `--pubkey` community-key parity
+  - Encrypted Pithos Seed / Recovery Kit (#63)
+| {
+  style.fill: "#3d2f55"
+  style.stroke: "#b79cff"
+  style.font-color: "#f2f6ff"
+}
+
+later: "After Rank 3: widens outward, in rank order" {
+  grid-rows: 2
+  grid-gap: 50
+  style.fill: "#141a24"
+  style.stroke: "#4a5870"
+  style.font-color: "#c9d4e8"
+  style.stroke-dash: 4
+
+  r4: |md
+    ### Rank 4 · M7: Core Reticulum Mesh & Captive Portal
+    **Connects neighbors with zero infrastructure**
+    - RNS over Ethernet, Wi-Fi, LoRa, packet radio
+    - Signed service-announce directory
+    - Travel-router Wi-Fi captive portal (#59)
+    - Community portal
+    - One-click peer mute / trust revocation (#65)
+  | {
+    style.fill: "#4a3418"
+    style.stroke: "#f0b35a"
+    style.font-color: "#fff6e8"
+  }
+  r5: |md
+    ### Rank 5 · M8: Hardened OS, Security Toolkit & Defensive AI
+    **Protects real communities under attack**
+    - Strict public / private plane isolation
+    - Sandboxed, rate-limited community containers
+    - Optional Kali-style self-audit toolkit
+    - Local defensive-AI IDS / log monitor
+    - Auto-quarantine of abusive peers (#60)
+  | {
+    style.fill: "#4a3f14"
+    style.stroke: "#e6cf5a"
+    style.font-color: "#fffbe6"
+  }
+  r6: |md
+    ### Rank 6 · M4: Multi-Box Cluster
+    **Scales intelligence past 16 GB**
+    - `llama.cpp` Vulkan + RPC
+    - `pithos-cluster.target`, head / worker roles
+    - 2–3 boxes over a 1 GbE switch
+  | {
+    style.fill: "#4a1f2b"
+    style.stroke: "#f08aa0"
+    style.font-color: "#fff0f3"
+  }
+  r7: |md
+    ### Rank 7 · M6+: Multi-Distro, Creative Companions & Cloud-Free Seeding
+    **Broadest reach & long-term resilience**
+    - Debian / Ubuntu CI parity
+    - Creative companion polish: Melos, Opsis
+    - Expanded optional tool packs (#66)
+    - Forgejo / Radicle / I2P peer-to-peer repo seeding
+  | {
+    style.fill: "#23304a"
+    style.stroke: "#8fa6d6"
+    style.font-color: "#f2f6ff"
+  }
+}
+
+tracks: "Two parallel tracks run alongside every rank" {
+  grid-columns: 2
+  grid-gap: 60
+  style.fill: "#141a24"
+  style.stroke: "#4a5870"
+  style.font-color: "#c9d4e8"
+  style.stroke-dash: 4
+
+  now: |md
+    ### Actionable Now (VMs / Workstation)
+    - Installer unit / Bats tests, compose validation
+    - `Polygraph` scoring of the abliterated ~9B
+    - Companion workflows on workstation GPUs
+    - Offline lockfile, SHA-256, manifest signing, CVE gate
+    - Multi-node Reticulum + captive portal across 2–3 VMs
+    - Firewall zones, sandboxing, defensive-AI triage rules
+  | {
+    style.fill: "#173524"
+    style.stroke: "#62c98a"
+    style.font-color: "#eefaf2"
+  }
+
+  gate: |md
+    ### Gates on Bare-Metal BC-250
+    - Real `pithos install` pass on CachyOS (Limine/GRUB, GTT/TTM, governor)
+    - `ollama-vulkan` benchmarks on real silicon
+    - On-device `bc250-16g` VRAM handoff and speed checks
+    - Air-gapped Room Test booting from the signed USB
+    - Dumb-switch multi-box mesh, travel router, LoRa field test
+    - Live threat simulation within the 16 GB memory budget
+  | {
+    style.fill: "#3a1d1d"
+    style.stroke: "#e07a6a"
+    style.font-color: "#fff1ee"
+  }
+}
+
+foundation: |md
+  **M0 · Docs foundation**: mission, architecture, hardware, install guide, models, backlog. Maintained continuously alongside every rank.
+| {
+  style.fill: "#1b1f27"
+  style.stroke: "#5a6478"
+  style.font-color: "#c9d4e8"
+  style.stroke-dash: 3
+}
+
+r1 -> r2: unlocks {style.stroke: "#9fb3d9"; style.stroke-width: 3}
+r2 -> r3: unlocks {style.stroke: "#9fb3d9"; style.stroke-width: 3}
+r3 -> later: branches into Ranks 4 and 5 {style.stroke: "#d8b46a"; style.stroke-width: 2}
+later -> tracks {style.stroke: "#6b7890"; style.stroke-dash: 5}
+tracks -> foundation {style.stroke: "#6b7890"; style.stroke-dash: 5}

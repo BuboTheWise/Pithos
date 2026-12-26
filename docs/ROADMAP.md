@@ -2,6 +2,11 @@
 
 Status: **pre-alpha / planning.** Zero timelines or calendar dates—ordered strictly by **dependency unlock and most real-world good per unit effort**. Finish each rank cleanly before widening scope.
 
+![Pithos Stack-Ranked Roadmap](diagrams/roadmap.svg)
+
+Diagram source: [diagrams/roadmap.d2](diagrams/roadmap.d2). Regenerate with `d2 --theme=200 --pad=32 docs/diagrams/roadmap.d2 docs/diagrams/roadmap.svg`.
+
+
 | Rank | Milestone | Focus & Why It Sits Here | Exit Criteria |
 |---|---|---|---|
 | **1** | **M1 — Single-Box Reproducible Install (Vertical Slice)** | **Highest leverage / unlocks everything.** Idempotent `pithos install` on CachyOS (BC-250 reference + auto-detected non-BC-250 x86_64 fallback, [BACKLOG](BACKLOG.md) #4–#7, #61): `ollama-vulkan` + `Polygraph`-verified abliterated ~9B at 64K context + N.O.M.A.D. + Hermes + firewall on. | Fresh box converges; second run reports 0 changed; M1 checklist passes on real silicon with benchmark numbers recorded |
@@ -26,6 +31,10 @@ You do not have to wait for a finished Pithos box to make progress across the ro
 | **M5 (Signed offline image & CVE gate)** | Lockfile (`offline/image.lock`), SHA-256 verification, `minisign`/`ssh-keygen` manifest signing, and `osv-scanner`/`pip-audit`/`trivy` CVE gate in CI or VMs | Bare-metal air-gapped Room Test booting from the signed USB stick |
 | **M7 (Core Reticulum & captive portal)** | Multi-node Reticulum `AutoInterface` peering, signed service-announce directory, and RFC 8910 captive-portal landing page tested across 2–3 Linux VMs | Real dumb-switch multi-box mesh test + USB-C travel router and LoRa (`RNode`) field test |
 | **M8 (Hardened OS & defensive AI)** | Firewall zone templates, container sandboxing, Kali-style audit module packaging, and defensive-AI log/IDS triage rules tested in VMs | Live threat-simulation pass on actual Pithos hardware without exceeding the 16 GB memory budget |
+
+## Local desktop tools
+
+Standard and optional offline desktop and utility tools, tiered by disk size (128 GB SSD baseline for Tier 1, 256 GB / 512 GB+ for optional expanded packs), are listed in [LOCAL-TOOLS](LOCAL-TOOLS.md) ([BACKLOG](BACKLOG.md) #66).
 
 ## Specs
 

@@ -66,9 +66,10 @@ def main():
           run_c2_apply_wrapper=lambda *a, **k: ok)
     _fake("pithos_e3_checks", run_e3_dry_run=lambda *a, **k: ok, run_e3_apply=lambda *a, **k: ok)
     _fake("pithos_e4_checks", run_e4_dry_run=lambda *a, **k: ok, run_e4_apply=lambda *a, **k: ok)
-    _fake("pithos_e5_checks", run_e5_dry=lambda *a, **k: ok, run_e5_check=lambda *a, **k: ok,
-          run_e5_apply=lambda *a, **k: ok)
-    _fake("pithos_e6_checks", run_e6_dry=lambda *a, **k: ok, run_e6_apply=lambda *a, **k: ok)
+    _fake("pithos_e5_checks", run_e5_dry=lambda *a, **k: ok, run_e5_dry_run=lambda *a, **k: ok,
+          run_e5_check=lambda *a, **k: ok, run_e5_apply=lambda *a, **k: ok)
+    _fake("pithos_e6_checks", run_e6_dry=lambda *a, **k: ok, run_e6_dry_run=lambda *a, **k: ok,
+          run_e6_check=lambda *a, **k: ok, run_e6_apply=lambda *a, **k: ok)
     _fake("pithos_f_checks", run_f_apply=lambda *a, **k: ok, run_f_dry_run=lambda *a, **k: ok)
     _fake("pithos_f2_checks", run_docker_user_apply=lambda *a, **k: ok,
           run_docker_user_dry_run=lambda *a, **k: ok)

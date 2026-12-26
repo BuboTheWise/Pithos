@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 # ---------------------------------------------------------------------------
 import pithos_lib
 from pithos_lib import StepEngine, StepResult
+import pithos_peers
+from pithos_peers import run_peers
 
 if "STATE_DIR" in os.environ:
     STATE_DIR = os.environ["STATE_DIR"]
@@ -191,6 +193,21 @@ def parse_args():
         action="store_true",
         help="Assert NOM-5: remote-status configured+connected, no nomad_ollama"
     )
+
+
+    # peers — Pithos discovery roster (PEER-DISCOVERY-SPEC)
+    p_peers = subparsers.add_parser(
+        "peers",
+        help="List Pithos discovery roster: local network peers found via Avahi mDNS"
+    )
+    p_peers.add_argument("--json", action="store_true", dest="output_json", default=True,
+                          help="Output the roster as JSON (default)")
+    p_peers.add_argument("--dry-run", action="store_true",
+                          help="Print what would be done without contacting Avahi")
+    p_peers.add_argument("--timeout", dest="timeout_s", default=3, metavar="SECS", type=int,
+                          help="Timeout for avavi-browse (default: 3)")
+    p_peers.add_argument("--probe", action="store_true", dest="do_probe", default=False,
+                          help="Probe each peer's Ollama endpoint for models and latency")
 
 
     # uninstall
@@ -2054,6 +2071,7 @@ def main():
             ("update",      "Update N.O.M.A.D. images and configs"),
             ("toggle",      "Toggle between desktop/headless modes"),
             ("status",      "Show Pithos system status"),
+            ("peers",       "List Pithos discovery roster (Avahi mDNS)"),
             ("e4",          "Scripted remote Ollama (NOM-5, SYS-7)"),
             ("uninstall",   "Remove what pithos install added"),
         ]:
@@ -2066,6 +2084,7 @@ def main():
         "update":      _run_update,
         "toggle":      _run_toggle,
         "status":      _run_status,
+        "peers":       run_peers,
         "e4":          _run_e4,
         "uninstall":   run_uninstall,
     }

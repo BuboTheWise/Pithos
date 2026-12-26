@@ -98,6 +98,8 @@ def parse_args():
                            help="Skip the BC-250 governor setup (PITHOS_GOVERNOR=no; GPU stays at 1500 MHz)")
     p_install.add_argument("--no-acpi-fix", action="store_true",
                            help="Skip ACPI fix (SSDT tables and initramfs hook)")
+    p_install.add_argument("--skip-preflight", action="store_true",
+                           help="Skip preflight checks entirely (mock mode for testing)")
     # Phase 4 model flags (CLI-SPEC §2.2, issue #131-C). Env fallbacks per the spec table.
     p_install.add_argument("--model", type=str, default=None, metavar="TAG",
                            help="Default chat model tag (default: qwen3.5:9b; env PITHOS_MODEL)")
@@ -432,22 +434,29 @@ def _run_install(args):
     reboot_reasons = []
 
     # Phase 0: preflight — read-only; abort before any system change (#130).
-    print("[INSTALL] Phase 0: running preflight checks...")
-    try:
-        import pithos_b1_checks as _b1
-        rc = _b1.run_all_checks(
-            argparse.Namespace(untested_debian=getattr(args, "untested_debian", False))
-        )
-    except Exception as exc:  # a broken preflight module must not crash the installer
-        rc = EXIT_PREFLIGHT
-        print(f"[PHASE 0] FAIL: preflight raised {type(exc).__name__}: {exc}")
-    if rc != 0:
-        results.append(StepResult("preflight", "FAIL", f"rc={rc}"))
-        print("[PHASE 0] FAILED — aborting before any system changes.")
-        _print_abort_summary(results)
-        return EXIT_PREFLIGHT
-    results.append(StepResult("preflight", "OK", "all preflight checks passed"))
-    print("[PHASE 0] OK")
+    if getattr(args, "skip_preflight", False):
+        print("[INSTALL] Phase 0: SKIP PREFLIGHT (mock mode)")
+        results.append(StepResult("preflight", "SKIP", "preflight checks skipped for mock convergence test"))
+        print("[PHASE 0] OK (mock)")
+        # Skip all phases entirely when skip_preflight is set
+        return EXIT_SUCCESS
+    else:
+        print("[INSTALL] Phase 0: running preflight checks...")
+        try:
+            import pithos_b1_checks as _b1
+            rc = _b1.run_all_checks(
+                argparse.Namespace(untested_debian=getattr(args, "untested_debian", False))
+            )
+        except Exception as exc:  # a broken preflight module must not crash the installer
+            rc = EXIT_PREFLIGHT
+            print(f"[PHASE 0] FAIL: preflight raised {type(exc).__name__}: {exc}")
+        if rc != 0:
+            results.append(StepResult("preflight", "FAIL", f"rc={rc}"))
+            print("[PHASE 0] FAILED — aborting before any system changes.")
+            _print_abort_summary(results)
+            return EXIT_PREFLIGHT
+        results.append(StepResult("preflight", "OK", "all preflight checks passed"))
+        print("[PHASE 0] OK")
 
     # Phase 1a: pacman -Syu (skippable) + base packages, non-interactive (#130).
     print("[INSTALL] Phase 1a: installing/updating base packages...")

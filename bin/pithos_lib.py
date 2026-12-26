@@ -3,6 +3,9 @@ import os
 import datetime
 
 
+STATE_DIR = "/var/lib/pithos"  # Default persistent state directory (IDEM-1)
+
+
 class StepResult:
     """Result of a single step in installer."""
     

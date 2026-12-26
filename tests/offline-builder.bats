@@ -324,6 +324,22 @@ for m in lock["models"]:
         m["files"] = [{"path": "x", "sha256": sys.argv[2]}]
 json.dump(lock, open(sys.argv[1], "w"))
 PY
+  python3 - "$T/image.lock" "$T/cache" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+lock = json.load(open(sys.argv[1]))
+for m in lock["models"]:
+    if not m.get("destination"):
+        continue
+    entries = []
+    for rel in m["required_files"]:
+        p = Path(sys.argv[2]) / "models" / m["id"] / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x\n")
+        entries.append({"path": rel, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()})
+    m["files"] = entries
+json.dump(lock, open(sys.argv[1], "w"))
+PY
   run "$BUILD" --out-dir "$T/out" --lock "$T/image.lock" --from-local "$T/cache" --pithos-source "$T/pithos" --sign-key "$T/keys/community"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ -f "$T/out/models/baseline_llm_abliterated_9b/model.gguf" ]
@@ -423,4 +439,211 @@ PY
 @test "builder never pipes downloads into a shell and never needs root" {
   run ! grep -nE '^[^#]*(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba)?sh' "$BUILD" "$VERIFY"
   run ! grep -nE '^[[:space:]]*sudo[[:space:]]' "$BUILD" "$VERIFY"
+}
+
+# ---------------------------------------------------------------- Wan2GP checkpoints
+
+pin_video_fixtures() {
+  python3 - "$T/image.lock" "$T/cache" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+lock_path, cache = sys.argv[1], Path(sys.argv[2])
+lock = json.load(open(lock_path))
+for m in lock["models"]:
+    paths = m.get("required_files") or ["model.bin"]
+    entries = []
+    for rel in paths:
+        if m.get("destination"):
+            p = cache / m["destination"] / rel
+        else:
+            p = cache / "models" / m["id"] / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        data = ("fixture:" + m["id"] + ":" + rel).encode()
+        p.write_bytes(data)
+        entries.append({"path": rel, "sha256": hashlib.sha256(data).hexdigest()})
+    m["status"] = "pinned"
+    m["sha256"] = entries[0]["sha256"]
+    m["files"] = entries
+with open(lock_path, "w") as f:
+    json.dump(lock, f, indent=2)
+PY
+}
+
+@test "committed lock pins Opsis fac6ed1 and accounts for baseline and optional Wan2GP checkpoints" {
+  python3 - "$REPO/offline/image.lock" <<'PY'
+import json, sys
+lock = json.load(open(sys.argv[1]))
+repos = {r["name"]: r for r in lock["repos"]}
+assert repos["Opsis"]["commit"] == "fac6ed1e84dbc57c5a4845a43275c8c21baadba6"
+models = {m["id"]: m for m in lock["models"]}
+baseline = {
+ "opsis_wan22_ti2v_5b": {"wan2.2_text2video_5B_quanto_mbf16_int8.safetensors"},
+ "opsis_wan22_umt5_xxl": {"umt5-xxl/models_t5_umt5-xxl-enc-quanto_int8.safetensors",
+   "umt5-xxl/special_tokens_map.json", "umt5-xxl/spiece.model",
+   "umt5-xxl/tokenizer.json", "umt5-xxl/tokenizer_config.json"},
+ "opsis_wan22_vae": {"Wan2.2_VAE.safetensors"},
+}
+optional = {
+ "opsis_wan22_i2v_14b": {"wan2.2_image2video_14B_high_quanto_mbf16_int8.safetensors",
+                         "wan2.2_image2video_14B_low_quanto_mbf16_int8.safetensors"},
+ "opsis_wan22_t2v_14b": {"wan2.2_text2video_14B_high_quanto_mbf16_int8.safetensors",
+                         "wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors"},
+}
+for mid, expected in {**baseline, **optional}.items():
+    m = models[mid]
+    assert m["destination"] == "engines/Wan2GP/ckpts"
+    assert set(m["required_files"]) == expected, mid
+    if mid in optional:
+        assert m["optional_group"] == "14b-video"
+        assert "i2v_2_2" in m["note"] and "t2v_2_2" in m["note"]
+    else:
+        assert "optional_group" not in m
+assert "Wan2.1_VAE.safetensors" in models["opsis_wan22_14b_support"]["required_files"]
+assert models["opsis_wan22_14b_support"]["optional_group"] == "14b-video"
+assert lock["runtime_env"] == {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+PY
+}
+
+@test "default dry-run selects the 16 GB baseline and leaves 14B checkpoints optional" {
+  pin_video_fixtures
+  run "$BUILD" --dry-run --lock "$T/image.lock"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"checkpoint -> engines/Wan2GP/ckpts/wan2.2_text2video_5B_quanto_mbf16_int8.safetensors"* ]]
+  [[ "$output" == *"include model opsis_wan22_umt5_xxl"* ]]
+  [[ "$output" == *"include model opsis_wan22_vae"* ]]
+  [[ "$output" != *"include model opsis_wan22_i2v_14b"* ]]
+  [[ "$output" != *"include model opsis_wan22_t2v_14b"* ]]
+  [[ "$output" == *"optional checkpoint (use --include-14b-video) -> engines/Wan2GP/ckpts/wan2.2_text2video_14B_high_quanto_mbf16_int8.safetensors"* ]]
+  run "$BUILD" --dry-run --lock "$T/image.lock" --include-14b-video
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"include model opsis_wan22_i2v_14b"* ]]
+  [[ "$output" == *"include model opsis_wan22_t2v_14b"* ]]
+  [[ "$output" == *"include model opsis_wan22_14b_support"* ]]
+  run "$BUILD" --dry-run --skip-models --lock "$T/image.lock" --include-14b-video --opsis-payload none
+  [ "$status" -ne 0 ]
+}
+
+@test "--skip-models builds without pending Wan2GP weights and still ships offline runtime settings" {
+  build_ok "$T/out" --sign-key "$T/keys/community" --include-14b-video
+  [ ! -e "$T/out/engines" ]
+  [ ! -e "$T/out/models" ]
+  python3 - "$T/out/manifest.json" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1]))
+assert m["models_skipped_by_flag"] is True
+assert m["models_included"] is False
+assert not any(x["included"] for x in m["models"])
+assert m["runtime_env"] == {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+PY
+  mkdir -p "$T/bin"
+  cat > "$T/bin/opsis" <<'SH'
+#!/usr/bin/env bash
+printf '%s %s %s\n' "$HF_HUB_OFFLINE" "$TRANSFORMERS_OFFLINE" "$*"
+SH
+  chmod +x "$T/bin/opsis"
+  run env PATH="$T/bin:$PATH" HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 "$T/out/offline/opsis-offline" doctor --json
+  [ "$status" -eq 0 ]
+  [ "$output" = "1 1 doctor --json" ]
+  run env -u HF_HUB_OFFLINE -u TRANSFORMERS_OFFLINE bash -c '. "$1"; printf "%s %s" "$HF_HUB_OFFLINE" "$TRANSFORMERS_OFFLINE"' _ "$T/out/offline/opsis-offline.env"
+  [ "$output" = "1 1" ]
+  run "$VERIFY" --image-dir "$T/out" --pubkey "$T/keys/community.pub"
+  [ "$status" -eq 0 ]
+}
+
+@test "pending 14B checkpoints block only builds that request the 14B tier" {
+  pin_video_fixtures
+  python3 - "$T/image.lock" <<'PY'
+import json, sys
+lock = json.load(open(sys.argv[1]))
+for m in lock["models"]:
+    if m.get("optional_group"):
+        m.update(status="pending-pin", sha256=None, files=[])
+json.dump(lock, open(sys.argv[1], "w"))
+PY
+  run "$BUILD" --dry-run --lock "$T/image.lock"
+  [ "$status" -eq 0 ]
+  run "$BUILD" --dry-run --lock "$T/image.lock" --include-14b-video
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"opsis_wan22_i2v_14b is pending-pin"* ]]
+  run "$BUILD" --dry-run --lock "$T/image.lock" --include-14b-video --skip-models
+  [ "$status" -eq 0 ]
+}
+
+@test "14B tier refuses a lockfile missing either the T2V pair or one half of a pair" {
+  pin_video_fixtures
+  cp "$T/image.lock" "$T/missing-pair.lock"
+  python3 - "$T/image.lock" "$T/missing-pair.lock" <<'PY'
+import json, sys
+lock = json.load(open(sys.argv[1]))
+for m in lock["models"]:
+    if m["id"] == "opsis_wan22_t2v_14b":
+        m["files"] = m["files"][:1]
+json.dump(lock, open(sys.argv[1], "w"))
+lock["models"] = [m for m in lock["models"] if m["id"] != "opsis_wan22_t2v_14b"]
+json.dump(lock, open(sys.argv[2], "w"))
+PY
+  run "$BUILD" --dry-run --lock "$T/image.lock" --include-14b-video
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors"* ]]
+  run "$BUILD" --dry-run --lock "$T/missing-pair.lock" --include-14b-video
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing required Wan2GP model opsis_wan22_t2v_14b"* ]]
+}
+
+@test "baseline build stages and installs Wan2GP checkpoints in engines/Wan2GP/ckpts offline" {
+  pin_video_fixtures
+  run "$BUILD" --out-dir "$T/out" --lock "$T/image.lock" --from-local "$T/cache" --pithos-source "$T/pithos" --sign-key "$T/keys/community"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ -f "$T/out/engines/Wan2GP/ckpts/wan2.2_text2video_5B_quanto_mbf16_int8.safetensors" ]
+  [ -f "$T/out/engines/Wan2GP/ckpts/umt5-xxl/models_t5_umt5-xxl-enc-quanto_int8.safetensors" ]
+  [ -f "$T/out/engines/Wan2GP/ckpts/umt5-xxl/tokenizer.json" ]
+  [ -f "$T/out/engines/Wan2GP/ckpts/Wan2.2_VAE.safetensors" ]
+  [ ! -e "$T/out/engines/Wan2GP/ckpts/wan2.2_image2video_14B_high_quanto_mbf16_int8.safetensors" ]
+  [ ! -e "$T/out/models/opsis_wan22_ti2v_5b" ]
+
+  export OPSIS_CONFIG="$T/config/opsis.json"
+  run "$REPO/tools/opsis-install.sh" --offline-payload "$T/out" --pubkey "$T/keys/wrong.pub" --dir "$T/refused"
+  [ "$status" -ne 0 ]
+  [ ! -e "$T/refused" ]
+  run "$REPO/tools/opsis-install.sh" --offline-payload "$T/out" --pubkey "$T/keys/community.pub" --dir "$T/installed" --dry-run
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e "$T/installed" ]
+  [ ! -e "$OPSIS_CONFIG" ]
+  run "$REPO/tools/opsis-install.sh" --offline-payload "$T/out" --pubkey "$T/keys/community.pub" --dir "$T/installed"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  diff -r "$T/out/engines/Wan2GP/ckpts" "$T/installed/engines/Wan2GP/ckpts"
+  [ "$(git -C "$T/installed" rev-parse HEAD)" = "$(git -C "$T/cache/repos/Opsis" rev-parse HEAD)" ]
+  [ "$(git -C "$T/installed/engines/Wan2GP" rev-parse HEAD)" = "$(git -C "$T/cache/repos/Wan2GP" rev-parse HEAD)" ]
+  mkdir -p "$T/installed/.venv/bin"
+  cat > "$T/installed/.venv/bin/opsis" <<'SH'
+#!/usr/bin/env bash
+printf '%s %s %s\n' "$HF_HUB_OFFLINE" "$TRANSFORMERS_OFFLINE" "$OPSIS_WANGP_DIR"
+SH
+  chmod +x "$T/installed/.venv/bin/opsis"
+  run "$T/installed/opsis-offline"
+  [ "$status" -eq 0 ]
+  [ "$output" = "1 1 $T/installed/engines/Wan2GP" ]
+  run "$REPO/tools/opsis-install.sh" --offline-payload "$T/out" --pubkey "$T/keys/community.pub" --dir "$T/installed"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}
+
+@test "--include-14b-video stages both 14B pairs and fails if a fallback checkpoint is missing" {
+  pin_video_fixtures
+  run "$BUILD" --out-dir "$T/out" --lock "$T/image.lock" --from-local "$T/cache" --pithos-source "$T/pithos" --sign-key "$T/keys/community" --include-14b-video
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  for kind in image2video text2video; do
+    for noise in high low; do
+      [ -f "$T/out/engines/Wan2GP/ckpts/wan2.2_"$kind"_14B_"$noise"_quanto_mbf16_int8.safetensors" ]
+    done
+  done
+  [ -f "$T/out/engines/Wan2GP/ckpts/Wan2.1_VAE.safetensors" ]
+  run "$VERIFY" --image-dir "$T/out" --pubkey "$T/keys/community.pub"
+  [ "$status" -eq 0 ]
+  python3 -c "import json,sys; assert json.load(open(sys.argv[1]))['include_14b_video'] is True" "$T/out/manifest.json"
+
+  rm "$T/cache/engines/Wan2GP/ckpts/wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors"
+  run "$BUILD" --out-dir "$T/missing" --lock "$T/image.lock" --from-local "$T/cache" --pithos-source "$T/pithos" --sign-key "$T/keys/community" --include-14b-video
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing file wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors"* ]]
+  [ ! -e "$T/missing/manifest.json" ]
 }

@@ -19,6 +19,7 @@ OUT_DIR=""
 FROM_LOCAL=""
 OPSIS_PAYLOAD="bc250"
 SKIP_MODELS=0
+INCLUDE_14B=0
 SIGN_KEY=""
 SIGN_METHOD="ssh"
 SIGNER_ID="pithos-community-builder"
@@ -50,6 +51,11 @@ Options:
                              Looked up as <dir>/repos/<name>.bundle, <dir>/repos/<name>[.git],
                              <dir>/<name>.bundle or <dir>/<name>[.git]. Models: <dir>/models/<id>/
   --opsis-payload <tier>     bc250 | full | none (default: bc250). none drops the Opsis-tier repos.
+  --include-14b-video        Add the optional 24 GB+ Wan 2.2 14B tier: both i2v_2_2 and t2v_2_2
+                             (high + low noise), plus their VAE and image encoder files.
+                             Both pairs are required offline because Opsis falls back from i2v_2_2
+                             to t2v_2_2 when a shot has no on-disk keyframe or persona portrait.
+                             Default: 16 GB baseline (TI2V-5B + umt5-xxl + Wan 2.2 VAE).
   --skip-models              Do not bundle model weights (fast laptop smoke test); recorded in manifest.
   --base-iso <path>          CachyOS ISO to include (copied to base/<filename>)
   --base-iso-sha256 <hex>    Expected SHA-256 of --base-iso (overrides a pending-pin lock entry)
@@ -61,6 +67,12 @@ Options:
   --cve-scan                 Run osv-scanner / pip-audit if installed; result recorded in manifest
   --dry-run                  Validate lockfile and print the sterile build plan; write nothing
   --help                     Show this help
+
+Wan2GP checkpoints are staged in <payload>/engines/Wan2GP/ckpts/.
+The local cache may provide them as <cache>/models/<id>/<file> or
+<cache>/engines/Wan2GP/ckpts/<file>.
+For air-gapped execution, export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 before
+starting Opsis, or use the payload's offline/opsis-offline wrapper.
 
 Verify the result with:
   tools/pithos-offline-verify.sh --image-dir <dir> --pubkey <key.pub>
@@ -79,6 +91,7 @@ while [ $# -gt 0 ]; do
     --lock) need_arg "$@"; LOCK="$2"; shift 2 ;;
     --from-local) need_arg "$@"; FROM_LOCAL="$2"; shift 2 ;;
     --opsis-payload) need_arg "$@"; OPSIS_PAYLOAD="$2"; shift 2 ;;
+    --include-14b-video) INCLUDE_14B=1; shift ;;
     --skip-models) SKIP_MODELS=1; shift ;;
     --base-iso) need_arg "$@"; BASE_ISO="$2"; shift 2 ;;
     --base-iso-sha256) need_arg "$@"; BASE_ISO_SHA="$2"; shift 2 ;;
@@ -95,6 +108,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$OPSIS_PAYLOAD" in bc250|full|none) ;; *) die "--opsis-payload must be bc250, full or none" ;; esac
+if [ "$INCLUDE_14B" -eq 1 ] && [ "$OPSIS_PAYLOAD" = none ]; then
+  die "--include-14b-video cannot be combined with --opsis-payload none"
+fi
 case "$SIGN_METHOD" in ssh|minisign) ;; *) die "--sign-method must be ssh or minisign" ;; esac
 [[ "$SIGNER_ID" =~ ^[A-Za-z0-9._@+-]+$ ]] || die "--signer-id may only contain letters, digits, . _ @ + -"
 command -v python3 >/dev/null || die "python3 is required"
@@ -125,9 +141,9 @@ fi
 # ---------------------------------------------------------------- lockfile validation + plan
 PLAN="$(mktemp)"
 LOCK_ABS="$(cd "$(dirname "$LOCK")" && pwd)/$(basename "$LOCK")"
-python3 - "$LOCK_ABS" "$OPSIS_PAYLOAD" "$SKIP_MODELS" "$BASE_ISO" "$BASE_ISO_SHA" > "$PLAN" <<'PY' || exit 1
+python3 - "$LOCK_ABS" "$OPSIS_PAYLOAD" "$SKIP_MODELS" "$BASE_ISO" "$BASE_ISO_SHA" "$INCLUDE_14B" > "$PLAN" <<'PY' || exit 1
 import json, re, sys
-lock_path, opsis, skip_models, base_iso, base_iso_sha = sys.argv[1:6]
+lock_path, opsis, skip_models, base_iso, base_iso_sha, include_14b = sys.argv[1:7]
 def fail(msg):
     print("pithos-offline-build: ERROR: lockfile: " + msg, file=sys.stderr); sys.exit(1)
 try:
@@ -185,9 +201,88 @@ def check_artifact(kind, a):
 models = lock.get("models", [])
 if not isinstance(models, list):
     fail("models must be a list")
+
+# Canonical checkpoint inventory for the pinned Wan2GP. Keep in sync with offline/image.lock.
+WAN_MODELS = {
+    "opsis_wan22_ti2v_5b": {
+        "files": [
+            "wan2.2_text2video_5B_quanto_mbf16_int8.safetensors"
+        ],
+        "optional": None
+    },
+    "opsis_wan22_umt5_xxl": {
+        "files": [
+            "umt5-xxl/models_t5_umt5-xxl-enc-quanto_int8.safetensors",
+            "umt5-xxl/special_tokens_map.json",
+            "umt5-xxl/spiece.model",
+            "umt5-xxl/tokenizer.json",
+            "umt5-xxl/tokenizer_config.json"
+        ],
+        "optional": None
+    },
+    "opsis_wan22_vae": {
+        "files": [
+            "Wan2.2_VAE.safetensors"
+        ],
+        "optional": None
+    },
+    "opsis_wan22_i2v_14b": {
+        "files": [
+            "wan2.2_image2video_14B_high_quanto_mbf16_int8.safetensors",
+            "wan2.2_image2video_14B_low_quanto_mbf16_int8.safetensors"
+        ],
+        "optional": "14b-video"
+    },
+    "opsis_wan22_t2v_14b": {
+        "files": [
+            "wan2.2_text2video_14B_high_quanto_mbf16_int8.safetensors",
+            "wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors"
+        ],
+        "optional": "14b-video"
+    },
+    "opsis_wan22_14b_support": {
+        "files": [
+            "Wan2.1_VAE.safetensors",
+            "Wan2.1_VAE_upscale2x_imageonly_real_v1.safetensors",
+            "xlm-roberta-large/models_clip_open-clip-xlm-roberta-large-vit-huge-14-bf16.safetensors",
+            "xlm-roberta-large/sentencepiece.bpe.model",
+            "xlm-roberta-large/special_tokens_map.json",
+            "xlm-roberta-large/tokenizer.json",
+            "xlm-roberta-large/tokenizer_config.json"
+        ],
+        "optional": "14b-video"
+    }
+}
+
+def safe_rel(p):
+    return (isinstance(p, str) and p != "" and not p.startswith("/") and chr(92) not in p
+            and all(part not in ("", ".", "..") for part in p.split("/"))
+            and not any(c in p for c in ("\t", "\n", "\r", ",")))
+
+wan_lock = any(isinstance(m, dict) and ("destination" in m or "required_files" in m or "optional_group" in m
+               or (m.get("id") in WAN_MODELS and m.get("id") != "opsis_wan22_ti2v_5b")) for m in models)
+if include_14b == "1" or (wan_lock and opsis != "none"):
+    by_id = {m.get("id"): m for m in models if isinstance(m, dict) and isinstance(m.get("id"), str)}
+    for mid, spec in WAN_MODELS.items():
+        if spec["optional"] and include_14b != "1":
+            continue
+        if mid not in by_id:
+            fail("missing required Wan2GP model %s%s" % (mid,
+                 "; --include-14b-video requires both i2v_2_2 and t2v_2_2 pairs because shots without a keyframe or persona fall back to t2v_2_2" if include_14b == "1" else ""))
+        if by_id[mid].get("destination") != "engines/Wan2GP/ckpts":
+            fail("model %s: destination must be engines/Wan2GP/ckpts" % mid)
+
+runtime_env = lock.get("runtime_env", {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
+if runtime_env != {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}:
+    fail("runtime_env must set HF_HUB_OFFLINE and TRANSFORMERS_OFFLINE to 1")
+
+model_ids, wan_paths = set(), set()
 for m in models:
     if not isinstance(m, dict) or not isinstance(m.get("id"), str) or not re.match(r"^[A-Za-z0-9._-]+$", m["id"]):
         fail("model entry needs a simple id")
+    if m["id"] in model_ids:
+        fail("duplicate model %s" % m["id"])
+    model_ids.add(m["id"])
     status, digest = check_artifact("model " + m["id"], m)
     files = m.get("files") or []
     if not isinstance(files, list):
@@ -198,13 +293,50 @@ for m in models:
         p = fe["path"]
         if p.startswith("/") or ".." in p.split("/") or "\t" in p:
             fail("model %s: unsafe file path %r" % (m["id"], p))
-    include = skip_models != "1" and not (m["id"].startswith("opsis_") and opsis == "none")
+    group = m.get("optional_group")
+    if group is not None and group != "14b-video":
+        fail("model %s: unknown optional_group %r" % (m["id"], group))
+    destination = m.get("destination")
+    required = m.get("required_files", [])
+    if destination is not None and destination != "engines/Wan2GP/ckpts":
+        fail("model %s: unsupported destination %r" % (m["id"], destination))
+    if not isinstance(required, list) or any(not safe_rel(p) for p in required) or len(set(required)) != len(required):
+        fail("model %s: required_files must be unique safe relative paths" % m["id"])
+    if m["id"] in WAN_MODELS and (wan_lock or include_14b == "1"):
+        spec = WAN_MODELS[m["id"]]
+        if group != spec["optional"]:
+            fail("model %s: optional_group must be %r" % (m["id"], spec["optional"]))
+        if destination != "engines/Wan2GP/ckpts" or set(required) != set(spec["files"]):
+            fail("model %s: required_files must list every Wan2GP checkpoint for this model" % m["id"])
+    if destination:
+        paths = [fe["path"] for fe in files]
+        if any(not safe_rel(p) for p in paths):
+            fail("model %s: unsafe checkpoint path" % m["id"])
+        if status == "pinned" and (set(paths) != set(required) or len(paths) != len(set(paths))):
+            fail("model %s: pinned files must match required_files exactly; missing: %s" % (
+                m["id"], ", ".join(sorted(set(required) - set(paths))) or "(none; unexpected or duplicate files)"))
+        for cp in required:
+            if cp in wan_paths:
+                fail("duplicate Wan2GP checkpoint path %s" % cp)
+            wan_paths.add(cp)
+    elif required:
+        fail("model %s: required_files needs a destination" % m["id"])
+
+    selected = not (m["id"].startswith("opsis_") and opsis == "none")
+    if group == "14b-video" and include_14b != "1":
+        selected = False
+    include = skip_models != "1" and selected
     if include and status != "pinned":
         fail("model %s is pending-pin (no committed SHA-256); rerun with --skip-models until it is pinned" % m["id"])
     if include and not files:
         fail("model %s is pinned but lists no files" % m["id"])
     print("\t".join(["model", m["id"], status, digest or "-", "yes" if include else "no",
                      ",".join("%s=%s" % (fe["path"], fe["sha256"]) for fe in files) or "-"]))
+    if destination:
+        print("\t".join(["destination", m["id"], destination]))
+        for cp in required:
+            state = "yes" if include else ("optional" if group and include_14b != "1" else "no")
+            print("\t".join(["checkpoint", m["id"], destination + "/" + cp, state]))
 
 iso = lock.get("base_iso") or {"status": "pending-pin", "sha256": None}
 status, digest = check_artifact("base_iso", iso)
@@ -231,10 +363,17 @@ while IFS=$'\t' read -r kind a b c d e f; do
   case "$kind" in
     repo) if [ "$f" = yes ]; then echo "  - bundle $a @ $c ($d) -> repos/$e"; else echo "  - skip $a (opsis payload none)"; fi ;;
     model) if [ "$d" = yes ]; then echo "  - include model $a (sha256 $c)"; else echo "  - skip model $a ($c)"; fi ;;
+    checkpoint)
+      case "$c" in
+        yes) echo "      checkpoint -> $b" ;;
+        optional) echo "      optional checkpoint (use --include-14b-video) -> $b" ;;
+        *) echo "      skipped checkpoint -> $b" ;;
+      esac ;;
     iso) if [ "$b" = yes ]; then echo "  - include base ISO $BASE_ISO (sha256 $b)"; else echo "  - no base ISO supplied (slot: $b)"; fi ;;
   esac
 done < "$PLAN"
 echo "  - copy tools/pithos-offline-verify.sh and offline/image.lock into the payload root"
+echo "  - add offline/opsis-offline and offline/opsis-offline.env (HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1)"
 echo "  - run OPSEC/sterility scan (private keys, machine-id, .env, Wi-Fi PSKs, host home paths, host identifiers)"
 echo "  - write manifest.json (sha256 of every payload file) and sign it with $SIGN_METHOD as '$SIGNER_ID'"
 
@@ -363,21 +502,49 @@ while IFS=$'\t' read -r kind a b c d e f; do
   fi
   [ "$BUILDER_MODE" = from-local ] || die "model $a: online model download is not implemented yet; build with --skip-models or --from-local"
   mdir="$FROM_LOCAL/models/$a"
-  [ -d "$mdir" ] || die "model $a: $mdir not found in local cache"
+  dest_root="$(awk -F'\t' -v id="$a" '$1 == "destination" && $2 == id {print $3}' "$PLAN")"
+  if [ ! -d "$mdir" ]; then
+    if [ -z "$dest_root" ] || [ ! -d "$FROM_LOCAL/$dest_root" ]; then
+      die "model $a: $mdir not found in local cache"
+    fi
+  fi
   IFS=',' read -r -a entries <<< "$e"
   for ent in "${entries[@]}"; do
     rel="${ent%%=*}"
     want="${ent##*=}"
-    [ -f "$mdir/$rel" ] || die "model $a: missing file $rel"
-    got="$(sha256sum "$mdir/$rel" | cut -d' ' -f1)"
+    src="$mdir/$rel"
+    if [ ! -f "$src" ] && [ -n "$dest_root" ] && [ -f "$FROM_LOCAL/$dest_root/$rel" ]; then
+      src="$FROM_LOCAL/$dest_root/$rel"
+    fi
+    [ -f "$src" ] || die "model $a: missing file $rel"
+    got="$(sha256sum "$src" | cut -d' ' -f1)"
     [ "$got" = "$want" ] || die "model $a: SHA-256 mismatch for $rel"
-    mkdir -p "$PAYLOAD/models/$a/$(dirname "$rel")"
-    cp "$mdir/$rel" "$PAYLOAD/models/$a/$rel"
+    target_root="$PAYLOAD/models/$a"
+    if [ -n "$dest_root" ]; then target_root="$PAYLOAD/$dest_root"; fi
+    mkdir -p "$target_root/$(dirname "$rel")"
+    cp "$src" "$target_root/$rel"
   done
   printf '%s\t%s\tincluded\n' "$a" "$b" >> "$MODELS_TSV"
   MODELS_INCLUDED=true
   log "included model $a (SHA-256 verified)"
 done < "$PLAN"
+
+# ---------------------------------------------------------------- offline runtime
+cat > "$PAYLOAD/offline/opsis-offline.env" <<'ENV'
+# Source before starting Opsis on an air-gapped host.
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+ENV
+cat > "$PAYLOAD/offline/opsis-offline" <<'WRAPPER'
+#!/usr/bin/env bash
+# Run Opsis without downloading missing checkpoints.
+set -euo pipefail
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+command -v opsis >/dev/null 2>&1 || { echo "opsis-offline: ERROR: opsis is not installed" >&2; exit 1; }
+exec opsis "$@"
+WRAPPER
+chmod 755 "$PAYLOAD/offline/opsis-offline"
 
 # ---------------------------------------------------------------- base ISO
 ISO_STATUS="not-included"; ISO_SHA="-"; ISO_NAME="-"
@@ -515,6 +682,17 @@ for root, dirs, files in os.walk(payload):
         if fn.endswith((".iso", ".img")):
             continue
         with open(full, "rb") as fh:
+            # Large binary checkpoints must not be loaded entirely into memory.
+            # Match check_content(): any NUL byte marks the file as binary.
+            if rel.startswith("engines/Wan2GP/ckpts/") and os.path.getsize(full) > 8 * 1024 * 1024:
+                binary = False
+                for chunk in iter(lambda: fh.read(1 << 20), b""):
+                    if bytes([0]) in chunk:
+                        binary = True
+                        break
+                if binary:
+                    continue
+                fh.seek(0)
             check_content(rel, fh.read())
 
 if findings:
@@ -554,7 +732,7 @@ fi
 } > "$OUT_DIR/SIGNING-NOTE.txt"
 
 CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-python3 - "$OUT_DIR" "$CREATED" "$BUILDER_MODE" "$OPSIS_PAYLOAD" "$MODELS_INCLUDED" "$SKIP_MODELS" \
+PITHOS_BUILD_INCLUDE_14B="$INCLUDE_14B" python3 - "$OUT_DIR" "$CREATED" "$BUILDER_MODE" "$OPSIS_PAYLOAD" "$MODELS_INCLUDED" "$SKIP_MODELS" \
   "$SIGNER_ID" "$SIGN_METHOD" "$LOCK_SHA256" "$REPOS_TSV" "$MODELS_TSV" "$ISO_STATUS" "$ISO_SHA" "$ISO_NAME" \
   "$CVE_RESULT" "$KEY_LABEL" "$PUB_OUT" <<'PY'
 import hashlib, json, os, sys
@@ -593,6 +771,8 @@ manifest = {
     "models_included": models_included == "true",
     "models_skipped_by_flag": skip_models == "1",
     "models": models,
+    "runtime_env": {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
+    "include_14b_video": os.environ.get("PITHOS_BUILD_INCLUDE_14B") == "1",
     "base_iso": {"status": iso_status, "sha256": None if iso_sha == "-" else iso_sha,
                  "file": None if iso_name == "-" else "base/" + iso_name},
     "signer_id": signer,

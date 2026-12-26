@@ -19,4 +19,18 @@
   The ephemeral key is written to `<out-dir>/../test-keys/`, outside the payload, and is labeled a local community test key. It is not an official release key. For a real community build, sign with your own key: `--sign-key ~/.ssh/pithos-signing` (an unencrypted ed25519 key) and optionally `--signer-id <handle>`. Other options: `--opsis-payload bc250|full|none`, `--base-iso <path> --base-iso-sha256 <hex>`, `--lock <path>`, `--cve-scan`, `--sign-method ssh|minisign`.
 
   Air-gapped self-replication on a Pithos box: put the cached repos in `<cache>/repos/<name>` (a clone) or `<cache>/repos/<name>.bundle`, and pinned model files in `<cache>/models/<id>/`, then run `tools/pithos-offline-build.sh --out-dir <dir> --from-local <cache> --sign-key <key>`. Each local repo must contain the exact commit pinned in the lockfile.
+
+  **Wan2GP video checkpoints.** The default build is for 16 GB BC-250 hosts and includes Wan 2.2 TI2V-5B INT8 (`ti2v_2_2`), the shared `umt5-xxl` INT8 text encoder and tokenizer, and `Wan2.2_VAE.safetensors`. TI2V-5B handles both text-to-video and image-to-video. Add `--include-14b-video` for 24 GB+ hosts to include both the `i2v_2_2` and `t2v_2_2` high/low-noise pairs, together with the Wan 2.1 VAE and image-encoder files those 14B models use. Both pairs are required because Opsis falls back from `i2v_2_2` to `t2v_2_2` when a shot has no on-disk keyframe or persona portrait. The four 14B transformer files alone are about 60 GB, so keep this tier off the small default media. `s2v_2_2` lip-sync and optional LoRAs are not included in either tier.
+
+  Each Wan2GP entry in `offline/image.lock` lists its exact paths in `required_files`. These entries remain `pending-pin` until verified hashes are committed: set `status` to `pinned`, populate `files` with every required path and its SHA-256, and set the model's `sha256`. The builder reads `<cache>/models/<id>/<file>`, falling back to `<cache>/engines/Wan2GP/ckpts/<file>`, and stages verified checkpoints once under `<payload>/engines/Wan2GP/ckpts/`. Staging uses the system temporary directory; set `TMPDIR` to a disk with enough free space for the selected models.
+
+  Install a signed payload without network access from a trusted Pithos checkout:
+
+  ```bash
+  tools/opsis-install.sh --offline-payload <payload-dir> --pubkey <trusted-key.pub>
+  ~/.local/share/pithos/ecosystem/Opsis/opsis-offline produce shots.json --backend wangp-cli --test 1
+  ```
+
+  This restores the bundled Opsis and Wan2GP commits and copies the checkpoints. It does not install Python dependencies or run the online bootstrap; the Python environment must already be available offline. The installed launcher forces `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`. To run `opsis` directly, first `source <payload-dir>/offline/opsis-offline.env`. With these variables set before startup, WanGP reports a missing checkpoint as an error instead of downloading it.
+
 - `pithos-offline-verify.sh`: standalone pre-execution verifier for a payload built by `pithos-offline-build.sh`. `pithos-offline-verify.sh --image-dir <dir> --pubkey <key.pub> [--sign-method ssh|minisign] [--json]` checks that `manifest.json` and `manifest.json.sig` exist, that the signature verifies against `--pubkey`, that every file listed in `manifest.json` exists with the recorded SHA-256 and size, and that no unlisted extra file or symlink is present. Exit `0` only if all checks pass; any failure exits `2`. There is no flag to skip signature or hash checks. A community build is verified exactly like an official one, using the builder's public key.

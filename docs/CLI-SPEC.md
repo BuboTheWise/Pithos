@@ -274,12 +274,24 @@ Sources were checked on 2026-11-30. Numbers are community measurements on other 
 | 50 | `BuboTheWise/Polygraph` | no | Local LLM verification battery | — |
 | 60 | `BuboTheWise/Pinax` | no | Local-first physical Hermes companion specs and firmware | — |
 | 70 | [`BuboTheWise/Kryptos`](https://github.com/BuboTheWise/Kryptos) | no | Canonical model-lifecycle tool: Hugging Face search/pull, GGUF archive with `SHA256SUMS`, Ollama `Modelfile` generation and import (`kryptos install-gguf`), plus abliteration, quantization and verification | — |
+| 75 | [`BuboTheWise/Melos`](https://github.com/BuboTheWise/Melos) | offline image: pre-bundled | Local-first AI music production companion | — |
+| 80 | [`BuboTheWise/Opsis`](https://github.com/BuboTheWise/Opsis) | online: no (opt-in); offline image: pre-bundled | Local AI video production companion: storyboard, Ollama VRAM handoff, WanGP / Wan 2.2 render, shot QA and `ffmpeg` assembly | — |
 
 **Kryptos (model lifecycle).** `BuboTheWise/Kryptos` is the canonical model-lifecycle dependency of Pithos. On Pithos / BC-250 nodes it is installed as the **base install only** (`pip install .`: `pyyaml` + `huggingface_hub`; zero PyTorch, CUDA, ROCm or `transformers`), which provides `kryptos search`, `kryptos pull` and `kryptos install-gguf`. The ML extra (`pip install '.[ml]'`, adding PyTorch and `transformers`) is optional and only for GPU forging workstations that abliterate, quantize or verify models; it is never installed by a default Pithos node install. `kryptos install-gguf` follows the [model-install](specs/model-install.md) conventions (`hf.co/<org>/<repo>:<quant>` refs, split GGUF sets, `~/models/archive/<org>/<repo>/`, `SHA256SUMS`, `Modelfile` with `PARAMETER num_ctx 65536`, optional `mmproj` projector). Its manifest line is `python=yes` with no ML extra:
 
 ```text
 name=Kryptos url=https://github.com/BuboTheWise/Kryptos required=no order=70 python=yes
 ```
+
+**Opsis (video production).** [`BuboTheWise/Opsis`](https://github.com/BuboTheWise/Opsis) (MIT) is an **opt-in** companion and is not part of the default bundle that `pithos install` syncs. Its own `./bootstrap.sh` installs ROCm or CUDA PyTorch and WanGP for rendering, which is heavy for a default BC-250 install, so it is installed only when asked for, with [`tools/opsis-install.sh`](../tools/opsis-install.sh) (or by hand: clone, then `./bootstrap.sh`). A builder who wants it synced by the ecosystem manifest can add it to the local overlay `repos.local.conf`; `enabled=no` is the default for the public manifest:
+
+```text
+name=Opsis url=https://github.com/BuboTheWise/Opsis required=no order=80 enabled=no
+```
+
+On a BC-250, Opsis bootstrap selects the `bc250-16g` profile (ROCm PyTorch, Wan 2.2 TI2V-5B), and `opsis produce` unloads Ollama models with `keep_alive: 0` before rendering. See [INSTALL.md, Opsis](INSTALL.md#opsis-optional-video-companion).
+
+**Core philosophy of the offline installer / image-build pipeline.** At image-build time, the offline pipeline pulls and pre-bootstraps **all bundled BuboTheWise companion repos** (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`), plus their offline wheelhouses, Hermes skills and baseline model weights, including the abliterated ~9B Ollama model as the default baseline LLM and `Wan 2.2 TI2V-5B` for Opsis on `bc250-16g`, so a 100% air-gapped, zero-internet install boots with as much working basic functionality out of the box as reasonably possible. This applies to the offline image only; the online `pithos install` defaults are unchanged, and online Opsis stays opt-in through [`tools/opsis-install.sh`](../tools/opsis-install.sh). Details: [OFFLINE-USB-IMAGE-SPEC.md](specs/OFFLINE-USB-IMAGE-SPEC.md), "Core philosophy".
 
 Example `repos.conf` line:
 

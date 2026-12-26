@@ -346,6 +346,40 @@ sudo mkinitcpio -P
 
 ---
 
+## Opsis (optional video companion)
+
+[Opsis](https://github.com/BuboTheWise/Opsis) (MIT) is the local AI video production companion in the BuboTheWise ecosystem, alongside [Melos](https://github.com/BuboTheWise/Melos), [Kryptos](https://github.com/BuboTheWise/Kryptos), [Pinax](https://github.com/BuboTheWise/Pinax) and [Polygraph](https://github.com/BuboTheWise/Polygraph). It does not replace a video engine: [WanGP](https://github.com/deepbeepmeep/Wan2GP) renders with Apache 2.0 **Wan 2.2** weights, and Opsis adds the deterministic pieces a small model can drive: a beat-locked storyboard (`shots.json`), automatic Ollama VRAM handoff, a shot QA retry loop, and an `ffmpeg` assembler that strips metadata.
+
+**Opt-in only.** `pithos install` never installs Opsis, and a default Pithos install is unchanged. Install it as your normal user (not root):
+
+```sh
+tools/opsis-install.sh --list-profiles          # show detected GPUs and the profile Opsis would pick
+tools/opsis-install.sh                         # clone Opsis, autodetect the GPU, run its ./bootstrap.sh
+tools/opsis-install.sh --with-skill            # also copy the Opsis Hermes skill to ~/.hermes/skills/opsis/
+tools/opsis-install.sh --profile bc250-16g      # force a profile
+tools/opsis-install.sh --dry-run                # print what would happen; write nothing
+```
+
+The script clones `https://github.com/BuboTheWise/Opsis.git` into `~/.local/share/pithos/ecosystem/Opsis` (change with `--dir`), fast-forwards a clean checkout on later runs, skips the update if the checkout has local changes, and runs Opsis's own `./bootstrap.sh`. Extra bootstrap options can follow `--`, for example `tools/opsis-install.sh -- --skip-models`. It never touches `~/.hermes/hermes-agent`. By hand, the same steps are:
+
+```sh
+git clone https://github.com/BuboTheWise/Opsis.git ~/.local/share/pithos/ecosystem/Opsis
+cd ~/.local/share/pithos/ecosystem/Opsis && ./bootstrap.sh
+opsis doctor --json
+```
+
+`./bootstrap.sh` is a one-time setup. It links `opsis` into `~/.local/bin`, so later you just run `opsis ...` (make sure `~/.local/bin` is on `PATH`).
+
+**GPU profiles.** `./bootstrap.sh` detects NVIDIA, discrete AMD ROCm, and the BC-250 (`gfx1013`, 16 GB unified memory), and picks the supported GPU with the most memory. On a BC-250 it selects **`bc250-16g`**: ROCm PyTorch, a conservative memory budget, and low-VRAM **Wan 2.2 TI2V-5B** defaults at 480p-704p. `opsis produce` unloads loaded Ollama models with `keep_alive: 0` before every render, so the video model gets the shared memory, and restores them afterward. On larger GPUs it scales up on its own to `nvidia-24g` or `amd-rocm-24g` (Wan 2.2 14B). Override the choice with `--profile <name>` or `--gpu <index>` on `bootstrap.sh`, `opsis doctor`, `opsis profiles` or `opsis produce`, which matters on a machine with two video cards.
+
+**Personas, looks and previews.** Portable persona bundles (`--persona <name>`, `--look <preset>`, `opsis persona pull|import|list|show`) keep a character's face, never-list and named wardrobe looks consistent across shots, with per-shot overrides in `shots.json`. Before a full render, preview a few shots: `opsis produce shots.json --test` renders the first 3, `--test 1` renders the first one, and `--shots 001,010,027` renders only those shots, with the preview audio trimmed to match.
+
+**Honest expectations.** A BC-250 / Pithos box can run the workflow end to end, but it is much slower than a discrete 24 GB GPU. Use it for short clips, 480p drafts, previews and unattended renders. A 24 GB GPU (for example an RTX 3090) renders full multi-minute 720p videos much faster. Opsis video rendering on a BC-250 is **[UNVERIFIED]** by a Pithos hardware report.
+
+**Offline / air-gapped installs.** Following the core philosophy of the offline installer / image-build pipeline, the deferred offline USB image pre-bundles and pre-bootstraps all bundled BuboTheWise companions (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`) at build time, with their offline wheelhouses, Hermes skills and baseline weights, so a 100% air-gapped install works out of the box. For Opsis the pre-bundled payload is: `BuboTheWise/Opsis`, the pinned WanGP checkout, an offline wheelhouse for `bc250-16g` (plus optional discrete GPU profiles), the Apache 2.0 Wan 2.2 weights (at minimum TI2V-5B for standalone 16 GB BC-250 boxes, with optional A14B FP8 and S2V packs for 24 GB+ GPUs), and cached persona bundles. See [OFFLINE-USB-IMAGE-SPEC §6.1.1](specs/OFFLINE-USB-IMAGE-SPEC.md).
+
+---
+
 ## Verification
 
 ```sh

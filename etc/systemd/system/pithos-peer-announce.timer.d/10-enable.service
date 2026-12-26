@@ -1,0 +1,6 @@
+[Unit]
+Description=Activate on timer
+Before=pithos-peer-announce.service
+
+[Install]
+WantedBy=timers.target

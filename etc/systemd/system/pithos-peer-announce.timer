@@ -1,0 +1,12 @@
+[Unit]
+Description=Pithos Peer Discovery Avahi Advert Timer
+Requires=pithos-peer-announce.service
+After=pithos-peer-announce.service
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=5min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -32,6 +32,8 @@ Anyone who clones Pithos can build and tune this image themselves, and every bui
 
 ---
 
+- **Non-BC-250 hardware fallback (auto-detected):** If the target machine is not an AMD BC-250 (`gfx1013`) and meets minimum RAM/disk requirements, the offline installer skips BC-250-only kernel/GTT/governor steps instead of failing, selects the appropriate GPU/CPU backend (NVIDIA CUDA, discrete AMD ROCm/Vulkan, or CPU), and completes the Pithos + companion install cleanly ([BACKLOG](../BACKLOG.md) #61).
+
 ## 1. North-star scenario: the "Room Test"
 
 > You are in a room with one BC-250 box that has a blank 128 GB SSD, and one USB drive. There is no internet.

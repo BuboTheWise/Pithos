@@ -40,6 +40,7 @@ EXIT_PHASE_TWO_FAILURE = 22  # Phase 2 failed — governor/ACPI wiring (#131-A)
 EXIT_PHASE_THREE_FAILURE = 23  # Phase 3 failed — ollama service wiring (#131-B)
 EXIT_PHASE_FOUR_FAILURE = 24  # Phase 4 — Ollama model pull failed (#131-C)
 EXIT_PHASE_FIVE_FAILURE = 25  # Phase 5 — N.O.M.A.D. deploy failed (#132-A)
+EXIT_PHASE_SIX_FAILURE = 26  # Phase 6 — firewall (ufw + DOCKER-USER) failed (#132-B)
 
 # IDEM-10 (issue #128): exclusive installer lock. A second concurrent
 # installer exits EXIT_LOCKED (4) without touching the system.
@@ -344,6 +345,16 @@ def _run_install(args):
         print(f"[PHASE 5] FAILED ({phase5_fail.step}) — aborting remaining phases.")
         _print_abort_summary(results)
         return EXIT_PHASE_FIVE_FAILURE
+
+    # Phase 6: firewall — ufw (FW-1/2/4) + DOCKER-USER block (FW-3)
+    # (REQ-FW / CLI-SPEC §2.2+§2.4; #132-B / issue #132).
+    print("[INSTALL] Phase 6: firewall (ufw + DOCKER-USER)...")
+    phase6_fail = _run_phase_six(step_engine, args)
+    if phase6_fail is not None:
+        results.append(phase6_fail)
+        print(f"[PHASE 6] FAILED ({phase6_fail.step}) — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_SIX_FAILURE
 
     # Step 3: Hermes profile update
     if getattr(args, "no_hermes", False):
@@ -888,6 +899,55 @@ def _run_phase_five(step_engine, args=None):
             print(f"  [p5] FAIL: {result.message}")
             return result
         print(f"  [p5] OK: {name} ({label}) rc={rc}")
+    return None
+
+
+def _run_phase_six(step_engine, args=None):
+    """Run Phase 6 — firewall (#132-B / issue #132).
+
+    Contract mirrors _run_phase_five: returns a FAIL StepResult (caller
+    aborts with EXIT_PHASE_SIX_FAILURE=26) or None when the phase is clean.
+    Per CLI-SPEC §2.2/§2.4 / REQ-FW (FW-1..FW-4), run the Phase 6 modules in order:
+      F1  ufw: active, deny incoming, ssh allowed first, rules tagged pithos
+      F2  DOCKER-USER block for Docker-published ports (8080; 9999 with
+          --nomad-logs; Kiwix 8090; Qdrant 6333/6334)
+    The firewall is mandatory — no skip flag (unlike Phase 7's --no-hermes).
+    serve_lan comes from the install --serve-lan flag (spec §2.2: 11434 LAN
+    exposure); nomad_logs from the install args (9999 gating).
+    Dry-run invokes each module's dry-run variant (prints, no writes).
+    """
+    import pithos_f_checks as f1
+    import pithos_f2_checks as f2
+
+    f_args = argparse.Namespace(
+        serve_lan=bool(getattr(args, "serve_lan", False)),
+        nomad_logs=bool(getattr(args, "nomad_logs", False)),
+    )
+
+    if step_engine.dry_run:
+        steps = [
+            ("f1", "ufw rules (FW-1/2/4)", lambda a: f1.run_f_dry_run()),
+            ("f2", "DOCKER-USER block (FW-3)", f2.run_docker_user_dry_run),
+        ]
+    else:
+        steps = [
+            ("f1", "ufw rules (FW-1/2/4)", f1.run_f_apply),
+            ("f2", "DOCKER-USER block (FW-3)", f2.run_docker_user_apply),
+        ]
+
+    for name, label, fn in steps:
+        print(f"[INSTALL] Phase 6: {name.upper()} ({label})...")
+        try:
+            rc = fn(f_args)
+        except Exception as exc:
+            result = StepResult(name, "FAIL", f"{type(exc).__name__}: {exc}")
+            print(f"  [p6] FAIL: {result.message}")
+            return result
+        if rc not in (0, lib.EXIT_DRY_RUN_CHANGED):
+            result = StepResult(name, "FAIL", f"rc={rc}")
+            print(f"  [p6] FAIL: {result.message}")
+            return result
+        print(f"  [p6] OK: {name} ({label}) rc={rc}")
     return None
 
 

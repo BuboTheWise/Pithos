@@ -298,6 +298,9 @@ h1_env() {
   export PITHOS_IDLE_FILE="$F/etc/idle"
   export PITHOS_OLLAMA_API="http://localhost:11434"
   export PITHOS_NOMAD_API="http://localhost:8080"
+  # Force the deterministic headless branch of mem-budget GUI detection so a host's
+  # DISPLAY/WAYLAND_DISPLAY never leaks into the battery (suite must be host-independent).
+  export DISPLAY= WAYLAND_DISPLAY=
   export FAKE_GPU_AMD=1
   unset FAKE_VULKAN_NORADV FAKE_GOVERNOR_DOWN FAKE_GOVERNOR_CONFLICT \
     FAKE_OLLAMA_DOWN FAKE_GROUPS_NO_RENDER FAKE_JOURNAL_NOVULKAN \

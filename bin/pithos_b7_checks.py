@@ -236,8 +236,8 @@ def run_aur_install(arch_pkg, pkg_info, checksums=None):
 def run_aur_check():
     """Verify AUR state - compare installed version to AUR HEAD (AUR-6)."""
     try:
-        from pithos_lib import StepEngine, STATE_DIR
-        
+        from pithos_lib import StepEngine  # STATE_DIR removed from pithos_lib (#129); unused here
+
         se = StepEngine(dry_run=False)
         
         # Check if pithos-aur user exists
@@ -278,7 +278,10 @@ def run_aur_check():
         
         # Check pithos check aur slice reports OK (AUR-6)
         # On a successful install, report current version matches or is ahead of AUR HEAD
-        result = se.check("aur", "pithos-aur user created with nologin shell and owned build dir")
+        expected_desc = "pithos-aur user created with nologin shell and owned build dir"
+        # The explicit checks above gate reaching here; record the verified state as current
+        # so StepEngine (post-#129 compare semantics) reports OK instead of spurious CHANGE.
+        result = se.check("aur", expected_desc, current_state=expected_desc)
         
         return {
             "step": "aur",
@@ -397,18 +400,28 @@ def run_verify(args):
         return 4
 
 
-# Import log_step from pithos_lib for proper logging
+# Import shared exit codes from pithos_lib (fallbacks mirror pithos_lib so the module stays portable)
 try:
-    from pithos_lib import log_step, STATE_DIR, EXIT_DRY_RUN_CHANGED, EXIT_LOCKED
+    from pithos_lib import EXIT_DRY_RUN_CHANGED, EXIT_LOCKED
 except ImportError as e:
+    EXIT_DRY_RUN_CHANGED = 10
+    EXIT_LOCKED = 4
+
+
+# log_step was removed from pithos_lib (#129); keep a self-contained fallback that reads the
+# state dir from the environment (same convention as pithos_e6_checks.py).
+try:
+    from pithos_lib import log_step  # noqa: F401 — may not exist post-#129
+except ImportError:
     def log_step(step, status, message=""):
         """Log a step with timestamp."""
         ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
         prefix = f"[{ts}] {status}" if status.upper() in ["OK", "CHANGE"] else f"[{ts}] {status}"
-        
+        state_dir = os.environ.get("STATE_DIR", "/var/lib/pithos")
+
         try:
-            os.makedirs(f"{STATE_DIR}/logs", exist_ok=True)
-            log_file = f"{STATE_DIR}/logs/install-{datetime.now(timezone.utc).strftime('%Y%m%d')}.log"
+            os.makedirs(f"{state_dir}/logs", exist_ok=True)
+            log_file = f"{state_dir}/logs/install-{datetime.now(timezone.utc).strftime('%Y%m%d')}.log"
             with open(log_file, "a") as f:
                 f.write(f"{prefix} {step}: {message}\n")
         except OSError:

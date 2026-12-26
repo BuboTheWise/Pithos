@@ -118,6 +118,14 @@ jobs:
             echo "[INFO] g1-checks.bats not found in tests/"
           fi
 
+          # Check for c2-conf-flags.bats and run it if present (#128 part 2: config file + install flags)
+          if [ -f "${{ github.workspace }}/tests/c2-conf-flags.bats" ]; then
+            echo "=== Running C2 Conf/Flags Tests ==="
+            bats "${{ github.workspace }}/tests/c2-conf-flags.bats" || exit 1
+          else
+            echo "[INFO] c2-conf-flags.bats not found in tests/"
+          fi
+
           # Check for pithos-m1-checklist.bats and run it if present (M1 exit-criteria checklist)
           if [ -f "${{ github.workspace }}/tests/pithos-m1-checklist.bats" ]; then
             echo "=== Running M1 Exit-Criteria Checklist Tests ==="

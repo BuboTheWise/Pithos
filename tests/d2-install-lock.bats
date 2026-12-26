@@ -39,7 +39,9 @@ teardown() {
 }
 
 @test "_run_install preamble calls _acquire_lock()" {
-  grep -A20 'def _run_install(' "$BIN" | grep -q '_acquire_lock()'
+  # Window widened from -A20 for #128 part 2: the read-only --print-config
+  # early-return block now sits between the def and the lock acquisition.
+  grep -A30 'def _run_install(' "$BIN" | grep -q '_acquire_lock()'
 }
 
 @test "mocked driver: uncontended acquire retains fd; second acquire exits 4" {

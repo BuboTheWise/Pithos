@@ -51,6 +51,12 @@ LOCK_FILE = os.environ.get("PITHOS_LOCK_FILE", "/run/pithos.lock")
 # garbage-collected and release the flock immediately.
 _LOCK_FD = None
 
+# Issue #128: installer config file — KEY=value lines read by this script's own
+# parser/writer, never `source`d into a shell (CLI-SPEC §2). PITHOS_CONF overrides
+# the path so tests can point at a temp file without root. Precedence: flags >
+# conf > defaults; effective values are written back after a successful run.
+CONF_FILE = os.environ.get("PITHOS_CONF", "/etc/pithos/pithos.conf")
+
 # Phase 1a base packages that must be present on every install (issue #130 / REQ-SYS).
 # Kept in sync with docs/INSTALLER-REQUIREMENTS.md.
 BASE_PACKAGES = [
@@ -118,6 +124,17 @@ def parse_args():
                            help="Target user for the Hermes phase (default: $SUDO_USER)")
     p_install.add_argument("--hermes-profile", dest="hermes_profile", type=str, default=None, metavar="NAME",
                            help="Hermes profile to create/configure (default: oracle; env PITHOS_HERMES_PROFILE)")
+    # Issue #128: remaining CLI-SPEC §2 install flags.
+    p_install.add_argument("--plan", dest="dry_run", action="store_const", const=True,
+                           help="Alias for --dry-run")
+    p_install.add_argument("--yes", action="store_true",
+                           help="Accepted for compatibility; the installer never prompts (implied)")
+    p_install.add_argument("--reboot", action="store_true",
+                           help="Reboot automatically at the reboot boundary, then exit 3")
+    p_install.add_argument("--force", action="store_true",
+                           help="Re-apply every Pithos-owned file even when unchanged; never skips preflight")
+    p_install.add_argument("--print-config", dest="print_config", action="store_true",
+                           help="Print the effective config (flags > pithos.conf > defaults) and exit 0")
 
     # check
     p_check = subparsers.add_parser("check", help="Check Pithos convergence state")
@@ -229,6 +246,108 @@ def _acquire_lock():
     _LOCK_FD = fd
 
 
+# ---------------------------------------------------------------------------
+# Config file handling (issue #128, CLI-SPEC §2)
+# ---------------------------------------------------------------------------
+
+def _load_conf(path=None):
+    """Parse a KEY=value config file into a dict. Never sources the file."""
+    path = path or CONF_FILE
+    conf = {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            for lineno, raw in enumerate(fh, start=1):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" not in line:
+                    print(f"[CONF] {path}:{lineno}: skipping malformed line", file=sys.stderr)
+                    continue
+                key, _, value = line.partition("=")
+                key, value = key.strip(), value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                    value = value[1:-1]
+                conf[key] = value
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        print(f"[CONF] cannot read {path}: {exc}", file=sys.stderr)
+    return conf
+
+
+def _write_conf(conf, path=None):
+    """Persist a KEY=value config dict (never sources it). Best effort."""
+    path = path or CONF_FILE
+    try:
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("# Pithos configuration - effective values from the last install\n")
+            for key in sorted(conf):
+                value = str(conf[key])
+                if not value or any(ch.isspace() for ch in value):
+                    value = '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                fh.write(f"{key}={value}\n")
+        return True
+    except OSError as exc:
+        print(f"[CONF] cannot write {path}: {exc}", file=sys.stderr)
+        return False
+
+
+def _effective_config(args):
+    """Effective install settings, precedence flags > conf file > defaults."""
+    eff = {
+        # CLI-SPEC §2 defaults (PITHOS_PULL_MODELS "pull" renders as "yes").
+        "PITHOS_MODEL": "qwen3.5:9b",
+        "PITHOS_SERVER_MODEL": "",
+        "PITHOS_PULL_MODELS": "yes",
+        "PITHOS_HERMES": "yes",
+        "PITHOS_HERMES_PROFILE": "oracle",
+    }
+    eff.update(_load_conf())
+    # Flags win over conf and defaults; store_true flags contribute only when given.
+    overrides = []
+    if getattr(args, "model", None):
+        overrides.append(("PITHOS_MODEL", str(args.model)))
+    if getattr(args, "server_model", None):
+        overrides.append(("PITHOS_SERVER_MODEL", str(args.server_model)))
+    if getattr(args, "no_model", False):
+        overrides.append(("PITHOS_PULL_MODELS", "no"))
+    if getattr(args, "serve_lan", False):
+        overrides.append(("PITHOS_SERVE", "lan"))
+    if getattr(args, "data_dir", None):
+        overrides.append(("PITHOS_DATA_DIR", str(args.data_dir)))
+    if getattr(args, "content_disk", None):
+        overrides.append(("PITHOS_CONTENT_DISK", str(args.content_disk)))
+    if getattr(args, "no_hermes", False):
+        overrides.append(("PITHOS_HERMES", "no"))
+    if getattr(args, "hermes_profile", None):
+        overrides.append(("PITHOS_HERMES_PROFILE", str(args.hermes_profile)))
+    if getattr(args, "user", None):
+        overrides.append(("PITHOS_USER", str(args.user)))
+    if getattr(args, "no_nomad", False):
+        overrides.append(("PITHOS_NOMAD", "no"))
+    if getattr(args, "nomad_hold", False):
+        overrides.append(("PITHOS_NOMAD_HOLD", "yes"))
+    if getattr(args, "no_system_upgrade", False):
+        overrides.append(("PITHOS_SYSTEM_UPGRADE", "no"))
+    if getattr(args, "no_governor", False):
+        overrides.append(("PITHOS_GOVERNOR", "no"))
+    if getattr(args, "no_acpi_fix", False):
+        overrides.append(("PITHOS_ACPI_FIX", "no"))
+    for key, value in overrides:
+        eff[key] = value
+    return eff
+
+
+def _print_effective_config(args):
+    """Print effective KEY=value lines (CLI-SPEC §2: exit 0, no root needed)."""
+    eff = _effective_config(args)
+    for key in sorted(eff):
+        print(f"{key}={eff[key]}")
+
+
 def _cmd(*args, **kw):
     """Run a command, return (returncode, stdout, stderr)."""
     r = subprocess.run(args, capture_output=True, text=True, **{k: v for k, v in kw.items()
@@ -267,11 +386,22 @@ def _run_install(args):
     global _IN_DRY_RUN
     _IN_DRY_RUN = getattr(args, "dry_run", False)
 
+    # Issue #128: --print-config is read-only — print the effective config
+    # (flags > pithos.conf > defaults) and exit 0; no root, no lock.
+    if getattr(args, "print_config", False):
+        _print_effective_config(args)
+        return EXIT_SUCCESS
+
     # IDEM-10 (issue #128): exclusive installer lock — a second concurrent
     # install exits EXIT_LOCKED (4) before touching the system. Bypassed on
-    # --dry-run and --print-config (both read-only).
-    if not _IN_DRY_RUN and not getattr(args, "print_config", False):
+    # --dry-run (--print-config already returned above).
+    if not _IN_DRY_RUN:
         _acquire_lock()
+
+    # Issue #128 item 3: refuse to mutate the system as non-root. _require_root
+    # exits EXIT_PREFLIGHT (2); --dry-run / --print-config bypass it.
+    if not _IN_DRY_RUN:
+        _require_root()
 
     step_engine = StepEngine(dry_run=_IN_DRY_RUN)
     results = []
@@ -390,7 +520,12 @@ def _run_install(args):
     else:
         # Real run - collect logs and write to /var/log/pithos
         exit_code = lib.collect_logs(step_engine)
-    
+
+    # CLI-SPEC §2 (issue #128): after a successful real run, persist the
+    # effective config so `pithos update` can reproduce the same install.
+    if exit_code == EXIT_SUCCESS and not _IN_DRY_RUN:
+        _write_conf(_effective_config(args))
+
     print(f"[INSTALL] Exit code: {exit_code}")
     return exit_code
 

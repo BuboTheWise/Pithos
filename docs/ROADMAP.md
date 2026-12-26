@@ -9,8 +9,22 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 | **M2** | **Mode switch** | Boot entries for desktop/server/cluster on Limine and GRUB, `pithos mode` CLI (runtime GUI/headless switching via `pithos toggle` already ships in M1) | Switching modes survives a reboot; desktop and server each hit their memory budgets |
 | **M3** | **N.O.M.A.D. integration** | Offline content pre-seeding (content disk, firewall, embeddings and scripted remote-Ollama configuration already ship in M1). A Vulkan path for N.O.M.A.D.'s own container is proposed **upstream**. | A fresh box reaches a working N.O.M.A.D. + AI chat + pre-seeded content with no manual web-UI steps |
 | **M4** | **Cluster** | llama.cpp Vulkan+RPC build, `pithos-cluster.target`, cluster network on the NETGEAR switch, head/worker roles | 2-3 boxes serve a model that one box can't fit; results documented honestly |
-| **M5** | **Image builder** | CachyOS-based image with layers 1-3, first-boot wizard, offline package cache. Deferred until single-box bringup works; spec: [OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) (hybrid CachyOS + Pithos bootable USB, 64 GB and 128 GB tiers) | Flash USB → working box with no internet |
+| **M5** | **Signed offline image builder** | Community-runnable CachyOS + Pithos image builder ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md)): build-time pull and pre-bootstrap of all bundled companions (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`), abliterated ~9B baseline LLM, and `Opsis` `Wan 2.2 TI2V-5B` baseline. Anti-poisoning security built in (§7.4): 40-char commit lockfile, SHA-256 verification, build-time CVE/SBOM gate ([BACKLOG](BACKLOG.md) #58), and signed `manifest.json` with first-class community-build parity (`--pubkey`). | Fresh clone builds & signs USB → air-gapped box verifies signature/hashes and boots working out of the box |
 | **M6** | **Multi-distro testing** | Package lists per distro family; CI matrix. Push changes upstream to N.O.M.A.D. wherever upstream will accept them. | A Debian/Ubuntu path (best effort, untested today) passes the M1 checklist |
+| **M7** | **Core Reticulum mesh & community portal** | Build **Reticulum (`RNS`)** into the core of Pithos (Ethernet `AutoInterface` with no router/DHCP/DNS, plus Wi-Fi, LoRa, and packet radio). Signed peer service announces + live community directory, plus an RFC 8910 Wi-Fi captive-portal landing page for single-box travel-router sharing ([BACKLOG](BACKLOG.md) #53, #54, #59). | Unmanaged Ethernet nodes auto-discover and list opted-in services; phone joining travel-router Wi-Fi lands on plain-language service portal |
+| **M8** | **Hardened OS, security toolkit & defensive AI** | Assume hostile community networks by default: strict public/private plane isolation, sandboxed rate-limited community services, Kali-style optional self-audit/vulnerability toolkit, and a local defensive-AI IDS/log monitor that spots scans/spoofing/floods and auto-quarantines abusive peers ([BACKLOG](BACKLOG.md) #60). | Public community zone cannot reach admin/Hermes plane; simulated scan/flood triggers automated quarantine and operator alert |
+
+## Actionable now vs. waits on bare-metal BC-250 hardware
+
+You do not have to wait for a finished Pithos box to make progress across the roadmap:
+
+| Track | Actionable right now (VMs, containers, or workstation GPU) | Gates on a real BC-250 Pithos box |
+|---|---|---|
+| **M1–M3 (Core install & models)** | Installer unit/Bats tests, compose validation, `Polygraph` scoring on the abliterated ~9B model | Real `pithos install` pass on CachyOS (Limine/GRUB, `gfx1013` GTT/TTM ~15.1 GiB, 700 mV governor, `ollama-vulkan` benchmarks) |
+| **Companions (`Melos`, `Opsis`, `Kryptos`, `Pinax`)** | Full end-to-end audio/video/crypto workflows on workstation GPUs (`nvidia-24g` / `amd-rocm-24g`) and CLI/CI tests | On-device BC-250 `bc250-16g` VRAM handoff and speed verification |
+| **M5 (Signed offline image & CVE gate)** | Lockfile (`offline/image.lock`), SHA-256 verification, `minisign`/`ssh-keygen` manifest signing, and `osv-scanner`/`pip-audit`/`trivy` CVE gate in CI or VMs | Bare-metal air-gapped Room Test booting from the signed USB stick |
+| **M7 (Core Reticulum & captive portal)** | Multi-node Reticulum `AutoInterface` peering, signed service-announce directory, and RFC 8910 captive-portal landing page tested across 2–3 Linux VMs | Real dumb-switch multi-box mesh test + USB-C travel router and LoRa (`RNode`) field test |
+| **M8 (Hardened OS & defensive AI)** | Firewall zone templates, container sandboxing, Kali-style audit module packaging, and defensive-AI log/IDS triage rules tested in VMs | Live threat-simulation pass on actual Pithos hardware without exceeding the 16 GB memory budget |
 
 ## Specs
 
@@ -23,6 +37,8 @@ Deferred specifications live in [docs/specs/](specs/):
 | [PITHOS-MESH-TRUST-SPEC](specs/PITHOS-MESH-TRUST-SPEC.md) | Zero-trust Pithos-to-Pithos comms with frictionless opt-in bonding (SAS code or group trust key), Reticulum as the identity/control-plane backbone across Ethernet, Wi-Fi, LoRa and radio, authenticated IP data plane, and conceptual voluntary compute pooling; [BACKLOG](BACKLOG.md) item 54 | Deferred (Phase 2+), after single-box M1 bringup and v1 peer discovery (#137) |
 
 ### Future empowerment modules
+
+- **Optional local video creation (`Opsis`)** (companion repo [BuboTheWise/Opsis](https://github.com/BuboTheWise/Opsis), opt-in online via `tools/opsis-install.sh`, pre-bundled `bc250-16g` `Wan 2.2 TI2V-5B` baseline on M5 offline images).
 
 - **Optional local music creation** (deferred, post-M1; [BACKLOG](BACKLOG.md) item 57). Being able to create music is also empowering, so once the standalone local music-creation tooling is mature it will be rolled directly into Pithos as an opt-in feature module (`pithos install --with-music`) alongside local AI and offline knowledge. It stays off by default and does not block M1 (#126, #115). Optional music-creation model checkpoints can ride on the swappable `PITHOS-MODELS` partition of the offline USB ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) §2.2).
 

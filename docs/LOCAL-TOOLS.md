@@ -20,7 +20,7 @@ Package names target **Arch Linux / CachyOS** (the reference distro). Sizes are 
 | Ollama + abliterated ~9B baseline + `nomic-embed-text` | ~8 GB [EST] |
 | Hermes, N.O.M.A.D. images, Pithos repo and companion bundles | ~5–8 GB [EST] |
 | Optional compact Kiwix starter ZIM pack | ~10–25 GB |
-| **Tier 1 Standard Essentials (added tools beyond LibreOffice)** | **~3–5 GB [EST]** |
+| **Tier 1 Standard Essentials (added tools beyond LibreOffice)** | **~3–6 GB [EST]** |
 | Free headroom for user files, models, and updates | remainder |
 
 Tier 1 is small next to the OS, models, and library, so it fits the 128 GB baseline with room to spare. Large Kiwix archives (for example full English Wikipedia, ~55 GB) are what actually compete for space on 128 GB, which is why they belong to the larger tiers.
@@ -36,7 +36,7 @@ For headless server-mode boxes, or when `--tools minimal` is chosen. Command-lin
 
 ## Tier 1: Standard Essentials (128 GB SSD baseline, desktop builds)
 
-Installed by default on desktop builds of a 128 GB box. Total added footprint roughly **3–5 GB [EST]** beyond the base desktop (LibreOffice is already part of the offline desktop payload).
+Installed by default on desktop builds of a 128 GB box. Total added footprint roughly **3–6 GB [EST]** beyond the base desktop (LibreOffice is already part of the offline desktop payload).
 
 | Category | Tool(s) | Arch / CachyOS package(s) | Purpose |
 |---|---|---|---|
@@ -47,6 +47,7 @@ Installed by default on desktop builds of a 128 GB box. Total added footprint ro
 | Media & MP3 player | **mpv** | `mpv` | Lightweight keyboard-driven audio/video player, good on low-power boxes |
 | Audio editing | **Tenacity** (preferred) or **Audacity** | `tenacity` (AUR) or `audacity` | Record and edit audio; Tenacity is the telemetry-free Audacity fork and is preferred |
 | Image viewing & editing | **GIMP** | `gimp` | Photo and image editing |
+| Image viewing & editing | **Inkscape** | `inkscape` | Vector graphics (SVG): logos, diagrams, signs, and print layouts, alongside LibreOffice and GIMP |
 | Image viewing & editing | **ImageMagick** | `imagemagick` | Scriptable batch convert, resize, and inspect images from the CLI or by agents |
 | Security & passwords | **KeePassXC** | `keepassxc` | Offline encrypted password vault (KDBX file stays on the box) |
 | Security & passwords | `age`, `minisign` | `age`, `minisign` | Simple file encryption and signature verification (also used by the offline image verifier) |
@@ -72,10 +73,11 @@ Opt-in packs for larger disks, workstation builds, or specialty roles. Each pack
 | Tool | Package | Purpose |
 |---|---|---|
 | **Kdenlive** | `kdenlive` | Non-linear video editing |
-| **Inkscape** | `inkscape` | Vector graphics (SVG) |
 | **Blender** | `blender` | 3D modeling, animation, and video editing |
 | **Melos** | companion repo [BuboTheWise/Melos](https://github.com/BuboTheWise/Melos) | Local AI music creation (opt-in module) |
 | **Opsis** | companion repo [BuboTheWise/Opsis](https://github.com/BuboTheWise/Opsis) | Local AI video creation (opt-in module) |
+
+Inkscape is part of Tier 1, so it is already installed on the 128 GB baseline.
 
 Approx. **2–4 GB [EST]** for the apps, not counting Melos/Opsis model weights, which are tiered separately on the `PITHOS-MODELS` partition.
 
@@ -121,7 +123,7 @@ Approx. **1–2 GB [EST]**. Tied to Rank 5 / M8.
 | Tier | Target disk | Contents | Added footprint |
 |---|---|---|---|
 | **Tier 0: Minimal** | Any, headless/server mode | CLI utilities only | < 1 GB [EST] |
-| **Tier 1: Standard Essentials** | **128 GB SSD baseline**, desktop builds | LibreOffice, Okular + PDF Arranger, VLC + mpv, Tenacity/Audacity, GIMP + ImageMagick, KeePassXC, `age`/`minisign`, Geany/Helix, archives, GParted, btop | ~3–5 GB [EST] |
+| **Tier 1: Standard Essentials** | **128 GB SSD baseline**, desktop builds | LibreOffice, Okular + PDF Arranger, VLC + mpv, Tenacity/Audacity, GIMP + Inkscape + ImageMagick, KeePassXC, `age`/`minisign`, Geany/Helix, archives, GParted, btop | ~3–6 GB [EST] |
 | **Tier 2+: Optional Expanded Packs** | **256 GB / 512 GB+** SSD or external storage | Creative & Media, Maker & Engineering, Radio & Field Comms, Security & Self-Audit | ~1–8 GB per pack [EST], plus model weights |
 
 ## How install and the offline builder choose tiers

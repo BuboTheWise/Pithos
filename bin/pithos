@@ -41,6 +41,7 @@ EXIT_PHASE_THREE_FAILURE = 23  # Phase 3 failed — ollama service wiring (#131-
 EXIT_PHASE_FOUR_FAILURE = 24  # Phase 4 — Ollama model pull failed (#131-C)
 EXIT_PHASE_FIVE_FAILURE = 25  # Phase 5 — N.O.M.A.D. deploy failed (#132-A)
 EXIT_PHASE_SIX_FAILURE = 26  # Phase 6 — firewall (ufw + DOCKER-USER) failed (#132-B)
+EXIT_PHASE_SEVEN_FAILURE = 27  # Phase 7 — Hermes (G1) install/update failed (#132-C)
 
 # IDEM-10 (issue #128): exclusive installer lock. A second concurrent
 # installer exits EXIT_LOCKED (4) without touching the system.
@@ -115,6 +116,8 @@ def parse_args():
                            help="Skip the Hermes install phase (PITHOS_HERMES=no)")
     p_install.add_argument("--user", type=str, default=None,
                            help="Target user for the Hermes phase (default: $SUDO_USER)")
+    p_install.add_argument("--hermes-profile", dest="hermes_profile", type=str, default=None, metavar="NAME",
+                           help="Hermes profile to create/configure (default: oracle; env PITHOS_HERMES_PROFILE)")
 
     # check
     p_check = subparsers.add_parser("check", help="Check Pithos convergence state")
@@ -356,15 +359,16 @@ def _run_install(args):
         _print_abort_summary(results)
         return EXIT_PHASE_SIX_FAILURE
 
-    # Step 3: Hermes profile update
-    if getattr(args, "no_hermes", False):
-        print("[INSTALL] Skipping Hermes update (--no-hermes / PITHOS_HERMES=no)")
-        results.append(StepResult("hermes", "SKIP", "--no-hermes"))
-    else:
-        user = getattr(args, "user", None) or os.environ.get("SUDO_USER")
-        print(f"[INSTALL] Updating Hermes profiles (user: {user or 'unknown'})...")
-        hermes_result = _run_hermes_update(step_engine, user=user)
-        results.append(hermes_result)
+    # Phase 7: Hermes (G1) — install if missing, else `hermes update`, as the
+    # target user (--no-hermes / PITHOS_HERMES=no skips; REQ-HER / CLI-SPEC §2.2;
+    # #132-C / issue #132).
+    print("[INSTALL] Phase 7: Hermes (install/update as target user)...")
+    phase7_fail = _run_phase_seven(step_engine, args)
+    if phase7_fail is not None:
+        results.append(phase7_fail)
+        print(f"[PHASE 7] FAILED ({phase7_fail.step}) — aborting remaining phases.")
+        _print_abort_summary(results)
+        return EXIT_PHASE_SEVEN_FAILURE
 
     # Summary
     print(f"\n[INSTALL] Summary:")
@@ -951,25 +955,57 @@ def _run_phase_six(step_engine, args=None):
     return None
 
 
+def _run_phase_seven(step_engine, args):
+    """Run Phase 7 — Hermes (G1) (#132-C / issue #132).
+
+    Contract mirrors _run_phase_five/_run_phase_six: returns a FAIL
+    StepResult (caller aborts with EXIT_PHASE_SEVEN_FAILURE=27) or None
+    when the phase is clean or skipped. Per CLI-SPEC §2.2 / REQ-HER:
+      --no-hermes (or PITHOS_HERMES=no): log SKIP and touch nothing.
+      otherwise: invoke pithos_g1_checks.g1_install_phase, passing --user
+      and --hermes-profile (env PITHOS_HERMES_PROFILE, default oracle).
+      G1 installs if missing, else runs `hermes update`, as the target
+      user (HER-1: nothing under /root). Exit: 0 OK / 4 FAIL /
+      10 would-change (dry-run).
+    """
+    import pithos_g1_checks as g1
+
+    no_hermes = bool(getattr(args, "no_hermes", False))
+    hermes_env = (os.environ.get("PITHOS_HERMES") or "").strip().lower()
+    if no_hermes or hermes_env in ("no", "0", "false"):
+        print("  [p7] SKIP: --no-hermes / PITHOS_HERMES=no — Hermes untouched")
+        return None
+
+    user = getattr(args, "user", None) or os.environ.get("SUDO_USER")
+    g1_args = argparse.Namespace(
+        dry_run=bool(step_engine.dry_run),
+        no_hermes=False,
+        user=user,
+        hermes_profile=(
+            getattr(args, "hermes_profile", None)
+            or os.environ.get("PITHOS_HERMES_PROFILE")
+            or "oracle"
+        ),
+    )
+
+    try:
+        rc = g1.g1_install_phase(g1_args)
+    except Exception as exc:
+        result = StepResult("hermes", "FAIL", f"{type(exc).__name__}: {exc}")
+        print(f"  [p7] FAIL: {result.message}")
+        return result
+    if rc not in (0, lib.EXIT_DRY_RUN_CHANGED):
+        result = StepResult("hermes", "FAIL", f"rc={rc}")
+        print(f"  [p7] FAIL: {result.message}")
+        return result
+    print(f"  [p7] OK: G1 (hermes install/update) rc={rc}")
+    return None
+
+
 def _print_abort_summary(results):
     """Machine-readable per-step summary printed when install aborts early."""
     for r in results:
         print(f"[ABORT-SUMMARY] {r.step}: {r.status} - {r.message}")
-
-
-def _run_hermes_update(step_engine, user=None):
-    """Update Hermes profiles."""
-    if step_engine.dry_run:
-        return StepResult("hermes", "CHANGE", f"Would update profile for {user or os.environ.get('SUDO_USER', 'unknown')}")
-    
-    try:
-        # Run hermes update command
-        _, stdout, _ = _cmd("hermes", "--help")  # Placeholder - actual update logic needed
-        if "pithos-agent" in stdout.lower() or stdout.strip():
-            return StepResult("hermes", "OK", f"Profile updated for {user}")
-        return StepResult("hermes", "SKIP", "Hermes already up to date")
-    except subprocess.CalledProcessError as e:
-        return StepResult("hermes", "FAIL", f"Update failed: {e}")
 
 
 def _run_check(args):
@@ -1202,32 +1238,51 @@ def _apply_ollama_install(step_engine, models):
 
 
 def _apply_hermes_update(step_engine, hermes_profile_user=None):
-    """Update Hermes profiles."""
+    """Apply the Hermes update — Phase 7 G1 via pithos_g1_checks
+    (install if missing, else `hermes update`, as the target user; REQ-HER)."""
+    import pithos_g1_checks as g1
+
+    user = hermes_profile_user or os.environ.get("SUDO_USER") or "current user"
+    g1_args = argparse.Namespace(
+        dry_run=bool(step_engine.dry_run),
+        no_hermes=False,
+        user=user,
+        hermes_profile=os.environ.get("PITHOS_HERMES_PROFILE") or "oracle",
+    )
     if step_engine.dry_run:
-        user = hermes_profile_user or os.environ.get("SUDO_USER")
-        return StepResult("hermes", "CHANGE", f"Would update profile for {user}")
-    
+        return StepResult("hermes", "CHANGE", f"Would update hermes for {user}")
+
     try:
-        # Run hermes update command
-        _, stdout, _ = _cmd("hermes", "--help")  # Placeholder - actual update logic needed
-        if "pithos-agent" in stdout.lower() or stdout.strip():
-            return StepResult("hermes", "OK", f"Profile updated for {user}")
-        return StepResult("hermes", "SKIP", "Hermes already up to date")
-    except subprocess.CalledProcessError as e:
-        return StepResult("hermes", "FAIL", f"Update failed: {e}")
+        rc = g1.g1_install_phase(g1_args)
+    except Exception as exc:
+        return StepResult("hermes", "FAIL", f"{type(exc).__name__}: {exc}")
+    if rc in (0, lib.EXIT_DRY_RUN_CHANGED):
+        return StepResult("hermes", "OK", f"hermes installed/updated for {user}")
+    return StepResult("hermes", "FAIL", f"hermes install/update rc={rc}")
 
 
 def _apply_nup_sequence(step_engine):
-    """Apply NUP sequence (NOMAD updates hold)."""
+    """Apply the NUP sequence (NUP-1..8) via the E6 module — the same N.O.M.A.D.
+    update path install phase 5 wires (#132-A / issue #132)."""
+    import pithos_e6_checks as e6
+
+    e_args = argparse.Namespace(
+        no_nomad=False,
+        hold=False,
+        dry_run=bool(step_engine.dry_run),
+        content_disk=None,
+        data_dir=None,
+    )
     if step_engine.dry_run:
         return StepResult("nup", "CHANGE", "Would apply NUP sequence")
-    
+
     try:
-        # Placeholder for NUP sequence - actual implementation would handle NOMAD state
-        _, stdout, _ = _cmd("systemctl", "status", "nomad.service") or ""
+        rc = e6.run_e6_apply(e_args)
+    except Exception as exc:
+        return StepResult("nup", "FAIL", f"{type(exc).__name__}: {exc}")
+    if rc in (0, lib.EXIT_DRY_RUN_CHANGED):
         return StepResult("nup", "OK", "NUP sequence complete")
-    except subprocess.CalledProcessError as e:
-        return StepResult("nup", "FAIL", f"Sequence failed: {e}")
+    return StepResult("nup", "FAIL", f"NUP sequence rc={rc}")
 
 
 def _verify_convergence(step_engine, nomad_hold=False):

@@ -39,9 +39,9 @@ teardown() { rm -rf "${WORKDIR:-}"; }
 }
 
 @test "_run_install wires phase five after phase four, before the Hermes tail" {
-  l_p4=$(awk '/Phase 4: checking and pulling Ollama models/ {print NR}' "$BIN")
-  l_p5=$(awk '/Phase 5: deploying N.O.M.A.D/ {print NR}' "$BIN")
-  l_h=$(awk '/Skipping Hermes update/ {print NR}' "$BIN")
+  l_p4=$(awk '/Phase 4: checking and pulling Ollama models/ {print NR; exit}' "$BIN")
+  l_p5=$(awk '/Phase 5: deploying N.O.M.A.D/ {print NR; exit}' "$BIN")
+  l_h=$(awk '/Phase 7: Hermes/ {print NR; exit}' "$BIN")
   [ -n "$l_p4" ] && [ -n "$l_p5" ] && [ -n "$l_h" ]
   [ "$l_p4" -lt "$l_p5" ]
   [ "$l_p5" -lt "$l_h" ]

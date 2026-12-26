@@ -32,7 +32,7 @@ teardown() { rm -rf "${WORKDIR:-}"; }
 @test "_run_install wires phase six after phase five, before the Hermes tail" {
   l_p5=$(awk '/Phase 5: deploying N.O.M.A.D/ {print NR; exit}' "$BIN")
   l_p6=$(awk '/Phase 6: firewall/ {print NR; exit}' "$BIN")
-  l_h=$(awk '/Skipping Hermes update/ {print NR; exit}' "$BIN")
+  l_h=$(awk '/Phase 7: Hermes/ {print NR; exit}' "$BIN")
   [ -n "$l_p5" ] && [ -n "$l_p6" ] && [ -n "$l_h" ]
   [ "$l_p5" -lt "$l_p6" ]
   [ "$l_p6" -lt "$l_h" ]

@@ -131,7 +131,7 @@ def run_peers(args):
     do_probe = getattr(args, 'do_probe', False)
     
     # Default timeout for Avahi browse
-    timeout_s = 3
+    timeout_s = getattr(args, 'timeout_s', 3)
     
     # In offline tests/dry-run mode: no actual discovery
     if dry_run:

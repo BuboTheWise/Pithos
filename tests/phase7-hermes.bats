@@ -118,13 +118,19 @@ teardown() { rm -rf "${WORKDIR:-}"; }
   [[ "$output" == *"CALLS:g1"* ]]
 }
 
-@test "update path _apply_hermes_update also routes through g1" {
-  run grep -A 24 'def _apply_hermes_update' "$BIN"
-  [[ "$output" == *"g1_install_phase"* ]]
-  [[ "$output" != *"hermes.*--help"* ]]
+@test "update path routes Hermes through g1 (issue #133: update delegates to _run_install)" {
+  # issue #133 (IDEM-1) removed _apply_hermes_update/_apply_nup_sequence; the
+  # converged path is update → _run_install → phase seven → g1_install_phase.
+  local section
+  section=$(awk '/^def _run_update\(/{f=1; next} f && /^def [a-z_]+\(/{exit} f' "$BIN")
+  [[ "$section" == *"return _run_install(args)"* ]]
+  # and the install path reaches g1 through phase seven
+  grep -q "g1_install_phase" "$BIN"
+  grep -q "_run_phase_seven" "$BIN"
 }
 
-@test "update path _apply_nup_sequence no longer a placeholder" {
-  run grep -A 18 'def _apply_nup_sequence' "$BIN"
-  [[ "$output" != *"Placeholder"* ]]
+@test "update path stubs _apply_hermes_update / _apply_nup_sequence removed (issue #133)" {
+  # IDEM-1: one converged path only — the old apply stubs are gone.
+  run grep -E '^def _apply_hermes_update\(|^def _apply_nup_sequence\(' "$BIN"
+  [ "$status" -ne 0 ]
 }

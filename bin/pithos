@@ -130,7 +130,7 @@ def parse_args():
     p_install.add_argument("--yes", action="store_true",
                            help="Accepted for compatibility; the installer never prompts (implied)")
     p_install.add_argument("--reboot", action="store_true",
-                           help="Reboot automatically at the reboot boundary, then exit 3")
+                           help="Reboot automatically at the reboot boundary (IDEM-5), then exit 3")
     p_install.add_argument("--force", action="store_true",
                            help="Re-apply every Pithos-owned file even when unchanged; never skips preflight")
     p_install.add_argument("--print-config", dest="print_config", action="store_true",
@@ -154,11 +154,13 @@ def parse_args():
                          help="Skip the ACPI/CPU power slice (dev-only)")
 
     # update
-    p_update = subparsers.add_parser("update", help="Update N.O.M.A.D. images and configs")
+    p_update = subparsers.add_parser("update", help="Re-run the install path with the saved config (IDEM-1)")
     p_update.add_argument("--nomad-hold", action="store_true",
                           help="Hold current N.O.M.A.D. image versions (don't update)")
     p_update.add_argument("--dry-run", action="store_true",
                           help="Print what would be changed without applying")
+    p_update.add_argument("--reboot", action="store_true",
+                          help="Reboot automatically at the reboot boundary (IDEM-5), then exit 3")
 
     # toggle
     p_toggle = subparsers.add_parser("toggle", help="Toggle between desktop/headless modes")
@@ -394,8 +396,9 @@ def _run_install(args):
 
     # IDEM-10 (issue #128): exclusive installer lock — a second concurrent
     # install exits EXIT_LOCKED (4) before touching the system. Bypassed on
-    # --dry-run (--print-config already returned above).
-    if not _IN_DRY_RUN:
+    # --dry-run and --print-config (both read-only). Re-entrant within one
+    # process: `pithos update` already holds it when it delegates here.
+    if not _IN_DRY_RUN and not getattr(args, "print_config", False) and _LOCK_FD is None:
         _acquire_lock()
 
     # Issue #128 item 3: refuse to mutate the system as non-root. _require_root
@@ -405,6 +408,11 @@ def _run_install(args):
 
     step_engine = StepEngine(dry_run=_IN_DRY_RUN)
     results = []
+    # IDEM-5 reboot boundary (issue #133): set after phases 1b/2 when
+    # boot-state changes (TTM/kernel params, ACPI tables) are applied but not
+    # yet live; converged at the Phase 8 summary (exit 3, or 0 when clean).
+    reboot_required = False
+    reboot_reasons = []
 
     # Phase 0: preflight — read-only; abort before any system change (#130).
     print("[INSTALL] Phase 0: running preflight checks...")
@@ -450,6 +458,22 @@ def _run_install(args):
         print(f"[PHASE 2] FAILED ({phase2_fail.step}) — aborting remaining phases.")
         _print_abort_summary(results)
         return EXIT_PHASE_TWO_FAILURE
+
+    # IDEM-5 reboot boundary (issue #133 / CLI-SPEC §1+§2.2): phases 1b (b3/b4)
+    # and 2 (c2) may have left TTM/kernel params or ACPI tables in place that
+    # only take effect after the next boot. The live /proc/cmdline is the
+    # pending marker: required TTM tokens absent (real runs only — a dry-run
+    # applied nothing) or c2 already recorded a REBOOT result. We keep running
+    # the remaining phases and converge at the Phase 8 boundary (exit 3).
+    boundary_tokens = [] if _IN_DRY_RUN else _ttm_tokens_missing()
+    c2_pending = any(getattr(r, "status", None) == "REBOOT" for r in results)
+    if boundary_tokens or c2_pending:
+        reboot_required = True
+        reboot_reasons.extend(boundary_tokens)
+        if c2_pending:
+            reboot_reasons.append("ACPI tables pending (c2)")
+        print(f"[PHASE 2] REBOOT BOUNDARY: {', '.join(reboot_reasons)} — "
+              f"continuing, converges at the Phase 8 summary")
     
     # Phase 3: Ollama service — package, enabled unit, owned drop-in (#131-B / issue #131).
     print("[INSTALL] Phase 3: configuring Ollama service...")
@@ -500,7 +524,8 @@ def _run_install(args):
         _print_abort_summary(results)
         return EXIT_PHASE_SEVEN_FAILURE
 
-    # Summary
+    # Phase 8 — Summary (CLI-SPEC §2.2 / issue #133): report what changed,
+    # persist the effective config, then decide the reboot boundary.
     print(f"\n[INSTALL] Summary:")
     for r in results:
         if r.status == "OK":
@@ -511,21 +536,44 @@ def _run_install(args):
             print(f"  [SKIP] {r.step}: {r.message}")
         else:
             print(f"  [FAIL] {r.step}: {r.message}")
-    
-    # Handle dry-run exit code: return 10 if any CHANGE/REBOOT, else 0
+
+    # Dry-run: plan only — writes nothing (including pithos.conf).
     if _IN_DRY_RUN:
         has_changes = any(r.status in ["CHANGE", "REBOOT"] for r in results)
         exit_code = lib.EXIT_DRY_RUN_CHANGED if has_changes else lib.EXIT_SUCCESS
         print(f"[INSTALL] Dry-run mode: {'Pending changes (exit 10)' if has_changes else 'Converged (exit 0)'}")
-    else:
-        # Real run - collect logs and write to /var/log/pithos
-        exit_code = lib.collect_logs(step_engine)
+        print(f"[INSTALL] Exit code: {exit_code}")
+        return exit_code
 
-    # CLI-SPEC §2 (issue #128): after a successful real run, persist the
-    # effective config so `pithos update` can reproduce the same install.
-    if exit_code == EXIT_SUCCESS and not _IN_DRY_RUN:
-        _write_conf(_effective_config(args))
+    # IDEM-1 (issue #133): a successful real run writes back the effective
+    # config so `pithos update` can reproduce this install.
+    try:
+        _write_pithos_conf(args)
+        print(f"[INSTALL] pithos.conf written: {_pithos_conf_path()}")
+    except OSError as exc:
+        print(f"[INSTALL] WARN: pithos.conf not written: {exc}")
 
+    # IDEM-5 (issue #133): reboot boundary — the pending boot-state changes
+    # converge on the next boot. REBOOT goes to stdout and the install log,
+    # and the run exits 3; --reboot performs the reboot itself.
+    if reboot_required:
+        reason = "; ".join(reboot_reasons) if reboot_reasons else "boot-state changes pending"
+        results.append(StepResult("reboot", "REBOOT", reason))
+        step_engine.results.append(StepResult("reboot", "REBOOT", reason))
+        print(f"  [REBOOT] {reason}")
+        print("REBOOT")
+        if getattr(args, "reboot", False):
+            try:
+                _cmd("systemctl", "reboot")
+            except Exception as exc:  # boundary must not crash on a missing systemctl
+                print(f"[INSTALL] WARN: systemctl reboot: {exc}")
+        exit_code = EXIT_REBOOT_REQUIRED
+        lib.collect_logs(step_engine)
+        print(f"[INSTALL] Exit code: {exit_code}")
+        return exit_code
+
+    # Converged real run — collect the install log; exit 0 (IDEM-1).
+    exit_code = lib.collect_logs(step_engine)
     print(f"[INSTALL] Exit code: {exit_code}")
     return exit_code
 
@@ -1202,247 +1250,195 @@ def _run_check(args):
     return max(h1_rc, e4_rc)
 
 
-def _run_update(args):
-    """Update N.O.M.A.D. images and configs (convergent detect→compare→apply→verify).
-    
-    Per CLI-SPEC §2, update re-runs the install path with convergence checking:
-    1. Detect current state (N.O.M.A.D. image versions, config timestamps)
-    2. Compare against expected state (latest from repo/registry)
-    3. Apply missing updates (pacman -Syu, ollama pull new models, hermes update)
-    4. Verify convergence via pithos check
+PITHOS_CONF_FILE_DEFAULT = "/etc/pithos/pithos.conf"
+
+
+def _pithos_conf_path():
+    """Where pithos.conf lives; PITHOS_CONF_FILE override for tests (IDEM-1)."""
+    return os.environ.get("PITHOS_CONF_FILE", PITHOS_CONF_FILE_DEFAULT)
+
+
+def _load_pithos_conf():
+    """Parse pithos.conf as KEY=value lines (CLI-SPEC §4: never sourced).
+
+    Missing file or unreadable lines yield {} — an update on a box that was
+    never installed through us simply falls back to flags/defaults.
     """
-    global _IN_DRY_RUN
-    _IN_DRY_RUN = getattr(args, "dry_run", False)
-    
-    step_engine = StepEngine(dry_run=_IN_DRY_RUN)
-    results = []
-    nomad_hold = getattr(args, "nomad_hold", False)
-    
-    print("[UPDATE] Detecting current state...")
-    # Step 1: Detect
-    detect_result = _detect_state(step_engine, nomad_hold=nomad_hold)
-    results.append(detect_result)
-    
-    print("[UPDATE] Comparing against expected state...")
-    # Step 2: Compare
-    compare_result = _compare_state(step_engine, detect_result)
-    results.append(compare_result)
-    
-    if compare_result.status.upper() in ["OK", "SKIP"]:
-        print("[UPDATE] No changes needed — converged.")
-        return EXIT_SUCCESS
-    
-    print("[UPDATE] Applying missing updates...")
-    # Step 3: Apply
-    apply_results = []
-    
-    if detect_result.needs_pacman and not step_engine.dry_run:
-        apply_result = _apply_pacman_update(step_engine)
-        apply_results.append(apply_result)
-        results.append(apply_result)
-    
-    if detect_result.needs_ollama and not step_engine.dry_run:
-        ollama_pull = OllamapullModels([{"name": "qwen3.5:9b", "digest": None}])
-        apply_result = _apply_ollama_install(step_engine, ollama_pull)
-        apply_results.append(apply_result)
-        results.append(apply_result)
-    
-    if detect_result.needs_hermes and not step_engine.dry_run:
-        hermes_profile_user = getattr(args, "user", None) or os.environ.get("SUDO_USER")
-        apply_result = _apply_hermes_update(step_engine, hermes_profile_user=hermes_profile_user)
-        apply_results.append(apply_result)
-        results.append(apply_result)
-    
-    if detect_result.needs_nup and not step_engine.dry_run:
-        apply_result = _apply_nup_sequence(step_engine)
-        apply_results.append(apply_result)
-        results.append(apply_result)
-    
-    print("[UPDATE] Verifying convergence...")
-    # Step 4: Verify
-    verify_result = _verify_convergence(step_engine, nomad_hold=nomad_hold)
-    results.append(verify_result)
-    
-    # Summary
-    print("\n[UPDATE] Summary:")
-    for r in results:
-        if r.status == "OK":
-            print(f"  [PASS] {r.step}: {r.message}")
-        elif r.status == "CHANGE":
-            print(f"  [CHANGED] {r.step}: {r.message}")
-        elif r.status == "SKIP":
-            print(f"  [SKIP] {r.step}: {r.message}")
-        else:
-            print(f"  [FAIL] {r.step}: {r.message}")
-    
-    return EXIT_SUCCESS if all(r.status.upper() in ["OK", "SKIP", "CHANGE"] for r in results) else EXIT_PHASE_FAILURE
-
-
-def _detect_state(step_engine, nomad_hold=False):
-    """Detect current state (N.O.M.A.D. image versions, config timestamps)."""
-    needs_pacman = False
-    needs_ollama = False
-    needs_hermes = False
-    needs_nup = False
-    
-    if step_engine.dry_run:
-        return StepResult("detect", "CHANGE", f"Would detect state (nomad_hold={nomad_hold})")
-    
+    conf = {}
     try:
-        # Check pacman packages
-        _, stdout, _ = _cmd("pacman", "-Q", "ollama python-ollama pithos-cli")
-        current_pkgs = [p.strip() for p in stdout.split("\n") if p.strip()]
-        expected_pkgs = ["ollama", "python-ollama", "pithos-cli"]
-        
-        missing_pacman = set(expected_pkgs) - set(current_pkgs)
-        needs_pacman = len(missing_pacman) > 0
-        
-        # Check Ollama models
-        _, model_list, _ = _cmd("ollama", "list", "--json")
-        current_models = json.loads(model_list or "[]")
-        expected_models = [{"name": "qwen3.5:9b"}]
-        
-        needed_models = []
-        for exp_model in expected_models:
-            found = False
-            for cur in current_models:
-                if cur["name"].lower() == exp_model["name"].lower():
-                    found = True
-                    break
-            if not found:
-                needed_models.append(exp_model["name"])
-        
-        needs_ollama = len(needed_models) > 0
-        
-        # Check Hermes state
-        _hermes_user = os.environ.get('SUDO_USER') or os.environ.get('USER') or 'root'
-        hermes_profile_dir = f"/home/{_hermes_user}/.hermes"
-        if not os.path.isdir(hermes_profile_dir):
-            needs_hermes = True
-        
-        needs_nup = nomad_hold  # NUP sequence tracking
-        
-        msg = f"Packages: {len(current_pkgs)}, Models: {len(current_models)}, " \
-               f"Needs pacman: {needs_pacman}, Needs ollama: {needs_ollama}, " \
-               f"Needs hermes: {needs_hermes}"
-        return StepResult("detect", "OK", msg)
-    
-    except Exception as e:
-        return StepResult("detect", "FAIL", f"Detection failed: {e}")
+        with open(_pithos_conf_path(), encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                conf[key.strip()] = value.strip()
+    except OSError:
+        pass
+    return conf
 
 
-def _compare_state(step_engine, detect_result):
-    """Compare detected state against expected."""
-    if step_engine.dry_run:
-        needs = [d for d in ["pacman", "ollama", "hermes", "nup"] 
-                 if getattr(detect_result, f"needs_{d}", False)]
-        msg = f"Would update: {', '.join(needs) if needs else 'nothing'}"
-        return StepResult("compare", "CHANGE", msg)
-    
-    return StepResult("compare", "OK", "Comparison complete")
+def _effective_conf(args):
+    """Phase 8 (IDEM-1 / issue #133): effective config as KEY=value entries.
+
+    Precedence flags > pithos.conf > defaults (CLI-SPEC §4): the saved conf
+    fills in whatever the caller did not pass on the command line, so
+    `pithos update` reproduces the install. No secrets are stored here.
+    """
+    conf = []
+
+    def _val(name, env_default=""):
+        v = getattr(args, name, None)
+        if v is None or v == "":
+            v = os.environ.get(env_default, "")
+        return (v or "").strip()
+
+    def _truthy(v):
+        return str(v).strip().lower() in ("no", "false", "0")
+
+    def _yes(v):
+        return str(v).strip().lower() in ("yes", "true", "1")
+
+    conf.append(("PITHOS_MODEL", _val("model", "PITHOS_MODEL") or DEFAULT_CHAT_MODEL))
+    server = _val("server_model", "PITHOS_SERVER_MODEL")
+    if server:
+        conf.append(("PITHOS_SERVER_MODEL", server))
+    pull = _val("no_model", "PITHOS_PULL_MODELS")
+    conf.append(("PITHOS_PULL_MODELS", "no" if _truthy(pull) or getattr(args, "no_model", False) else "pull"))
+    conf.append(("PITHOS_SERVE", "lan" if getattr(args, "serve_lan", False) else "local"))
+    conf.append(("PITHOS_NOMAD", "no" if getattr(args, "no_nomad", False) or _truthy(_val("no_nomad", "PITHOS_NOMAD")) else "install"))
+    if getattr(args, "nomad_hold", False) or _yes(os.environ.get("PITHOS_NOMAD_HOLD", "")):
+        conf.append(("PITHOS_NOMAD_HOLD", "yes"))
+    if getattr(args, "nomad_logs", False) or _yes(os.environ.get("PITHOS_NOMAD_LOGS", "")):
+        conf.append(("PITHOS_NOMAD_LOGS", "yes"))
+    for name, key in (("content_disk", "PITHOS_CONTENT_DISK"), ("data_dir", "PITHOS_DATA_DIR")):
+        v = _val(name, key)
+        if v:
+            conf.append((key, v))
+    conf.append(("PITHOS_HERMES", "no" if getattr(args, "no_hermes", False) or _truthy(_val("no_hermes", "PITHOS_HERMES")) else "install"))
+    prof = _val("hermes_profile", "PITHOS_HERMES_PROFILE")
+    if prof:
+        conf.append(("PITHOS_HERMES_PROFILE", prof))
+    user = _val("user", "PITHOS_USER")
+    if user:
+        conf.append(("PITHOS_USER", user))
+    conf.append(("PITHOS_SYSTEM_UPGRADE", "no" if getattr(args, "no_system_upgrade", False) else "upgrade"))
+    conf.append(("PITHOS_GOVERNOR", "no" if getattr(args, "no_governor", False) else "install"))
+    conf.append(("PITHOS_ACPI_FIX", "no" if getattr(args, "no_acpi_fix", False) else "install"))
+    return conf
 
 
-def _apply_pacman_update(step_engine):
-    """Apply pacman update."""
+def _write_pithos_conf(args):
+    """IDEM-1 (issue #133): persist the effective config (atomic replace)."""
+    path = _pithos_conf_path()
+    lines = [
+        "# /etc/pithos/pithos.conf — written by `pithos install` (issue #133, IDEM-1).",
+        "# KEY=value lines, read by the pithos parser — never sourced. No secrets.",
+        "",
+    ]
+    for key, value in _effective_conf(args):
+        lines.append(f"{key}={value}")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, path)
+    return path
+
+
+def _merge_conf_into_args(args, conf):
+    """Apply saved config to update's args — flags (command line) always win.
+
+    Conf can only ADD skip/no states or fill unset values; it never overrides
+    an explicit CLI flag (flags > pithos.conf > defaults, CLI-SPEC §4).
+    """
+    def _truthy(v):
+        return str(v or "").strip().lower() in ("no", "false", "0")
+
+    def _yes(v):
+        return str(v or "").strip().lower() in ("yes", "true", "1")
+
+    if not getattr(args, "model", None) and conf.get("PITHOS_MODEL"):
+        args.model = conf["PITHOS_MODEL"]
+    if not getattr(args, "server_model", None) and conf.get("PITHOS_SERVER_MODEL"):
+        args.server_model = conf["PITHOS_SERVER_MODEL"]
+    if _truthy(conf.get("PITHOS_PULL_MODELS")):
+        args.no_model = True
+    if str(conf.get("PITHOS_SERVE", "")).strip().lower() == "lan":
+        args.serve_lan = True
+    if _truthy(conf.get("PITHOS_NOMAD")):
+        args.no_nomad = True
+    if _yes(conf.get("PITHOS_NOMAD_HOLD")):
+        args.nomad_hold = True
+    if _yes(conf.get("PITHOS_NOMAD_LOGS")):
+        args.nomad_logs = True
+    if not getattr(args, "content_disk", None) and conf.get("PITHOS_CONTENT_DISK"):
+        args.content_disk = conf["PITHOS_CONTENT_DISK"]
+    if not getattr(args, "data_dir", None) and conf.get("PITHOS_DATA_DIR"):
+        args.data_dir = conf["PITHOS_DATA_DIR"]
+    if _truthy(conf.get("PITHOS_HERMES")):
+        args.no_hermes = True
+    if not getattr(args, "hermes_profile", None) and conf.get("PITHOS_HERMES_PROFILE"):
+        args.hermes_profile = conf["PITHOS_HERMES_PROFILE"]
+    if not getattr(args, "user", None) and conf.get("PITHOS_USER"):
+        args.user = conf["PITHOS_USER"]
+    if _truthy(conf.get("PITHOS_SYSTEM_UPGRADE")):
+        args.no_system_upgrade = True
+    if _truthy(conf.get("PITHOS_GOVERNOR")):
+        args.no_governor = True
+    if _truthy(conf.get("PITHOS_ACPI_FIX")):
+        args.no_acpi_fix = True
+    return args
+
+
+def _ttm_tokens_missing():
+    """IDEM-5 (issue #133): TTM/kernel tokens required by params.env that are
+    absent (or wrong-valued) on the live /proc/cmdline — they only take effect
+    after a reboot. Returns ['NAME=value', ...] (empty when converged).
+
+    Uses pithos_b3_checks' API (parse_params_env / get_current_cmdline /
+    extract_params_from_cmdline) so tests can shadow the module; any
+    introspection failure degrades to "no pending tokens" rather than crashing
+    the install.
+    """
     try:
-        _, stdout, _ = _cmd("pacman", "-Syu", "--needed", "-q")
-        if stdout.strip():
-            pkgs = [p.strip() for p in stdout.split("\n") if p.strip()]
-            msg = f"Upgraded: {', '.join(pkgs[:3])}" + ("..." if len(pkgs) > 3 else "")
-            return StepResult("pacman", "OK", msg)
-        return StepResult("pacman", "SKIP", "No packages to upgrade")
-    except subprocess.CalledProcessError as e:
-        return StepResult("pacman", "FAIL", f"Command failed: {e}")
+        import pithos_b3_checks as _b3
+        required = _b3.parse_params_env() or {}
+        cmdline = _b3.get_current_cmdline() or ""
+        present = _b3.extract_params_from_cmdline(cmdline) or {}
+    except Exception:
+        return []
+    missing = []
+    for key in ("TTM_PAGES_LIMIT", "TTM_PAGE_POOL_SIZE", "AMDGPU_GTT_SIZE"):
+        want = str(required.get(key) or "").strip()
+        have = str(present.get(key) or "").strip()
+        if want and want != have:
+            missing.append(f"{key}={want}")
+    return missing
 
 
-def _apply_ollama_install(step_engine, models):
-    """Pull Ollama models."""
-    if step_engine.dry_run:
-        model_names = [m["name"] for m in models]
-        return StepResult("ollama", "CHANGE", f"Would pull: {', '.join(model_names)}")
-    
-    try:
-        # Pull each model (simplified - real implementation would handle progress)
-        for model in models:
-            _, stdout, _ = _cmd("ollama", "pull", model["name"])
-            if stdout.strip() and "already exists" in stdout.lower():
-                return StepResult("ollama", "OK", f"Model {model['name']} already present")
-        return StepResult("ollama", "OK", "All models installed")
-    except subprocess.CalledProcessError as e:
-        return StepResult("ollama", "FAIL", f"Pull failed: {e}")
+def _run_update(args):
+    """Update = re-run the install path with the saved config (issue #133).
+
+    CLI-SPEC §2.3 / IDEM-1: a successful install writes back the effective
+    config to pithos.conf; `pithos update` reads it and delegates to
+    _run_install with precedence flags > pithos.conf > defaults. The old
+    detect/compare/apply/verify helper set and the _apply_hermes_update /
+    _apply_nup_sequence stubs are gone — one converged path only.
+    """
+    if not getattr(args, "print_config", False):
+        _acquire_lock()
+
+    conf = _load_pithos_conf()
+    if conf:
+        print(f"[UPDATE] loaded saved config from {_pithos_conf_path()} "
+              f"({len(conf)} keys); precedence flags > pithos.conf > defaults")
+    else:
+        print("[UPDATE] no saved config found — using command-line flags/defaults")
+    _merge_conf_into_args(args, conf)
+    return _run_install(args)
 
 
-def _apply_hermes_update(step_engine, hermes_profile_user=None):
-    """Apply the Hermes update — Phase 7 G1 via pithos_g1_checks
-    (install if missing, else `hermes update`, as the target user; REQ-HER)."""
-    import pithos_g1_checks as g1
-
-    user = hermes_profile_user or os.environ.get("SUDO_USER") or "current user"
-    g1_args = argparse.Namespace(
-        dry_run=bool(step_engine.dry_run),
-        no_hermes=False,
-        user=user,
-        hermes_profile=os.environ.get("PITHOS_HERMES_PROFILE") or "oracle",
-    )
-    if step_engine.dry_run:
-        return StepResult("hermes", "CHANGE", f"Would update hermes for {user}")
-
-    try:
-        rc = g1.g1_install_phase(g1_args)
-    except Exception as exc:
-        return StepResult("hermes", "FAIL", f"{type(exc).__name__}: {exc}")
-    if rc in (0, lib.EXIT_DRY_RUN_CHANGED):
-        return StepResult("hermes", "OK", f"hermes installed/updated for {user}")
-    return StepResult("hermes", "FAIL", f"hermes install/update rc={rc}")
-
-
-def _apply_nup_sequence(step_engine):
-    """Apply the NUP sequence (NUP-1..8) via the E6 module — the same N.O.M.A.D.
-    update path install phase 5 wires (#132-A / issue #132)."""
-    import pithos_e6_checks as e6
-
-    e_args = argparse.Namespace(
-        no_nomad=False,
-        hold=False,
-        dry_run=bool(step_engine.dry_run),
-        content_disk=None,
-        data_dir=None,
-    )
-    if step_engine.dry_run:
-        return StepResult("nup", "CHANGE", "Would apply NUP sequence")
-
-    try:
-        rc = e6.run_e6_apply(e_args)
-    except Exception as exc:
-        return StepResult("nup", "FAIL", f"{type(exc).__name__}: {exc}")
-    if rc in (0, lib.EXIT_DRY_RUN_CHANGED):
-        return StepResult("nup", "OK", "NUP sequence complete")
-    return StepResult("nup", "FAIL", f"NUP sequence rc={rc}")
-
-
-def _verify_convergence(step_engine, nomad_hold=False):
-    """Verify convergence via pithos check."""
-    try:
-        # Run pithos check to verify state
-        _, stdout, _ = _cmd("pithos", "check")
-        if "[PASS]" in stdout or "converged" in stdout.lower():
-            return StepResult("verify", "OK", f"Convergence verified")
-        elif "[FAIL]" in stdout:
-            return StepResult("verify", "FAIL", f"Convergence check failed")
-        return StepResult("verify", "WARN", "Check completed without clear status")
-    except Exception as e:
-        return StepResult("verify", "FAIL", f"Verification failed: {e}")
-
-
-class OllamapullModels:
-    """Class to handle Ollama model pulls."""
-    
-    def __init__(self, models):
-        self.models = models or []
-    
-    def add(self, name, digest=None):
-        """Add a model to pull."""
-        self.models.append({"name": name, "digest": digest})
 
 
 

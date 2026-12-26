@@ -28,6 +28,8 @@ Build-time pre-bootstrap means the pipeline does the networked work in advance: 
 
 Size tiers still apply where storage is tight: heavier optional packs (Opsis A14B FP8 / S2V for 24 GB+ GPUs, large music checkpoints, large Kiwix archives) ride on the swappable `PITHOS-MODELS` partition or a separate creative USB, so a small stick can still carry the baseline set. Every bundled file is listed in `SHA256SUMS`, signed, and passes the OPSEC scan (no personal names, usernames, home paths or hostnames).
 
+Anyone who clones Pithos can build and tune this image themselves, and every build, official or community, is protected against poisoned installers by the same contract (§7.4).
+
 ---
 
 ## 1. North-star scenario: the "Room Test"
@@ -226,7 +228,7 @@ Offline install of the Opsis payload: clone Opsis from `repos/Opsis.bundle`, pla
 
 | Step | Rule |
 |---|---|
-| Verify | Check the signature on `SHA256SUMS` against the Pithos release public key shipped in the repo, then `sha256sum -c SHA256SUMS`. **Fail closed:** any missing file, bad hash, missing or bad signature stops before any change, exit 2. `--allow-unsigned` exists only for self-built payloads and prints a WARN. |
+| Verify | Check the signature on `SHA256SUMS` against the Pithos release public key shipped in the repo, then `sha256sum -c SHA256SUMS`. **Fail closed:** any missing file, bad hash, missing or bad signature stops before any change, exit 2. The trusted key is the published `BuboTheWise` release key by default, or the community builder's public key when the operator passes `--pubkey <builder.pub>`; both are verified by the same pipeline (§7.4). There is no unsigned mode: an unsigned payload is refused. |
 | Preflight | Skip the online reachability checks of normal preflight. Require the payload mounts and enough SSD space (≥ 40 GB free, as online). |
 | Network | **Zero network calls.** No mirrors, registries, GitHub, Hugging Face or Ollama pulls. Model "pulls" become copies from `PITHOS-MODELS` (or `ollama create` from an archive folder), verified against the manifest hashes. |
 | Phases | Same phases 0–8 and the same convergent detect/compare/apply/verify logic as online install. |
@@ -262,6 +264,7 @@ Both must succeed with no network interfaces besides loopback. Any step that tri
 
 - `SHA256SUMS` covers every artifact; signed with **minisign** (primary, small and simple) and optionally GPG.
 - The public key lives in the repo and is printed in release notes; verification is part of the installer (§6.2).
+- Community builders sign with their own local key and publish their own public key; their images are verified exactly like official releases when the operator trusts that key with `--pubkey <builder.pub>` (§7.4).
 
 ### 7.3 Hosting (later)
 
@@ -272,6 +275,66 @@ Both must succeed with no network interfaces besides loopback. Any step that tri
 | BitTorrent | `.torrent` + magnet link with web seeds pointing at R2, for peer and censorship-resistant distribution |
 
 Model redistribution must follow each model's license; ship `LICENSE` files with every model (as [model-install](model-install.md) does).
+
+### 7.4 Community-Buildable & Anti-Poisoning Security Contract
+
+**Principle: anyone can build it, and every build is verified the same way.** The image builder and its tuning knobs belong to everyone who has Pithos, and every image that comes out of it, whether released by `BuboTheWise` or built by a community member, goes through the identical commit-pinning, `SHA-256` verification, manifest signing and pre-execution verification pipeline. Community builds are first-class equals of official releases. The only difference between them is **which public key the operator chooses to trust**: the published `BuboTheWise` key (the default) or a community builder's own key (`--pubkey <builder.pub>`). Choosing a builder's key is an act of trust in that builder, not an override, a bypass, or a degraded mode.
+
+#### 7.4.1 Anyone with a clean clone can build and tune the image
+
+- The image builder (`tools/build-offline-usb.sh`, M5) and all of its tuning knobs, including `--opsis-payload bc250|gpu24|none`, model tiers and profile selection, run locally from a plain clone:
+
+  ```bash
+  git clone https://github.com/BuboTheWise/Pithos.git
+  cd Pithos
+  tools/build-offline-usb.sh --opsis-payload bc250
+  ```
+
+- No private servers, private registries, hosted build service or proprietary build infrastructure is required. Every input comes from public upstreams (GitHub, the CachyOS/Arch snapshot, PyPI and its ROCm/CUDA wheel indexes, Hugging Face) or from the clone itself, and every input is pinned and hashed as below.
+- A community builder may change pins, tiers and model sets in the committed lockfile (§7.4.2) and rebuild. The result is a community build, signed with the builder's own key (§7.4.4).
+- The builder needs network access only to fetch pinned inputs; the target box never does.
+
+#### 7.4.2 Exact commit pinning (build time)
+
+- Every bundled repo and engine, including `Pithos`, `Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`, `MemChorus`, `Aedifico`, `MemPalace`, `WanGP`, `ACE-Step` and Hermes, is pinned to a **full 40-character Git commit SHA** in a committed lockfile (`offline/image.lock`, to be added with the pipeline).
+- Floating references (`main`, `master`, `latest`, unpinned tags or branches) are forbidden as build inputs. The build resolves each pin, checks out exactly that commit, and aborts if the checked-out commit does not match the lockfile.
+- Optional: where an upstream signs its tags or commits, the builder may also verify that signature (`git verify-tag` / `git verify-commit`) against the upstream's published key, and records the result in the build log.
+- `manifest.json` records the commit actually bundled for every repo and engine, so the installed box can be checked against the lockfile (A17).
+
+#### 7.4.3 Hash-pinned artifacts and zero `curl | sh` (build time)
+
+- Every downloaded artifact is verified against a `SHA-256` digest committed in the lockfile **before** it enters the image: OS images and packages (including pre-built AUR packages), Python wheels (`pip download`/`pip install --require-hashes` with a hash-pinned requirements file), binary tools, model weights (GGUF, safetensors and Ollama archives, including the abliterated ~9B baseline and the Wan 2.2 weights), and persona bundles.
+- Any mismatch, or any artifact with no committed digest, **aborts the build**. Nothing unverified is written to the image.
+- **Unverified `curl | sh` (or `wget | sh`) pipes are forbidden** in both the builder and the offline installer. Any installer script fetched from the network is downloaded to a file, hash-checked against the lockfile, and only then run.
+- The build log lists every input with its pinned commit or digest and the verification result.
+
+#### 7.4.4 Signed `manifest.json` (build time)
+
+- At the end of the build, the builder writes `manifest.json` containing the `SHA-256` of every payload file on the stick (repos, engines, wheelhouses, packages, scripts, models, persona bundles), plus the recorded commits, tiers and profiles. `SHA256SUMS` (§6.1) stays as the flat checksum list and must agree with `manifest.json`.
+- The builder signs `manifest.json` cryptographically with **minisign** (primary) or `ssh-keygen -Y sign`, producing `manifest.json.minisig` (or `manifest.json.sig`). `SHA256SUMS` is signed as in §7.2.
+- **Official releases** are signed with the published `BuboTheWise` signing key, whose public key ships in the repo and is printed in release notes.
+- **Community builds** are signed with the builder's own local key, generated and kept by that builder. A community-signed image is a complete, valid image under this contract; it is not marked unsigned, unofficial-but-allowed, or second class.
+- The private signing key never goes on the stick or into the repo. `manifest.json` records the signing scheme and the public-key fingerprint, never a secret.
+
+#### 7.4.5 Mandatory pre-execution verification (install time, on the target machine)
+
+Before the offline installer executes **any** bundled script, extracts **any** wheelhouse, installs **any** package, or loads **any** model, it:
+
+1. Selects the trusted public key: the published `BuboTheWise` release key by default, or the key given by `--pubkey <builder.pub>` for a community build.
+2. Verifies the signature on `manifest.json` (and on `SHA256SUMS`) against that trusted key.
+3. Checks every payload file's `SHA-256` against `manifest.json`, and checks that `SHA256SUMS` agrees with it.
+4. Only after all checks pass does it run bundled scripts, extract wheelhouses, or load models.
+
+Rules:
+
+- **Refuse hard by default:** a missing signature, a signature that does not verify against the trusted key, a missing manifest, a missing file, or any hash mismatch stops the installer with exit 2 before anything on the stick is executed and before the target SSD is touched.
+- There is **no silent fallback** to another key, to an unsigned payload, or to "verify later". A community build checked against the default `BuboTheWise` key fails the signature check and stops; the operator installs it by explicitly trusting its builder with `--pubkey <builder.pub>`, after which the exact same checks run.
+- There is no flag that skips signature or hash verification.
+- Verification needs no network.
+
+#### 7.4.6 Acceptance
+
+Covered by A18–A20 in §8: tampering aborts before execution, community builds verify as first-class equals under their builder's key, and a clean clone can build the image with no private infrastructure.
 
 ---
 
@@ -298,8 +361,11 @@ Setup: reference BC-250, blank 128 GB SSD, the USB drive, **Ethernet cable unplu
 | A15 | Models partition | Swapping `PITHOS-MODELS` for one with a different model set installs that set |
 | A16 | Opsis baseline (builds with the Opsis payload) | With no network, `opsis doctor --json` reports the expected profile (`bc250-16g` on a BC-250), and `opsis produce shots.json --test 1 --backend wangp-cli --json` renders one shot from the bundled TI2V-5B weights |
 | A17 | Companion baseline | With no network, every bundled companion (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`) is present at its recorded commit, its Hermes skill is in `~/.hermes/skills/`, and its offline smoke check passes; `ollama list` shows the abliterated ~9B baseline LLM recorded in `manifest.json` |
+| A18 | Anti-poisoning: tamper abort | On a copy of the stick, flip one byte in turn in a bundled script, a wheel, a model file, `manifest.json` and the manifest signature. In every case both `sudo pithos-usb-install` and `sudo pithos install --offline <usb-path>` stop with exit 2 **before executing any bundled script, extracting any wheelhouse or loading any model**, and before touching the SSD. Removing the signature entirely is refused the same way. Repeat with an official release and with a community build (using `--pubkey <builder.pub>`); both behave identically |
+| A19 | Community builds are first-class | A community build signed with the builder's own key installs successfully with `--pubkey <builder.pub>` and passes the same checks as an official release. The same community build without `--pubkey` (checked against the default `BuboTheWise` key) is refused with exit 2; an official release checked with an unrelated `--pubkey` is refused with exit 2. No run proceeds unsigned or falls back to another key |
+| A20 | Community-buildable | From a fresh `git clone https://github.com/BuboTheWise/Pithos.git` on a machine with no `BuboTheWise` credentials or private infrastructure, `tools/build-offline-usb.sh` builds an image, honours `--opsis-payload`, model-tier and profile selection, pins every repo and engine to the 40-character commits in the committed lockfile, verifies every downloaded artifact against its committed `SHA-256`, and signs `manifest.json` with the builder's local key. The build log shows no `curl \| sh` and no floating `main`/`latest` inputs |
 
-The Room Test passes when A1–A14 pass on the reference box.
+The Room Test passes when A1–A14 pass on the reference box. The security contract (§7.4) additionally requires A18–A20.
 
 ---
 

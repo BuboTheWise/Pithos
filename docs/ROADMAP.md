@@ -16,6 +16,9 @@ Status: **pre-alpha / planning.** The milestones are ordered by dependency. Date
 
 ## Actionable now vs. waits on bare-metal BC-250 hardware
 
+For human-only and physical-hardware actions needed to unblock milestones, see [OPERATOR-TODO.md](OPERATOR-TODO.md).
+
+
 You do not have to wait for a finished Pithos box to make progress across the roadmap:
 
 | Track | Actionable right now (VMs, containers, or workstation GPU) | Gates on a real BC-250 Pithos box |

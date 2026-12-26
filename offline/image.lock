@@ -1,0 +1,109 @@
+{
+  "schema_version": "pithos-offline-lock/1",
+  "description": "Pinned inputs for the Pithos offline image builder (tools/pithos-offline-build.sh). Every repo/engine commit is a full 40-character Git SHA; floating refs (main/master/latest) are rejected. Artifacts with status pending-pin have no committed SHA-256 yet and cannot be bundled until pinned.",
+  "repos": [
+    {
+      "name": "mempalace",
+      "url": "https://github.com/MemPalace/mempalace.git",
+      "commit": "8815db887bd3c6a078cc9bcdffacecf5f898b408",
+      "tier": "core",
+      "bundle_name": "mempalace.bundle"
+    },
+    {
+      "name": "MemChorus",
+      "url": "https://github.com/BuboTheWise/MemChorus.git",
+      "commit": "d310866e79ea0391b0e9a496f7612728e8e33b89",
+      "tier": "core",
+      "bundle_name": "MemChorus.bundle"
+    },
+    {
+      "name": "Aedifico",
+      "url": "https://github.com/BuboTheWise/Aedifico.git",
+      "commit": "13329175ac651d8b6e66cd7b08f7886c7a21d16d",
+      "tier": "core",
+      "bundle_name": "Aedifico.bundle"
+    },
+    {
+      "name": "Polygraph",
+      "url": "https://github.com/BuboTheWise/Polygraph.git",
+      "commit": "3a3a8bf31b75c887f3025b70a3a0266d99c79a1f",
+      "tier": "companion",
+      "bundle_name": "Polygraph.bundle"
+    },
+    {
+      "name": "Pinax",
+      "url": "https://github.com/BuboTheWise/Pinax.git",
+      "commit": "e55ef44c80f88b207bbb498f04c5821e47bc4d84",
+      "tier": "companion",
+      "bundle_name": "Pinax.bundle"
+    },
+    {
+      "name": "Kryptos",
+      "url": "https://github.com/BuboTheWise/Kryptos.git",
+      "commit": "90f896c22fccafe78bcfd3c772ba4630e132522c",
+      "tier": "companion",
+      "bundle_name": "Kryptos.bundle"
+    },
+    {
+      "name": "Melos",
+      "url": "https://github.com/BuboTheWise/Melos.git",
+      "commit": "b5564c4fbaf259c5866d53f982e142c29877749d",
+      "tier": "companion",
+      "bundle_name": "Melos.bundle"
+    },
+    {
+      "name": "ACE-Step-1.5",
+      "url": "https://github.com/ace-step/ACE-Step-1.5.git",
+      "commit": "2e59c9d00d62c86ddb3d3b779203a20663f001f7",
+      "tier": "companion",
+      "bundle_name": "ACE-Step-1.5.bundle"
+    },
+    {
+      "name": "Opsis",
+      "url": "https://github.com/BuboTheWise/Opsis.git",
+      "commit": "99b2edfa3dbdc3eb68aa225cd69c7eaf04fc7d7b",
+      "tier": "opsis",
+      "bundle_name": "Opsis.bundle"
+    },
+    {
+      "name": "Wan2GP",
+      "url": "https://github.com/deepbeepmeep/Wan2GP.git",
+      "commit": "339dd1d7e6927d17ec4f2ef5838bf043996b3b58",
+      "tier": "opsis",
+      "bundle_name": "Wan2GP.bundle"
+    }
+  ],
+  "models": [
+    {
+      "id": "baseline_llm_abliterated_9b",
+      "role": "Default baseline LLM (abliterated ~9B, Ollama GGUF archive)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Pin after Polygraph scoring of the abliterated 9B."
+    },
+    {
+      "id": "opsis_wan22_ti2v_5b",
+      "role": "Opsis BC-250 baseline video model (Wan-AI/Wan2.2-TI2V-5B)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Pin after hardware-verified Opsis run."
+    },
+    {
+      "id": "melos_acestep_15",
+      "role": "Melos music model checkpoints (ACE-Step 1.5)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Optional music pack; pin when selected."
+    }
+  ],
+  "base_iso": {
+    "name": "cachyos",
+    "status": "pending-pin",
+    "sha256": null,
+    "filename": null,
+    "note": "Override at build time with --base-iso <path> --base-iso-sha256 <hex>."
+  }
+}

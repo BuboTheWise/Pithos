@@ -52,6 +52,8 @@ Deferred specifications live in [docs/specs/](specs/):
 
 - **Optional local music creation** (deferred, post-M1; [BACKLOG](BACKLOG.md) item 57). Being able to create music is also empowering, so once the standalone local music-creation tooling is mature it will be rolled directly into Pithos as an opt-in feature module (`pithos install --with-music`) alongside local AI and offline knowledge. It stays off by default and does not block M1 (#126, #115). Optional music-creation model checkpoints can ride on the swappable `PITHOS-MODELS` partition of the offline USB ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) §2.2).
 
+- **Optional simple Python local web UI for ecosystem tools** (later-stage, way down the line; [BACKLOG](BACKLOG.md) item 67). After the core CLI and Hermes workflows are proven, an optional, local-only Python web UI that wraps the existing `melos`, `opsis`, `polygraph` and `kryptos` CLI verbs for launching and monitoring jobs, previewing outputs and adjusting presets, linked from the "Pithos Home" portal (#62). Accessibility for non-technical and assistive-technology users is a first-class requirement. Off or uninstalled on headless boxes with zero impact.
+
 ## Hardware testing
 
 |  | Item | Notes | Status |

@@ -2,6 +2,8 @@
 
 Prerequisites are covered in [HARDWARE.md](HARDWARE.md): assemble the box, connect the lid monitor, and check that the BC-250 boots from USB.
 
+> **Non-BC-250 hardware (auto-detected):** The AMD BC-250 is the reference low-cost Pithos platform, but `pithos install` and the offline image are designed to auto-detect whether the host is a BC-250 (`gfx1013` / Cyan Skillfish). On generic x86_64 machines that meet basic minimum requirements (64-bit Linux, `>= 16 GB` RAM recommended, `>= 64 GB` free disk), the installer cleanly skips BC-250-only hardware steps (Step 0 UMA BIOS, TTM/GTT kernel params, `cyan-skillfish-governor-smu`, and BC-250 ACPI tables) instead of failing, selects the matching Ollama backend (CUDA, ROCm, Vulkan, or CPU), and completes the full Pithos install.
+
 **Supported OS: CachyOS x86_64 (latest).** It ships a current kernel and Mesa/Vulkan drivers, so no backports are needed. Plain Arch should behave the same but isn't tested. Debian/Ubuntu is a **best-effort, untested** appendix at the end of this guide.
 
 ---

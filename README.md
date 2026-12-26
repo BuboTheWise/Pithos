@@ -129,3 +129,5 @@ This project involves mains wiring, high-current 12 V power, lithium batteries a
 ## License
 
 Pithos's own work is under the [Apache License 2.0](LICENSE), the same license as Project N.O.M.A.D. Third-party models, firmware and content keep their own licenses. In particular, [nyacom](https://github.com/nyacom)'s case files in [third_party/nyacom-bc250-case](third_party/nyacom-bc250-case/) are **not** under Apache-2.0; they are [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode).
+
+> **Bring your own hardware:** While the AMD BC-250 is our reference low-cost build, `pithos install` and the offline image auto-detect non-BC-250 x86_64 machines and gracefully skip BC-250-only tuning (TTM/GTT/governor) so anyone can run Pithos on whatever hardware they have that meets basic RAM and disk minimums (see [HARDWARE.md](docs/HARDWARE.md#running-pithos-on-non-bc-250-hardware)).

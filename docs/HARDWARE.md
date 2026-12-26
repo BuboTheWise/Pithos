@@ -235,3 +235,14 @@ Rows 2-5 and 8-13 come to about **US $550**. That uses the MX Keys Mini for Busi
 ## Clients and other machines
 
 Any device on the LAN can use a box through a browser (N.O.M.A.D.) or the Ollama API. The optional travel router (rows 34 and 35) is one way to put phones and laptops on that LAN. Bigger machines (a laptop, a desktop with a 24 GB GPU) can share the same [model archive](MODELS.md#the-archive).
+
+## Running Pithos on non-BC-250 hardware
+
+The AMD BC-250 is the reference build because it delivers 16 GB of fast unified memory at a very low cost, but Pithos is not locked to BC-250 silicon. Builders can cobble together any 64-bit x86_64 desktop, laptop, or mini-PC that meets basic minimums:
+
+- **CPU / OS:** 64-bit x86_64 Linux (CachyOS / Arch primary; Debian/Ubuntu best effort).
+- **Memory:** `16 GB` RAM minimum recommended to run the default ~9B model at 64K context alongside N.O.M.A.D. and Hermes (`8 GB` works only with smaller models or reduced context).
+- **Storage:** `64 GB` free minimum (`128 GB+` recommended if adding offline knowledge archives or companion creative models).
+- **GPU (optional but recommended):** NVIDIA (CUDA), discrete AMD (ROCm/Vulkan), or CPU fallback.
+
+Both `pithos install` and the offline installer auto-detect non-BC-250 hardware and skip BC-250-only steps (512 MB UMA carve-out, TTM/GTT kernel parameters, `cyan-skillfish-governor-smu`, and BC-250 ACPI tables) instead of failing.

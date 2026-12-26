@@ -31,16 +31,29 @@ def generate_node_id():
 
 
 def read_node_id():
-    """Read existing node_id or generate if missing."""
+    """Read existing node_id, or generate and persist one if missing.
+
+    The path defaults to /etc/pithos/node-id and can be overridden with the
+    PITHOS_NODE_ID_FILE environment variable (issue #139, spec section 2). A
+    freshly generated id is written back on a best-effort basis so repeated
+    runs reuse the same node_id.
+    """
+    path = os.environ.get("PITHOS_NODE_ID_FILE", NODE_ID_FILE)
     try:
-        with open(NODE_ID_FILE, "r") as f:
+        with open(path, "r") as f:
             node_id = f.read().strip()
             # Validate it's 8 lowercase hex
             if re.fullmatch(r"[0-9a-f]{8}", node_id):
                 return node_id
-    except FileNotFoundError:
+    except (FileNotFoundError, OSError, ValueError):
         pass
-    return generate_node_id()
+    node_id = generate_node_id()
+    try:
+        with open(path, "w") as f:
+            f.write(node_id)
+    except OSError:
+        pass  # best effort; the id is still valid for this run
+    return node_id
 
 
 def get_gpu_info():
@@ -159,52 +172,58 @@ def xml_escape(text):
     return text
 
 
-def build_txt_record(node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_port, hermes_port, skills):
-    """Build TXT record respecting 400 byte limit."""
-    
-    # Build fixed-length parts first (never change)
-    static_parts = [
-        f"version=1",
+def build_txt_records(node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_port, hermes_port, skills):
+    """Build one key=value string per Avahi TXT field (spec section 2.4).
+
+    Each returned element becomes its own <txt-record>, so a full advert
+    carries at least the 11 spec keys as separate elements. Values are
+    XML-escaped once here; the 400-byte budget includes the
+    models_truncated marker so the final record always fits (Avahi joins
+    fields with single spaces).
+    """
+    core = [
+        "version=1",
         f"node_id={node_id}",
         f"role={role}",
-        f"gpu={xml_escape(gpu)}",
+        f"gpu={gpu}",
         f"vram_gb={vram_gb}",
         f"ram_gb={ram_gb}",
         f"ollama_port={ollama_port}",
         f"ollama={'on' if ollama_on else 'off'}",
         f"hermes_port={hermes_port}",
-        f"skills={xml_escape(skills) or ''}",
+        f"skills={skills}",
     ]
-    
-    # Handle models truncation upfront
-    current_models = xml_escape(models or "")
-    
-    while len(" ".join(static_parts)) + len(f"models={current_models}") > MAX_TXT_BYTES and current_models:
-        model_list = [m for m in current_models.split(",") if m]
-        if len(model_list) <= 1:
-            break
-        model_list.pop()
-        current_models = ",".join(model_list)
-    
-    # Add final models line (truncated if needed)
-    models_line = f"models={current_models}"
-    
-    # Check if still over limit after truncation
-    txt_str = " ".join(static_parts + [models_line])
-    if len(txt_str.encode("utf-8")) > MAX_TXT_BYTES:
-        models_line = "models= (truncated) models_truncated=1"
-        txt_str = " ".join(static_parts + [models_line])
-    
-    return txt_str
+
+    def assemble(model_list):
+        return core + [f"models={','.join(model_list)}"]
+
+    def total_len(records):
+        # Avahi concatenates TXT fields with single spaces.
+        return sum(len(r) for r in records) + len(records) - 1
+
+    models_list = [m for m in (models or "").split(",") if m]
+    truncated = False
+    records = assemble(models_list)
+    marker = "models_truncated=1"
+    while models_list and total_len(records) + len(marker) + 1 > MAX_TXT_BYTES:
+        models_list.pop()
+        records = assemble(models_list)
+        truncated = True
+    if truncated:
+        records.append(marker)
+
+    return [xml_escape(record) for record in records]
 
 
 def generate_xml(node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_port, hermes_port, skills):
-    """Generate Avahi service XML."""
-    txt_record = build_txt_record(
+    """Generate Avahi service XML with one <txt-record> per key."""
+    txt_records = build_txt_records(
         node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_port, 
         hermes_port, skills
     )
-    
+
+    records_xml = "\n".join(f"    <txt-record>{record}</txt-record>" for record in txt_records)
+
     xml_content = f'''<?xml version="1.0" standalone='no'?>
 <!DOCTYPE service-group SYSTEM "avahi-service.dtd">
 <service-group>
@@ -212,8 +231,7 @@ def generate_xml(node_id, ollama_on, models, role, gpu, vram_gb, ram_gb, ollama_
   <service>
     <type>_pithos-node._tcp</type>
     <port>{OLLAMA_PORT}</port>
-    <txt-record>{txt_record}
-    </txt-record>
+{records_xml}
   </service>
 </service-group>
 '''

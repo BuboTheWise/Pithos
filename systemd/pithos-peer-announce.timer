@@ -1,7 +1,6 @@
 [Unit]
-Description=Pithos Peer Discovery Announce Timer
-Documentation=file:///etc/avahi/services/pithos-node.service
-After=pithos-peer-announce.service
+Description=Refresh Pithos peer Avahi advert every 5 minutes
+Documentation=https://github.com/BuboTheWise/Pithos/blob/main/docs/specs/PEER-DISCOVERY-SPEC.md
 
 [Timer]
 OnBootSec=30s

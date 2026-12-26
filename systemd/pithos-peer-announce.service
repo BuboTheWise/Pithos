@@ -1,12 +1,12 @@
 [Unit]
-Description=Pithos Peer Discovery Announce
-Documentation=file:///etc/avahi/services/pithos-node.service
-After=network.target avahi-daemon.socket
+Description=Pithos peer discovery Avahi advert generator
+Documentation=https://github.com/BuboTheWise/Pithos/blob/main/docs/specs/PEER-DISCOVERY-SPEC.md
+After=network-online.target avahi-daemon.service
+Wants=avahi-daemon.service
 
 [Service]
-Type=simple
-ExecStart=/usr/local/bin/pithos-peer-announce --output=%i
-RemainAfterExit=yes
+Type=oneshot
+ExecStart=/usr/local/bin/pithos-peer-announce
 StandardOutput=journal
 StandardError=journal
 

@@ -378,3 +378,7 @@ The Room Test passes when A1–A14 pass on the reference box. The security contr
 - Whether the live session offers a minimal text menu for non-builders (ties to BACKLOG item 27).
 - Desktop environment on the image (CachyOS default vs a lighter option).
 - LUKS: encrypted install as an option, with the passphrase typed at boot.
+
+- **Self-replicating Pithos boxes (core requirement) and laptop builds:** The image builder must run cleanly both on any standard Linux laptop/workstation and **directly on an existing Pithos box**—including while completely air-gapped—by re-exporting its own verified local package cache, bundled companion repos, wheelhouses, and model weights onto a fresh USB stick and signing the new `manifest.json` with the operator's key. One working Pithos box can seed an entire community with zero internet.
+
+- **Sterile, host-agnostic, OPSEC-clean builds (never clone the host):** Whether built on a laptop (any Linux distro) or self-replicated on an air-gapped Pithos box, the builder starts from a clean, SHA-256-verified official CachyOS ISO and immutable cached artifacts in a sterile staging workspace—**never** cloning the host OS, `/home`, SSH keys, Wi-Fi/Tailscale/Headscale configs, hostnames, or `/etc/machine-id`. An automated pre-sign OPSEC/sterility check verifies zero host-identifying or secret material is present before signing `manifest.json`.

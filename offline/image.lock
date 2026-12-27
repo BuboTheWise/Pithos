@@ -1,0 +1,192 @@
+{
+  "schema_version": "pithos-offline-lock/1",
+  "description": "Pinned inputs for the Pithos offline image builder (tools/pithos-offline-build.sh). Every repo/engine commit is a full 40-character Git SHA; floating refs (main/master/latest) are rejected. Artifacts with status pending-pin have no committed SHA-256 yet and cannot be bundled until pinned.",
+  "repos": [
+    {
+      "name": "mempalace",
+      "url": "https://github.com/MemPalace/mempalace.git",
+      "commit": "8815db887bd3c6a078cc9bcdffacecf5f898b408",
+      "tier": "core",
+      "bundle_name": "mempalace.bundle"
+    },
+    {
+      "name": "MemChorus",
+      "url": "https://github.com/BuboTheWise/MemChorus.git",
+      "commit": "d310866e79ea0391b0e9a496f7612728e8e33b89",
+      "tier": "core",
+      "bundle_name": "MemChorus.bundle"
+    },
+    {
+      "name": "Aedifico",
+      "url": "https://github.com/BuboTheWise/Aedifico.git",
+      "commit": "13329175ac651d8b6e66cd7b08f7886c7a21d16d",
+      "tier": "core",
+      "bundle_name": "Aedifico.bundle"
+    },
+    {
+      "name": "Polygraph",
+      "url": "https://github.com/BuboTheWise/Polygraph.git",
+      "commit": "3a3a8bf31b75c887f3025b70a3a0266d99c79a1f",
+      "tier": "companion",
+      "bundle_name": "Polygraph.bundle"
+    },
+    {
+      "name": "Pinax",
+      "url": "https://github.com/BuboTheWise/Pinax.git",
+      "commit": "e55ef44c80f88b207bbb498f04c5821e47bc4d84",
+      "tier": "companion",
+      "bundle_name": "Pinax.bundle"
+    },
+    {
+      "name": "Kryptos",
+      "url": "https://github.com/BuboTheWise/Kryptos.git",
+      "commit": "90f896c22fccafe78bcfd3c772ba4630e132522c",
+      "tier": "companion",
+      "bundle_name": "Kryptos.bundle"
+    },
+    {
+      "name": "Melos",
+      "url": "https://github.com/BuboTheWise/Melos.git",
+      "commit": "b5564c4fbaf259c5866d53f982e142c29877749d",
+      "tier": "companion",
+      "bundle_name": "Melos.bundle"
+    },
+    {
+      "name": "ACE-Step-1.5",
+      "url": "https://github.com/ace-step/ACE-Step-1.5.git",
+      "commit": "2e59c9d00d62c86ddb3d3b779203a20663f001f7",
+      "tier": "companion",
+      "bundle_name": "ACE-Step-1.5.bundle"
+    },
+    {
+      "name": "Opsis",
+      "url": "https://github.com/BuboTheWise/Opsis.git",
+      "commit": "fac6ed1e84dbc57c5a4845a43275c8c21baadba6",
+      "tier": "opsis",
+      "bundle_name": "Opsis.bundle"
+    },
+    {
+      "name": "Wan2GP",
+      "url": "https://github.com/deepbeepmeep/Wan2GP.git",
+      "commit": "339dd1d7e6927d17ec4f2ef5838bf043996b3b58",
+      "tier": "opsis",
+      "bundle_name": "Wan2GP.bundle"
+    }
+  ],
+  "models": [
+    {
+      "id": "baseline_llm_abliterated_9b",
+      "role": "Default baseline LLM (abliterated ~9B, Ollama GGUF archive)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Pin after Polygraph scoring of the abliterated 9B."
+    },
+    {
+      "id": "opsis_wan22_ti2v_5b",
+      "role": "Opsis BC-250 baseline video model (Wan-AI/Wan2.2-TI2V-5B)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Pin after hardware-verified Opsis run. Default baseline for 16 GB BC-250 / 128 GB SSD hosts. WanGP ti2v_2_2 is a hybrid text-to-video and image-to-video model, so no 14B T2V fallback is needed on 16 GB boxes. Use WanGP's default INT8 quantization. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "destination": "engines/Wan2GP/ckpts",
+      "required_files": [
+        "wan2.2_text2video_5B_quanto_mbf16_int8.safetensors"
+      ]
+    },
+    {
+      "id": "opsis_wan22_umt5_xxl",
+      "role": "Shared WanGP umt5-xxl INT8 text encoder and tokenizer",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Baseline; shared by TI2V-5B and both 14B models. Source: DeepBeepMeep/Wan2.1. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "destination": "engines/Wan2GP/ckpts",
+      "required_files": [
+        "umt5-xxl/models_t5_umt5-xxl-enc-quanto_int8.safetensors",
+        "umt5-xxl/special_tokens_map.json",
+        "umt5-xxl/spiece.model",
+        "umt5-xxl/tokenizer.json",
+        "umt5-xxl/tokenizer_config.json"
+      ]
+    },
+    {
+      "id": "opsis_wan22_vae",
+      "role": "Wan 2.2 VAE for TI2V-5B",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Baseline. The pinned WanGP loads Wan2.2_VAE.safetensors from DeepBeepMeep/Wan2.2 (not Wan2.2_VAE.pth). When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "destination": "engines/Wan2GP/ckpts",
+      "required_files": [
+        "Wan2.2_VAE.safetensors"
+      ]
+    },
+    {
+      "id": "opsis_wan22_i2v_14b",
+      "role": "Optional Wan 2.2 I2V 14B INT8 (i2v_2_2)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Optional 24 GB+ tier, included only with --include-14b-video. Both the i2v_2_2 and t2v_2_2 pairs are required for air-gapped 24 GB hosts because Opsis automatically falls back from i2v_2_2 to t2v_2_2 for shots without an on-disk keyframe or persona portrait. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "destination": "engines/Wan2GP/ckpts",
+      "required_files": [
+        "wan2.2_image2video_14B_high_quanto_mbf16_int8.safetensors",
+        "wan2.2_image2video_14B_low_quanto_mbf16_int8.safetensors"
+      ],
+      "optional_group": "14b-video"
+    },
+    {
+      "id": "opsis_wan22_t2v_14b",
+      "role": "Optional Wan 2.2 T2V 14B INT8 (t2v_2_2)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Optional 24 GB+ tier, included only with --include-14b-video. Both the i2v_2_2 and t2v_2_2 pairs are required for air-gapped 24 GB hosts because Opsis automatically falls back from i2v_2_2 to t2v_2_2 for shots without an on-disk keyframe or persona portrait. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "destination": "engines/Wan2GP/ckpts",
+      "required_files": [
+        "wan2.2_text2video_14B_high_quanto_mbf16_int8.safetensors",
+        "wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors"
+      ],
+      "optional_group": "14b-video"
+    },
+    {
+      "id": "opsis_wan22_14b_support",
+      "role": "Optional Wan 2.2 14B VAE and image encoder support files",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Required with the optional 14B tier. The pinned WanGP requests these files for both i2v_2_2 and t2v_2_2; the 14B models use the Wan 2.1 VAE, not the TI2V-5B Wan 2.2 VAE. Source: DeepBeepMeep/Wan2.1. s2v_2_2 lip-sync and optional LoRAs are separate and are not part of this tier. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "destination": "engines/Wan2GP/ckpts",
+      "required_files": [
+        "Wan2.1_VAE.safetensors",
+        "Wan2.1_VAE_upscale2x_imageonly_real_v1.safetensors",
+        "xlm-roberta-large/models_clip_open-clip-xlm-roberta-large-vit-huge-14-bf16.safetensors",
+        "xlm-roberta-large/sentencepiece.bpe.model",
+        "xlm-roberta-large/special_tokens_map.json",
+        "xlm-roberta-large/tokenizer.json",
+        "xlm-roberta-large/tokenizer_config.json"
+      ],
+      "optional_group": "14b-video"
+    },
+    {
+      "id": "melos_acestep_15",
+      "role": "Melos music model checkpoints (ACE-Step 1.5)",
+      "status": "pending-pin",
+      "sha256": null,
+      "files": [],
+      "note": "Optional music pack; pin when selected."
+    }
+  ],
+  "base_iso": {
+    "name": "cachyos",
+    "status": "pending-pin",
+    "sha256": null,
+    "filename": null,
+    "note": "Override at build time with --base-iso <path> --base-iso-sha256 <hex>."
+  },
+  "runtime_env": {
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1"
+  }
+}

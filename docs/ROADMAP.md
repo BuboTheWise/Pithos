@@ -1,18 +1,23 @@
-# Roadmap
+# Roadmap — Stack-Ranked Order of Operations
 
-Status: **pre-alpha / planning.** The milestones are ordered by dependency. Dates are deliberately left out until hardware testing starts.
+Status: **pre-alpha / planning.** Zero timelines or calendar dates—ordered strictly by **dependency unlock and most real-world good per unit effort**. Finish each rank cleanly before widening scope.
 
-| | Milestone | Outcome | Exit criteria |
+![Pithos Stack-Ranked Roadmap](diagrams/roadmap.svg)
+
+Diagram source: [diagrams/roadmap.d2](diagrams/roadmap.d2). Regenerate with `d2 --theme=200 --pad=32 docs/diagrams/roadmap.d2 docs/diagrams/roadmap.svg`.
+
+
+| Rank | Milestone | Focus & Why It Sits Here | Exit Criteria |
 |---|---|---|---|
-| **M0** | **Docs** | This repo: mission, architecture, hardware, install guide, models, backlog | Owner review; first hardware report filed |
-| **M1** | **Reproducible install (Arch/CachyOS primary)** | **CachyOS + host Vulkan Ollama (`ollama-vulkan`) + Project N.O.M.A.D. (upstream images, Pithos-maintained compose with memory limits) + Hermes on the default 9B, firewall on.** One idempotent installer and updater, `pithos install`, as specified in [INSTALLER-REQUIREMENTS](INSTALLER-REQUIREMENTS.md) (BIOS stays manual; Limine preferred, GRUB supported). Debian/Ubuntu is best effort and **untested**. | On a fresh CachyOS install: the second run reports 0 changed (REQ-IDEM); the checklist passes (Vulkan RADV GFX1013, GTT ~15.1 GiB (15466 MiB), governor active, Ollama 100% GPU, N.O.M.A.D. up with no `nomad_ollama` running); benchmark numbers recorded |
-| **M2** | **Mode switch** | Boot entries for desktop/server/cluster on Limine and GRUB, `pithos mode` CLI (runtime GUI/headless switching via `pithos toggle` already ships in M1) | Switching modes survives a reboot; desktop and server each hit their memory budgets |
-| **M3** | **N.O.M.A.D. integration** | Offline content pre-seeding (content disk, firewall, embeddings and scripted remote-Ollama configuration already ship in M1). A Vulkan path for N.O.M.A.D.'s own container is proposed **upstream**. | A fresh box reaches a working N.O.M.A.D. + AI chat + pre-seeded content with no manual web-UI steps |
-| **M4** | **Cluster** | llama.cpp Vulkan+RPC build, `pithos-cluster.target`, cluster network on the NETGEAR switch, head/worker roles | 2-3 boxes serve a model that one box can't fit; results documented honestly |
-| **M5** | **Signed offline image builder** | Community-runnable CachyOS + Pithos image builder ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md)): build-time pull and pre-bootstrap of all bundled companions (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`), abliterated ~9B baseline LLM, and `Opsis` `Wan 2.2 TI2V-5B` baseline. Anti-poisoning security built in (§7.4): 40-char commit lockfile, SHA-256 verification, build-time CVE/SBOM gate ([BACKLOG](BACKLOG.md) #58), and signed `manifest.json` with first-class community-build parity (`--pubkey`). | Fresh clone builds & signs USB → air-gapped box verifies signature/hashes and boots working out of the box |
-| **M6** | **Multi-distro testing** | Package lists per distro family; CI matrix. Push changes upstream to N.O.M.A.D. wherever upstream will accept them. | A Debian/Ubuntu path (best effort, untested today) passes the M1 checklist |
-| **M7** | **Core Reticulum mesh & community portal** | Build **Reticulum (`RNS`)** into the core of Pithos (Ethernet `AutoInterface` with no router/DHCP/DNS, plus Wi-Fi, LoRa, and packet radio). Signed peer service announces + live community directory, plus an RFC 8910 Wi-Fi captive-portal landing page for single-box travel-router sharing ([BACKLOG](BACKLOG.md) #53, #54, #59). | Unmanaged Ethernet nodes auto-discover and list opted-in services; phone joining travel-router Wi-Fi lands on plain-language service portal |
-| **M8** | **Hardened OS, security toolkit & defensive AI** | Assume hostile community networks by default: strict public/private plane isolation, sandboxed rate-limited community services, Kali-style optional self-audit/vulnerability toolkit, and a local defensive-AI IDS/log monitor that spots scans/spoofing/floods and auto-quarantines abusive peers ([BACKLOG](BACKLOG.md) #60). | Public community zone cannot reach admin/Hermes plane; simulated scan/flood triggers automated quarantine and operator alert |
+| **1** | **M1 — Single-Box Reproducible Install (Vertical Slice)** | **Highest leverage / unlocks everything.** Idempotent `pithos install` on CachyOS (BC-250 reference + auto-detected non-BC-250 x86_64 fallback, [BACKLOG](BACKLOG.md) #4–#7, #61): `ollama-vulkan` + `Polygraph`-verified abliterated ~9B at 64K context + N.O.M.A.D. + Hermes + firewall on. | Fresh box converges; second run reports 0 changed; M1 checklist passes on real silicon with benchmark numbers recorded |
+| **2** | **M2 / M3 — Day-One Appliance UX & Outage Survival** | **Most immediate human good per effort.** Turn a working Linux box into something any neighbor or family member can use: **"Pithos Home"** unified web portal (#62), zero-manual-setup pre-seeded N.O.M.A.D. (#11), `pithos mode` boot switching (#8–#9), and **grid-down low-power / battery-survival mode** (#64). | Non-technical user opens one local page for AI + offline library; box drops to minimal wattage in survival mode while keeping library & comms alive |
+| **3** | **M5 — Signed, Sterile, Self-Replicating Offline USB & Recovery Kit** | **Multiplies every working box into many.** Host-agnostic builder (`tools/pithos-offline-build.sh`) usable on any Linux laptop or air-gapped Pithos box ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md)): pre-bootstrapped companions (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`), 40-char commit lockfile, SHA-256 + CVE/SBOM gate (#58), signed `manifest.json` with first-class community-key parity (`--pubkey`), and encrypted **Pithos Seed / Recovery Kit** (#63). | Fresh clone builds & signs USB → air-gapped box verifies signature/hashes and boots working out of the box; single-byte tamper aborts (A18–A20); dead box identity restores cleanly |
+| **4** | **M7 — Core Reticulum Mesh, Community Portal & Trust Revocation** | **Connects neighbors with zero infrastructure.** Build **Reticulum (`RNS`)** into Pithos's core (Ethernet `AutoInterface` with no router/DHCP/DNS, plus Wi-Fi, LoRa, and packet radio), signed service-announce directory, RFC 8910 travel-router Wi-Fi captive portal (#53, #54, #59), and one-click **peer mute / trust revocation** for stolen or rogue nodes (#65). | Unmanaged Ethernet nodes auto-discover opted-in services; phone joining travel-router Wi-Fi lands on plain-language portal; revoked peer is cut off cleanly |
+| **5** | **M8 — Hardened Hostile-Network OS, Security Toolkit & Defensive AI** | **Protects real communities under attack.** Strict public/private plane isolation, sandboxed rate-limited community containers, optional Kali-style self-audit/vulnerability toolkit, and local **defensive-AI IDS/log monitor** that flags scans/spoofing/floods and auto-quarantines abusive peers (#60). | Public community zone cannot reach admin/Hermes plane; simulated scan or flood triggers automated quarantine and operator alert within 16 GB budget |
+| **6** | **M4 — Multi-Box Cluster (`llama.cpp` Vulkan+RPC)** | **Scales intelligence past 16 GB.** `pithos-cluster.target`, head/worker roles over 1 GbE switch (#13, #14, #24) once single-box and mesh foundations are solid. | 2–3 boxes reliably serve a larger model that one box cannot fit; throughput documented honestly |
+| **7** | **M6+ — Multi-Distro Parity, Creative Companions & Cloud-Free Seeding** | **Broadest reach & long-term resilience.** Debian/Ubuntu CI parity, optional creative companion polish (`Melos` #57, `Opsis`), and peer-to-peer / I2P repo seeding (Forgejo/Radicle) so code survives with zero cloud dependency. | Secondary distro passes M1 checklist; companions install cleanly without affecting base memory budget |
+
+*Note: M0 (Docs — repo mission, architecture, hardware, install guide, models, backlog) is the living foundation maintained continuously alongside every rank.*
 
 ## Actionable now vs. waits on bare-metal BC-250 hardware
 
@@ -26,6 +31,10 @@ You do not have to wait for a finished Pithos box to make progress across the ro
 | **M5 (Signed offline image & CVE gate)** | Lockfile (`offline/image.lock`), SHA-256 verification, `minisign`/`ssh-keygen` manifest signing, and `osv-scanner`/`pip-audit`/`trivy` CVE gate in CI or VMs | Bare-metal air-gapped Room Test booting from the signed USB stick |
 | **M7 (Core Reticulum & captive portal)** | Multi-node Reticulum `AutoInterface` peering, signed service-announce directory, and RFC 8910 captive-portal landing page tested across 2–3 Linux VMs | Real dumb-switch multi-box mesh test + USB-C travel router and LoRa (`RNode`) field test |
 | **M8 (Hardened OS & defensive AI)** | Firewall zone templates, container sandboxing, Kali-style audit module packaging, and defensive-AI log/IDS triage rules tested in VMs | Live threat-simulation pass on actual Pithos hardware without exceeding the 16 GB memory budget |
+
+## Local desktop tools
+
+Standard and optional offline desktop and utility tools, tiered by disk size (128 GB SSD baseline for Tier 1, 256 GB / 512 GB+ for optional expanded packs), are listed in [LOCAL-TOOLS](LOCAL-TOOLS.md) ([BACKLOG](BACKLOG.md) #66).
 
 ## Specs
 
@@ -42,6 +51,8 @@ Deferred specifications live in [docs/specs/](specs/):
 - **Optional local video creation (`Opsis`)** (companion repo [BuboTheWise/Opsis](https://github.com/BuboTheWise/Opsis), opt-in online via `tools/opsis-install.sh`, pre-bundled `bc250-16g` `Wan 2.2 TI2V-5B` baseline on M5 offline images).
 
 - **Optional local music creation** (deferred, post-M1; [BACKLOG](BACKLOG.md) item 57). Being able to create music is also empowering, so once the standalone local music-creation tooling is mature it will be rolled directly into Pithos as an opt-in feature module (`pithos install --with-music`) alongside local AI and offline knowledge. It stays off by default and does not block M1 (#126, #115). Optional music-creation model checkpoints can ride on the swappable `PITHOS-MODELS` partition of the offline USB ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) §2.2).
+
+- **Optional simple Python local web UI for ecosystem tools** (later-stage, way down the line; [BACKLOG](BACKLOG.md) item 67). After the core CLI and Hermes workflows are proven, an optional, local-only Python web UI that wraps the existing `melos`, `opsis`, `polygraph` and `kryptos` CLI verbs for launching and monitoring jobs, previewing outputs and adjusting presets, linked from the "Pithos Home" portal (#62). Accessibility for non-technical and assistive-technology users is a first-class requirement. Off or uninstalled on headless boxes with zero impact.
 
 ## Hardware testing
 

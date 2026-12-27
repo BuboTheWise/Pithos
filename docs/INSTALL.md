@@ -575,3 +575,7 @@ sudo update-grub   # or sudo update-bootloader on some configs
 ```
 
 Debian's approach is **untested** — the primary verified path is CachyOS per this doc. Keep a working Arch/CachyOS install as your fallback if you experiment with Debian.
+
+### Standard local desktop tools (default on 128 GB+ desktop builds)
+
+Desktop installs include the Tier 1 offline productivity suite documented in [LOCAL-TOOLS.md](LOCAL-TOOLS.md) (~4–6 GiB: LibreOffice, Okular + PDF Arranger, VLC/mpv, Tenacity/Audacity, GIMP + Inkscape + ImageMagick, KeePassXC, Geany/Helix, and archive/disk utilities). Together with CachyOS, the ~9B baseline LLM, Melos, and Opsis `TI2V-5B`, total disk use is ~52–70 GiB, leaving ample headroom on a minimal 128 GB SSD. Larger Tier 2+ packs (Kdenlive, FreeCAD, KiCad, SDR/radio, M8 security tools) remain opt-in for 256 GB+ drives.

@@ -54,6 +54,8 @@ Deferred specifications live in [docs/specs/](specs/):
 
 - **Optional simple Python local web UI for ecosystem tools** (later-stage, way down the line; [BACKLOG](BACKLOG.md) item 67). After the core CLI and Hermes workflows are proven, an optional, local-only Python web UI that wraps the existing `melos`, `opsis`, `polygraph` and `kryptos` CLI verbs for launching and monitoring jobs, previewing outputs and adjusting presets, linked from the "Pithos Home" portal (#62). Accessibility for non-technical and assistive-technology users is a first-class requirement. Off or uninstalled on headless boxes with zero impact.
 
+- **Hardware-agnostic distributed `Opsis` render workers** (later; [BACKLOG](BACKLOG.md) item 68). Any host with `Opsis` installed—BC-250 Pithos boxes, generic x86_64/Linux machines, or standalone 24 GB+ GPU desktops on the same LAN, tailnet, or mesh—can join as a worker or orchestrator without assuming every node is a Pithos box. Shots are routed by declared capability (for example `ti2v-5b`, `i2v-14b`, `t2v-14b`, `infinitetalk`, `keyframes`), with simple file/queue handoff and `--shard K/N`, and `opsis assemble` stitches the finished clips into `final.mp4`.
+
 ## Hardware testing
 
 |  | Item | Notes | Status |

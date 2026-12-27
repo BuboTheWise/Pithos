@@ -135,7 +135,7 @@ def run_peers(args):
     
     # In offline tests/dry-run mode: no actual discovery
     if dry_run:
-        print("[PEERS] Dry-run mode - skipping actual discovery")
+        print("[PEERS] Dry-run mode - skipping actual discovery", file=sys.stderr)
         
         roster = {
             'schema': 'pithos.peers/1',
@@ -185,7 +185,7 @@ def run_peers(args):
     peers = parse_avahi_output(avahi_output)
     
     if not _current_peers:
-        print("[PEERS] No Pithos peers discovered on local network")
+        print("[PEERS] No Pithos peers discovered on local network", file=sys.stderr)
         
         roster = {
             'schema': 'pithos.peers/1',

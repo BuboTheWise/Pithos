@@ -4,7 +4,7 @@
 
 set -uo pipefail
 
-SCRIPT="$(realpath "$(dirname "$0")/../pithos-peer-announce")"
+SCRIPT="$(realpath "$BATS_TEST_DIRNAME/../scripts/pithos-peer-announce")"
 TMPDIR="${PITHOS_NODE_ID_FILE:-/tmp/pithos-peer-announce-test}"
 mkdir -p "$TMPDIR"
 

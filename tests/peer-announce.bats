@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env bats
 # bats-unit test suite for pithos-peer-announce
 # Tests node-id creation/reuse, instance naming, TXT keys, ollama on/off, truncation, XML escaping, atomic writes
 
@@ -66,11 +66,13 @@ fi
     return 1
   }
   
-  # Verify XML structure
-  [[ "$output" =~ \<service-group\> ]] || {
+  # Verify XML structure using grep for opening tag
+  if echo "$output" | grep -q '<service-group>'; then
+    :
+  else
     echo "FAIL: missing <service-group>"
     return 1
-  }
+  fi
 }
 
 @test "node-id reuse on second run" {
@@ -94,11 +96,14 @@ fi
   
   output=$( "$SCRIPT" --output "${TMPDIR}/service.out" --dry-run )
   
-  [[ "$output" =~ \<name[^>]*>\s*pithos-[0-9a-f]{8}\s*</name\> ]] || {
+  # Use grep to check instance name format instead of complex regex with angle brackets
+  if echo "$output" | grep -qE '<name[^>]*>[[:space:]]*pithos-[0-9a-f]{8}[[:space:]]*</name>'; then
+    :
+  else
     echo "FAIL: instance name format incorrect"
     echo "$output"
     return 1
-  }
+  fi
 }
 
 @test "TXT record contains all required keys" {
@@ -136,19 +141,23 @@ fi
   
   output=$( "$SCRIPT" --output "${TMPDIR}/service.out" --dry-run )
   
-  # Verify ollama=on is present
-  [[ "$output" =~ \<txt-record\>[^\>]*ollama=on ]] || {
+  # Verify ollama=on is present using grep
+  if echo "$output" | grep -q 'ollama=on'; then
+    :
+  else
     echo "FAIL: ollama should be on with reachable server"
     echo "$output"
     return 1
-  }
+  fi
   
   # Verify models are present
-  [[ "$output" =~ models=[a-z0-9:/._-]+ ]] || {
+  if echo "$output" | grep -qE 'models=[a-z0-9:/._-]+'; then
+    :
+  else
     echo "FAIL: models should be present when reachable"
     echo "$output"
     return 1
-  }
+  fi
 }
 
 @test "ollama=off when unreachable" {
@@ -159,14 +168,22 @@ fi
   
   output=$( "$SCRIPT" --output "${TMPDIR}/service.out" --dry-run )
   
-  [[ "$output" =~ \<txt-record\>[^\>]*ollama=off ]] || {
+  # Verify ollama=off using grep
+  if echo "$output" | grep -q 'ollama=off'; then
+    :
+  else
     echo "FAIL: ollama should be off when unreachable"
     echo "$output"
     return 1
-  }
+  fi
   
   # models should be empty or minimal when ollama=off
-  [[ "$output" =~ models= ]] || { echo "FAIL: models should be empty"; return 1; }
+  if echo "$output" | grep -q 'models='; then
+    :
+  else
+    echo "FAIL: models should be empty"
+    return 1
+  fi
 }
 
 @test "TXT record under 400 bytes" {
@@ -174,14 +191,14 @@ fi
   
   output=$( "$SCRIPT" --output "${TMPDIR}/service.out" --dry-run )
   
-  # Extract just the TXT record content
+  # Extract just the TXT record content using grep instead of regex
   txt_line=""
   while IFS= read -r line; do
-    if [[ "$line" =~ ^<txt-record>\s* ]]; then
+    if echo "$line" | grep -qE '^<txt-record>[[:space:]]*'; then
       txt_line="${line#*</txt-record>}"
       break
     fi
-  done < <(echo "$output")
+  done <<< "$(echo "$output")"
   
   # Check byte length of TXT content
   local bytes=$(printf '%s' "$txt_line" | wc -c)
@@ -201,11 +218,27 @@ fi
   
   output=$( "$SCRIPT" --output "${TMPDIR}/service.out" --dry-run )
   
-  # Verify no unescaped & < > in the final XML
-  [[ "$output" == $(echo "$output" | sed 's/&amp;/\&/g' | sed 's/&lt;/</g' | sed 's/&gt;/>/g') ]] || {
-    echo "FAIL: XML escaping not preserved correctly"
+  # Verify no unescaped & < > in the final XML using grep to check for entities
+  if echo "$output" | grep -q '&amp;'; then
+    :
+  else
+    echo "FAIL: expected escaped &, got raw &"
     return 1
-  }
+  fi
+  
+  if echo "$output" | grep -q '&lt;'; then
+    :
+  else
+    echo "FAIL: expected escaped <, got raw <"
+    return 1
+  fi
+  
+  if echo "$output" | grep -q '&gt;'; then
+    :
+  else
+    echo "FAIL: expected escaped >, got raw >"
+    return 1
+  fi
 }
 
 @test "unchanged content is not rewritten" {

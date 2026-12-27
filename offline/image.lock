@@ -61,7 +61,7 @@
     {
       "name": "Opsis",
       "url": "https://github.com/BuboTheWise/Opsis.git",
-      "commit": "fac6ed1e84dbc57c5a4845a43275c8c21baadba6",
+      "commit": "15ccf00759bdf2f40fc3520ba6c9d100c8db4bd3",
       "tier": "opsis",
       "bundle_name": "Opsis.bundle"
     },

@@ -212,6 +212,19 @@ def parse_args():
                           help="Probe each peer's Ollama endpoint for models and latency")
 
 
+    # offline-bootstrap — air-gapped payload restore (does not change install/check)
+    p_offline = subparsers.add_parser(
+        "offline-bootstrap",
+        help="Verify a signed offline payload and restore bundles into a target directory",
+    )
+    p_offline.add_argument("--payload", required=True, help="Signed payload directory")
+    p_offline.add_argument("--pubkey", required=True, help="Trusted public key")
+    p_offline.add_argument("--target", default=None, help="Restore directory (laptop-safe sandbox)")
+    p_offline.add_argument("--profile", choices=["laptop", "bc250"], default="laptop")
+    p_offline.add_argument("--sign-method", dest="sign_method", default="ssh", choices=["ssh", "minisign"])
+    p_offline.add_argument("--step", default="all", choices=["1", "2", "3", "all"])
+    p_offline.add_argument("--dry-run", action="store_true")
+
     # uninstall
     p_uninstall = subparsers.add_parser("uninstall",
                                         help="Remove what pithos install added")
@@ -2067,6 +2080,28 @@ def run_uninstall(args=None):
 # main
 # ======
 
+def _run_offline_bootstrap(args):
+    """Hand off to the signed-payload bootstrap script. Never skips verification."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    repo = os.path.dirname(here)
+    candidates = [
+        os.path.join(repo, "tools", "pithos-offline-bootstrap.sh"),
+        os.path.join(os.getcwd(), "pithos-offline-bootstrap.sh"),
+    ]
+    script = next((p for p in candidates if os.path.isfile(p)), None)
+    if script is None:
+        print("ERROR: pithos-offline-bootstrap.sh not found", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    cmd = ["bash", script, "--payload", args.payload, "--pubkey", args.pubkey,
+           "--profile", args.profile, "--sign-method", args.sign_method,
+           "--step", str(args.step)]
+    if args.target:
+        cmd.extend(["--target", args.target])
+    if args.dry_run:
+        cmd.append("--dry-run")
+    return subprocess.call(cmd)
+
+
 def main():
     """Main entry point."""
     args = parse_args()
@@ -2082,6 +2117,7 @@ def main():
             ("status",      "Show Pithos system status"),
             ("peers",       "List Pithos discovery roster (Avahi mDNS)"),
             ("e4",          "Scripted remote Ollama (NOM-5, SYS-7)"),
+            ("offline-bootstrap", "Verify and restore a signed offline payload"),
             ("uninstall",   "Remove what pithos install added"),
         ]:
             print(f"  {name:<12} {desc}", file=sys.stderr)
@@ -2095,6 +2131,7 @@ def main():
         "status":      _run_status,
         "peers":       run_peers,
         "e4":          _run_e4,
+        "offline-bootstrap": _run_offline_bootstrap,
         "uninstall":   run_uninstall,
     }
 

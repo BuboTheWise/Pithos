@@ -35,7 +35,7 @@ jobs:
       
       - name: Setup bats
         run: |
-          sudo apt-get update && sudo apt-get install -y bats coreutils grep python3-pip
+          sudo apt-get update && sudo apt-get install -y bats coreutils grep python3-pip e2fsprogs fdisk
           npm install -g bats-assert bats-support
       
       - name: Install pithos_e5_checks.py dependencies
@@ -164,6 +164,16 @@ jobs:
             bats "${{ github.workspace }}/tests/i1-toggle.bats" || exit 1
           else
             echo "[INFO] i1-toggle.bats not found in tests/"
+          fi
+
+          # Offline USB payload, flash and bootstrap tests
+          if [ -f "${{ github.workspace }}/tests/offline-builder.bats" ]; then
+            echo "=== Running Offline Builder Tests ==="
+            bats "${{ github.workspace }}/tests/offline-builder.bats" || exit 1
+          fi
+          if [ -f "${{ github.workspace }}/tests/offline-usb.bats" ]; then
+            echo "=== Running Offline USB Tests ==="
+            bats "${{ github.workspace }}/tests/offline-usb.bats" || exit 1
           fi
 
       - name: Run acceptance checks

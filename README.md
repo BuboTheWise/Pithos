@@ -63,6 +63,21 @@ Assemble the clamshell: [docs/HARDWARE.md](docs/HARDWARE.md) (layout, ports, pow
 
 ## 3. Install
 
+The primary path is the `pithos` CLI. From the repository root, first preview the install (exit code 10 means changes are pending):
+
+```fish
+sudo python3 bin/pithos install --dry-run
+```
+
+Then install and verify:
+
+```fish
+sudo python3 bin/pithos install; and python3 bin/pithos check
+```
+
+If the installer exits with code 3, reboot and rerun `sudo python3 bin/pithos install`. Other exit codes and recovery are listed in [INSTALL.md](docs/INSTALL.md#exit-codes).
+
+
 **CachyOS is the supported OS**, with **Limine** as the recommended bootloader (**GRUB** is supported). The mode switch only stops the GUI (`graphical.target`) and works the same with either bootloader. Follow [docs/INSTALL.md](docs/INSTALL.md): BIOS memory split, CachyOS, kernel parameters, GPU governor, host Ollama on Vulkan, N.O.M.A.D., then the verification checklist. Debian/Ubuntu is kept as a **best-effort, untested** appendix: [INSTALL.md, Appendix A](docs/INSTALL.md#appendix-a-debian--ubuntu-best-effort-untested), with the original full Debian 13 guide in [docs/archive/INSTALL-DEBIAN13.md](docs/archive/INSTALL-DEBIAN13.md).
 
 BIOS and kernel memory settings: [docs/hardware/BC250-GPU-MEMORY.md](docs/hardware/BC250-GPU-MEMORY.md).
@@ -102,7 +117,7 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 | [CLUSTER-1GBE](docs/CLUSTER-1GBE.md) | Plain gigabit (untested): no switch for 2 nodes, 1GbE switch for 3+ |
 | [CREDITS](docs/CREDITS.md) | Standing on others' work: [nyacom](https://github.com/nyacom)'s [case](third_party/nyacom-bc250-case/), N.O.M.A.D., and upstream tools |
 | [ROADMAP](docs/ROADMAP.md) / [BACKLOG](docs/BACKLOG.md) | Milestones, starter issues, and [open gaps](docs/ROADMAP.md#open-gaps-and-honest-truths) |
-| [INSTALLER-REQUIREMENTS](docs/INSTALLER-REQUIREMENTS.md) / [CLI-SPEC](docs/CLI-SPEC.md) | Requirements, acceptance criteria and command spec for the `pithos` installer and updater (`install`, `check`, `toggle`, `uninstall`). **Not built yet**; install by hand from INSTALL.md |
+| [INSTALLER-REQUIREMENTS](docs/INSTALLER-REQUIREMENTS.md) / [CLI-SPEC](docs/CLI-SPEC.md) | Requirements, acceptance criteria and command spec for the `pithos` installer and updater (`install`, `check`, `toggle`, `uninstall`). Implemented in [`bin/pithos`](bin/pithos); use [INSTALL.md](docs/INSTALL.md) |
 | [nomad/](nomad/README.md) | Pithos-maintained N.O.M.A.D. compose file: service audit, memory limits, diff from upstream |
 | [BC250-HARDWARE-REFERENCE](docs/hardware/BC250-HARDWARE-REFERENCE.md) | Board details, power, LEDs, quirks |
 | [CONTRIBUTING](CONTRIBUTING.md) | How to help, including hardware reports |

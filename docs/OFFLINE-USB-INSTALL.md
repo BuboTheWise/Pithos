@@ -16,7 +16,13 @@ cd Pithos
 python3 bin/pithos usb
 ```
 
-`pithos usb` opens a curses walkthrough: check prerequisites, pick a removable disk (system disk hidden), prepare the stick, show the budget, pin the ISO and 9B GGUF, download to the stick, build and sign in place, verify, then boot the BC-250. Closing the TUI or dropping SSH does not stop a running download or build; relaunch `pithos usb` and it resumes at the first unfinished step.
+`pithos usb` opens a curses walkthrough: check prerequisites, pick a removable disk (system disk hidden), prepare the stick, show the budget, pin the ISO and 9B GGUF, download to the stick, stage the Hermes bundle, wheelhouse, and N.O.M.A.D. images, build and sign in place, verify, then boot the BC-250. Closing the TUI or dropping SSH does not stop a running download or build; relaunch `pithos usb` and it resumes at the first unfinished step.
+
+Build the live ISO on an Arch or CachyOS host after the payload is on the stick:
+
+```fish
+tools/pithos-archiso-build.sh --target-usb (findmnt -n -o TARGET -S LABEL=PITHOS-PAYLOAD)
+```
 
 Agents use the same steps non-interactively. Start with `python3 bin/pithos usb status --json`. Never pick the device yourself. See [skills/pithos-usb/SKILL.md](../skills/pithos-usb/SKILL.md).
 
@@ -91,30 +97,51 @@ tools/pithos-offline-verify.sh --target-usb (findmnt -n -o TARGET -S LABEL=PITHO
 
 Verify reads only from the stick.
 
-### Step 5 — Boot the BC-250 and restore
-
-1. Plug the USB into the BC-250 and boot from it (BIOS as in [INSTALL.md](INSTALL.md#step-0-bios)).
-2. From the live session, mount `PITHOS-PAYLOAD` and run:
+### Step 5 — Stage the offline install inputs
 
 ```fish
-bash /path/to/PITHOS-PAYLOAD/image/pithos-offline-bootstrap.sh \
-  --payload /path/to/PITHOS-PAYLOAD/image \
-  --pubkey /path/to/trusted.pub \
-  --target /var/tmp/pithos-offline-restore \
-  --profile bc250
+set -l stick (findmnt -n -o TARGET -S LABEL=PITHOS-PAYLOAD)
+tools/pithos-offline-repo.sh --target-usb $stick
+tools/pithos-offline-hermes.sh --target-usb $stick
+tools/pithos-offline-wheelhouse.sh --target-usb $stick
+tools/pithos-offline-docker.sh --target-usb $stick
+tools/pithos-archiso-build.sh --target-usb $stick
 ```
 
-3. If power is lost, re-run the same command. Completed steps are checkpointed atomically and skipped.
+The pacman repo, Hermes bundle, wheelhouse, and digest-pinned N.O.M.A.D. archives are written to the stick. The live ISO build needs `mkarchiso`.
+
+### Step 6 — Boot the BC-250 and launch the installer
+
+1. Plug the USB into the BC-250 and boot from it (BIOS as in [INSTALL.md](INSTALL.md#step-0-bios)).
+2. The live image starts the installer on tty1. If it does not start, run:
+
+```fish
+sudo pithos-usb-install
+```
+
+3. The curses screen lists the payload check, the disk list, verify, the plan, and install. Type the target disk yourself. The installer never picks a disk.
+4. Agents use `pithos-usb-install status --json` and the other `--json` steps. `install` requires `--disk` and `--yes`.
+5. If power is lost, boot again and re-run the installer. Completed steps are checkpointed and skipped.
 
 ## Hardware test checklist
 
-These items need the real SanDisk stick and a BC-250. CI covers loop-image prepare, resume, free-space refusal, and in-place sign/verify.
+These items need the real SanDisk stick and a BC-250. CI covers loop-image prepare, resume, free-space refusal, in-place sign/verify, and the live-image smoke boot when that job is present.
 
 1. Prepare the real 128 GB stick; confirm the laptop system disk is refused.
 2. Unplug during a model download; replug; re-run fetch; confirm finished files are not downloaded again.
 3. Confirm `df` on the laptop root filesystem does not grow by the model sizes.
-4. Boot the BC-250 from the stick [UNVERIFIED until a hardware report].
-5. Air-gapped restore from `PITHOS-PAYLOAD/image`.
+4. Build the live ISO and confirm the stick boots on the BC-250 [UNVERIFIED until a hardware report].
+5. Confirm `pithos-usb-install` starts on tty1 and lists only the internal SSD [UNVERIFIED on a BC-250].
+6. Run the installer with the Ethernet cable unplugged and confirm it refuses a missing or tampered payload before touching the SSD [UNVERIFIED on a BC-250].
+7. Finish the install, reboot, and run `pithos check` [UNVERIFIED on a BC-250].
+8. Confirm Hermes starts from the stick wheelhouse with no network [UNVERIFIED on a BC-250].
+
+## Still unverified on real hardware
+
+- Booting the BC-250 from the SanDisk stick.
+- The live installer partitioning the BC-250 SSD and finishing `pithos install --offline`.
+- N.O.M.A.D. `docker load` and Hermes `hermes --version` on that installed system.
+- A full air-gapped run with Wi-Fi disabled in firmware.
 
 ## Offline install gate
 
@@ -128,4 +155,4 @@ sudo python3 bin/pithos install --offline /path/to/PITHOS-PAYLOAD --pubkey /path
 
 ## Remaining spec gaps (honest)
 
-Still not in this pipeline: custom `archiso` live image with `pithos-usb-install`. The local pacman repo, the offline install gate, the pinned Hermes source bundle, the stick wheelhouse, and the N.O.M.A.D. `docker save` archives are in place. See [runbooks/offline-hermes-bundle.md](runbooks/offline-hermes-bundle.md), [runbooks/offline-wheelhouse.md](runbooks/offline-wheelhouse.md), and [runbooks/offline-docker-images.md](runbooks/offline-docker-images.md). Applying every phase on a blank BC-250 SSD still needs the boot image and a hardware run.
+The `archiso` profile and `pithos-usb-install` are in [runbooks/offline-archiso.md](runbooks/offline-archiso.md). Building the live ISO needs `mkarchiso` on an Arch or CachyOS host, and booting a BC-250 from it is [UNVERIFIED]. The local pacman repo, the offline install gate, the pinned Hermes source bundle, the stick wheelhouse, and the N.O.M.A.D. `docker save` archives are in place. See [runbooks/offline-hermes-bundle.md](runbooks/offline-hermes-bundle.md), [runbooks/offline-wheelhouse.md](runbooks/offline-wheelhouse.md), and [runbooks/offline-docker-images.md](runbooks/offline-docker-images.md).

@@ -209,6 +209,10 @@ jobs:
             echo "=== Resolving N.O.M.A.D. image digests ==="
             python3 "${{ github.workspace }}/tools/pithos_nomad_images.py" --compose "${{ github.workspace }}/nomad/compose.yml" --all resolve-all
           fi
+          if [ -f "${{ github.workspace }}/tests/offline-archiso.bats" ]; then
+            echo "=== Running Offline Archiso Tests ==="
+            bats "${{ github.workspace }}/tests/offline-archiso.bats" || exit 1
+          fi
 
       - name: Run acceptance checks
         run: |

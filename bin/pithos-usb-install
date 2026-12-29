@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Boot-side offline installer for a BC-250.
+
+Humans get a curses walkthrough. Agents use subcommands and --json.
+The target disk is never chosen automatically. Erasing requires --disk and --yes.
+"""
+from __future__ import annotations
+
+import argparse
+import curses
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+EXIT_OK = 0
+EXIT_USAGE = 1
+EXIT_REFUSED = 2
+
+STEPS = ("status", "devices", "verify", "plan", "install")
+
+
+def emit(payload, as_json):
+    if as_json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(payload.get("message", ""))
+    return int(payload.get("exit", EXIT_OK if payload.get("ok") else EXIT_USAGE))
+
+
+def result(step, ok, message, human, nxt, code=None, **extra):
+    payload = {
+        "ok": ok,
+        "step": step,
+        "status": "done" if ok else "failed",
+        "message": message,
+        "human_command": human,
+        "next_command": nxt,
+        "exit": EXIT_OK if ok else (EXIT_USAGE if code is None else code),
+    }
+    payload.update(extra)
+    return payload
+
+
+def find_payload():
+    env = os.environ.get("PITHOS_OFFLINE_PAYLOAD", "").strip()
+    if env and Path(env).is_dir():
+        return env
+    try:
+        out = subprocess.check_output(
+            ["findmnt", "-n", "-o", "TARGET", "-S", "LABEL=PITHOS-PAYLOAD"],
+            text=True,
+        ).strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        out = ""
+    if out:
+        return out.splitlines()[0]
+    for candidate in ("/run/media/PITHOS-PAYLOAD", "/mnt/PITHOS-PAYLOAD"):
+        if Path(candidate).is_dir():
+            return candidate
+    return ""
+
+
+def payload_disk(mount):
+    if not mount:
+        return ""
+    try:
+        src = subprocess.check_output(["findmnt", "-n", "-o", "SOURCE", mount], text=True).strip()
+        parent = subprocess.check_output(["lsblk", "-n", "-o", "PKNAME", src], text=True).strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return ""
+    return "/dev/" + parent if parent else ""
+
+
+def list_target_disks():
+    """Internal disks only. The USB that holds PITHOS-PAYLOAD is hidden."""
+    usb = payload_disk(find_payload())
+    try:
+        raw = subprocess.check_output(
+            ["lsblk", "-J", "-b", "-d", "-o", "NAME,SIZE,MODEL,TRAN,TYPE,RM"],
+            text=True,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return []
+    disks = []
+    for dev in json.loads(raw).get("blockdevices", []):
+        if dev.get("type") != "disk":
+            continue
+        path = "/dev/" + dev["name"]
+        if path == usb:
+            continue
+        if int(dev.get("rm") or 0) == 1:
+            continue
+        disks.append({
+            "device": path,
+            "size": dev.get("size"),
+            "model": (dev.get("model") or "").strip(),
+            "tran": dev.get("tran") or "",
+        })
+    return disks
+
+
+def verify_payload(mount, pubkey):
+    if not mount:
+        return False, "PITHOS-PAYLOAD is not mounted"
+    if not pubkey:
+        return False, "pass --pubkey"
+    image = Path(mount) / "image"
+    script = image / "pithos-offline-verify.sh"
+    if not script.is_file():
+        script = Path(__file__).resolve().parent.parent / "tools" / "pithos-offline-verify.sh"
+    if not script.is_file():
+        return False, "verifier script is missing"
+    proc = subprocess.run(
+        ["bash", str(script), "--image-dir", str(image), "--pubkey", pubkey],
+        capture_output=True,
+        text=True,
+    )
+    text = (proc.stdout + proc.stderr).strip()
+    return proc.returncode == 0, text or "verification failed"
+
+
+def cmd_status(args):
+    mount = find_payload()
+    disks = list_target_disks()
+    message = "payload: %s\ntarget disks: %d" % (mount or "(not mounted)", len(disks))
+    nxt = "pithos-usb-install verify --pubkey <key.pub> --json" if mount else "pithos-usb-install status --json"
+    return result("status", bool(mount), message, "pithos-usb-install status", nxt, EXIT_REFUSED if not mount else EXIT_OK)
+
+
+def cmd_devices(args):
+    disks = list_target_disks()
+    lines = ["Install target disks (USB payload disk and removable disks hidden):"]
+    if not disks:
+        lines.append("  (none found)")
+    for disk in disks:
+        lines.append("  %s  %s  %s" % (disk["device"], disk["size"], disk["model"]))
+    lines.append("Never auto-picks a disk. Pass --disk /dev/nvmeXn1 after the human confirms.")
+    return result(
+        "devices",
+        True,
+        "\n".join(lines),
+        "pithos-usb-install devices",
+        "pithos-usb-install install --disk /dev/nvmeXn1 --yes --pubkey <key.pub> --json",
+        disks=disks,
+    )
+
+
+def cmd_verify(args):
+    ok, message = verify_payload(find_payload(), args.pubkey)
+    return result(
+        "verify",
+        ok,
+        message,
+        "pithos-usb-install verify --pubkey <key.pub>",
+        "pithos-usb-install plan --disk /dev/nvmeXn1 --json",
+        EXIT_REFUSED if not ok else EXIT_OK,
+    )
+
+
+def cmd_plan(args):
+    if not args.disk:
+        return result("plan", False, "pass --disk; disks are never auto-picked", "pithos-usb-install devices", "pithos-usb-install plan --disk /dev/nvmeXn1 --json", EXIT_REFUSED)
+    known = {disk["device"] for disk in list_target_disks()}
+    if known and args.disk not in known:
+        return result("plan", False, "%s is not an install target" % args.disk, "pithos-usb-install devices", "pithos-usb-install plan --disk /dev/nvmeXn1 --json", EXIT_REFUSED)
+    message = "\n".join([
+        "Would install onto %s" % args.disk,
+        "1. verify the signed payload",
+        "2. partition EFI and btrfs root",
+        "3. pacstrap from the stick pacman repo",
+        "4. install Limine",
+        "5. run pithos install --offline inside the new system",
+    ])
+    return result("plan", True, message, "pithos-usb-install plan --disk %s" % args.disk, "pithos-usb-install install --disk %s --yes --pubkey <key.pub> --json" % args.disk)
+
+
+def cmd_install(args):
+    if not args.disk or not args.yes:
+        return result(
+            "install",
+            False,
+            "install requires --disk and --yes; disks are never auto-picked",
+            "pithos-usb-install install --disk /dev/nvmeXn1 --yes --pubkey <key.pub>",
+            "pithos-usb-install devices --json",
+            EXIT_REFUSED,
+        )
+    if args.dry_run:
+        plan = cmd_plan(args)
+        if not plan["ok"]:
+            return plan
+        ok, message = verify_payload(find_payload(), args.pubkey)
+        if not ok:
+            return result("install", False, message, "pithos-usb-install verify --pubkey <key.pub>", "pithos-usb-install verify --pubkey <key.pub> --json", EXIT_REFUSED)
+        plan["step"] = "install"
+        plan["message"] = "dry-run: payload verified; no disk was changed\n" + plan["message"]
+        return plan
+    if os.geteuid() != 0:
+        return result("install", False, "install must run as root", "sudo pithos-usb-install", "sudo pithos-usb-install --json", EXIT_REFUSED)
+    ok, message = verify_payload(find_payload(), args.pubkey)
+    if not ok:
+        return result("install", False, message, "pithos-usb-install verify --pubkey <key.pub>", "pithos-usb-install verify --pubkey <key.pub> --json", EXIT_REFUSED)
+    missing = [name for name in ("sgdisk", "mkfs.fat", "mkfs.btrfs", "pacstrap", "arch-chroot") if shutil.which(name) is None]
+    if missing:
+        return result("install", False, "missing tools: %s" % ", ".join(missing), "sudo pithos-usb-install", "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
+    known = {disk["device"] for disk in list_target_disks()}
+    if args.disk not in known:
+        return result("install", False, "%s is not an install target" % args.disk, "pithos-usb-install devices", "pithos-usb-install devices --json", EXIT_REFUSED)
+    mount = find_payload()
+    repo = Path(mount) / "repo"
+    if not (repo / "pithos.db").exists() and not list(repo.glob("*.db")):
+        return result("install", False, "stick pacman repo is missing", "pithos usb repo", "pithos-usb-install verify --pubkey <key.pub> --json", EXIT_REFUSED)
+    target = Path("/mnt/pithos-target")
+    commands = [
+        ["sgdisk", "--zap-all", args.disk],
+        ["sgdisk", "-n", "1:0:+1G", "-t", "1:ef00", "-c", "1:PITHOS-EFI", args.disk],
+        ["sgdisk", "-n", "2:0:0", "-t", "2:8300", "-c", "2:PITHOS-ROOT", args.disk],
+    ]
+    for cmd in commands:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            return result("install", False, (proc.stderr or proc.stdout).strip(), "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
+    efi = args.disk + ("p1" if "nvme" in args.disk or "mmcblk" in args.disk else "1")
+    root = args.disk + ("p2" if "nvme" in args.disk or "mmcblk" in args.disk else "2")
+    for cmd in (["mkfs.fat", "-F32", "-n", "PITHOS-EFI", efi], ["mkfs.btrfs", "-f", "-L", "PITHOS-ROOT", root]):
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            return result("install", False, (proc.stderr or proc.stdout).strip(), "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
+    target.mkdir(parents=True, exist_ok=True)
+    subprocess.check_call(["mount", root, str(target)])
+    (target / "boot").mkdir(exist_ok=True)
+    subprocess.check_call(["mount", efi, str(target / "boot")])
+    conf = target / "pacman-offline.conf"
+    conf.write_text(
+        "[options]\nArchitecture = auto\nSigLevel = Never\n[pithos]\nServer = file://%s\n" % repo,
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        ["pacstrap", "-C", str(conf), str(target), "base", "linux", "linux-firmware", "btrfs-progs", "limine", "python", "git"],
+        text=True,
+    )
+    if proc.returncode != 0:
+        return result("install", False, "pacstrap failed", "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
+    bundle = Path(mount) / "image" / "repos" / "Pithos.bundle"
+    if not bundle.is_file():
+        return result("install", False, "Pithos bundle is missing from the payload", "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install verify --pubkey <key.pub> --json", EXIT_REFUSED)
+    subprocess.check_call(["git", "clone", str(bundle), str(target / "opt" / "pithos")])
+    subprocess.check_call(["arch-chroot", str(target), "python3", "/opt/pithos/bin/pithos", "install", "--offline", mount, "--pubkey", args.pubkey])
+    return result("install", True, "installed onto %s" % args.disk, "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "reboot")
+
+
+def draw(stdscr):
+    curses.curs_set(0)
+    step = 0
+    labels = ["Check the payload stick", "Pick the BC-250 disk", "Verify the payload", "Review the install plan", "Install"]
+    message = "Arrow keys move. Enter runs the highlighted step. The disk is never auto-picked."
+    while True:
+        stdscr.erase()
+        stdscr.addstr(0, 0, "Pithos offline install")
+        for idx, label in enumerate(labels):
+            mark = ">" if idx == step else " "
+            stdscr.addstr(idx + 2, 0, "%s %d %s" % (mark, idx + 1, label))
+        stdscr.addstr(len(labels) + 3, 0, message[: max(0, curses.COLS - 1)])
+        key = stdscr.getch()
+        if key in (ord("q"), 27):
+            return EXIT_OK
+        if key in (curses.KEY_UP, ord("k")):
+            step = max(0, step - 1)
+        elif key in (curses.KEY_DOWN, ord("j")):
+            step = min(len(labels) - 1, step + 1)
+        elif key in (curses.KEY_ENTER, 10, 13):
+            ns = argparse.Namespace(pubkey=None, disk=None, yes=False, dry_run=True, json=False)
+            if step == 0:
+                payload = cmd_status(ns)
+            elif step == 1:
+                payload = cmd_devices(ns)
+            elif step == 2:
+                curses.echo()
+                stdscr.addstr(len(labels) + 5, 0, "Public key path: ")
+                ns.pubkey = stdscr.getstr(len(labels) + 5, 17, 80).decode("utf-8", "replace").strip()
+                curses.noecho()
+                payload = cmd_verify(ns)
+            elif step == 3:
+                curses.echo()
+                stdscr.addstr(len(labels) + 5, 0, "Target disk: ")
+                ns.disk = stdscr.getstr(len(labels) + 5, 13, 40).decode("utf-8", "replace").strip()
+                curses.noecho()
+                payload = cmd_plan(ns)
+            else:
+                message = "Type the disk again in a terminal with --disk and --yes. This screen does not erase."
+                continue
+            message = payload["message"].splitlines()[0]
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="pithos-usb-install")
+    parser.add_argument("step", nargs="?", choices=STEPS)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--disk")
+    parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--pubkey")
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if not args.step:
+        if args.json or not sys.stdin.isatty() or not sys.stdout.isatty():
+            return emit(cmd_status(args), True if args.json or not sys.stdout.isatty() else False)
+        return curses.wrapper(draw)
+    handlers = {
+        "status": cmd_status,
+        "devices": cmd_devices,
+        "verify": cmd_verify,
+        "plan": cmd_plan,
+        "install": cmd_install,
+    }
+    return emit(handlers[args.step](args), args.json)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

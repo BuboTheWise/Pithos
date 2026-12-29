@@ -1,0 +1,13 @@
+base
+linux
+linux-firmware
+btrfs-progs
+dosfstools
+gptfdisk
+pacman
+python
+limine
+efibootmgr
+networkmanager
+openssh
+sudo

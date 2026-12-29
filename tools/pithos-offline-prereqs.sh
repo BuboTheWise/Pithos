@@ -9,7 +9,7 @@ JSON=0
 
 usage() {
   cat <<'EOF'
-Usage: tools/pithos-offline-prereqs.sh [--mode build|fetch|flash|bootstrap|all] [--json]
+Usage: tools/pithos-offline-prereqs.sh [--mode build|fetch|flash|prepare|bootstrap|all] [--json]
 
 Checks that the host has the tools needed to build, fetch, flash or bootstrap the
 offline USB installer. Prints distro-specific install hints when something is missing.
@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-case "$MODE" in build|fetch|flash|bootstrap|all) ;; *) echo "pithos-offline-prereqs: --mode must be build, fetch, flash, bootstrap or all" >&2; exit 1 ;; esac
+case "$MODE" in build|fetch|flash|prepare|bootstrap|all) ;; *) echo "pithos-offline-prereqs: --mode must be build, fetch, flash, prepare, bootstrap or all" >&2; exit 1 ;; esac
 
 detect_distro() {
   local id="" like=""
@@ -64,6 +64,10 @@ hint_for() {
     dd) pkgs_arch=coreutils; pkgs_deb=coreutils; pkgs_fed=coreutils ;;
     lsblk) pkgs_arch=util-linux; pkgs_deb=util-linux; pkgs_fed=util-linux ;;
     findmnt) pkgs_arch=util-linux; pkgs_deb=util-linux; pkgs_fed=util-linux ;;
+    losetup) pkgs_arch=util-linux; pkgs_deb=util-linux; pkgs_fed=util-linux ;;
+    mount) pkgs_arch=util-linux; pkgs_deb=util-linux; pkgs_fed=util-linux ;;
+    umount) pkgs_arch=util-linux; pkgs_deb=util-linux; pkgs_fed=util-linux ;;
+    wipefs) pkgs_arch=util-linux; pkgs_deb=util-linux; pkgs_fed=util-linux ;;
     *) pkgs_arch="$tool"; pkgs_deb="$tool"; pkgs_fed="$tool" ;;
   esac
   case "$distro" in
@@ -79,8 +83,9 @@ need_tools() {
     build) echo "python3 git sha256sum ssh-keygen" ;;
     fetch) echo "python3 git sha256sum curl" ;;
     flash) echo "python3 sha256sum sfdisk mkfs.ext4 debugfs dd lsblk findmnt" ;;
+    prepare) echo "python3 sfdisk mkfs.ext4 lsblk findmnt dd losetup mount umount wipefs" ;;
     bootstrap) echo "python3 git sha256sum" ;;
-    all) echo "python3 git sha256sum ssh-keygen curl sfdisk mkfs.ext4 debugfs dd lsblk findmnt" ;;
+    all) echo "python3 git sha256sum ssh-keygen curl sfdisk mkfs.ext4 debugfs dd lsblk findmnt losetup mount umount wipefs" ;;
   esac
 }
 

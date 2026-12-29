@@ -16,11 +16,19 @@ IMAGE_DIR=""
 PUBKEY=""
 SIGN_METHOD="ssh"
 JSON=0
+TARGET_USB=""
 NAMESPACE="pithos-offline-manifest"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The payload copy of this script must run without the USB helper.
+if [ -f "$SCRIPT_DIR/pithos-usb-common.sh" ]; then
+  # shellcheck source=tools/pithos-usb-common.sh
+  . "$SCRIPT_DIR/pithos-usb-common.sh"
+fi
 
 usage() {
   cat <<'EOF'
 Usage: pithos-offline-verify.sh --image-dir <dir> --pubkey <path> [--sign-method ssh|minisign] [--json]
+       pithos-offline-verify.sh --target-usb <mount|device> --pubkey <path>
 
 Verifies the signature on manifest.json against --pubkey, then every file hash in
 manifest.json, then that no unlisted file is present. Exit 0 = trusted; exit 2 = refused.
@@ -45,6 +53,7 @@ need_arg() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --image-dir) need_arg "$@"; IMAGE_DIR="$2"; shift 2 ;;
+    --target-usb) need_arg "$@"; TARGET_USB="$2"; shift 2 ;;
     --pubkey) need_arg "$@"; PUBKEY="$2"; shift 2 ;;
     --sign-method) need_arg "$@"; SIGN_METHOD="$2"; shift 2 ;;
     --json) JSON=1; shift ;;
@@ -53,6 +62,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+if [ -z "$IMAGE_DIR" ]; then
+  command -v pithos_usb_resolve_target >/dev/null 2>&1 || refuse "--target-usb needs pithos-usb-common.sh next to the verifier"
+  USB_MOUNT="$(pithos_usb_resolve_target "$TARGET_USB" || true)"
+  [ -n "$USB_MOUNT" ] || refuse "--image-dir or a mounted --target-usb is required"
+  IMAGE_DIR="$(pithos_usb_image_dir "$USB_MOUNT")"
+fi
 [ -n "$IMAGE_DIR" ] || refuse "--image-dir is required"
 [ -n "$PUBKEY" ] || refuse "--pubkey is required (no default key and no unsigned mode)"
 case "$SIGN_METHOD" in ssh|minisign) ;; *) refuse "--sign-method must be ssh or minisign" ;; esac

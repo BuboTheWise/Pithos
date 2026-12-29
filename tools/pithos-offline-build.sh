@@ -14,9 +14,14 @@ umask 022
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# shellcheck source=tools/pithos-usb-common.sh
+. "$SCRIPT_DIR/pithos-usb-common.sh"
+
 LOCK="$REPO_ROOT/offline/image.lock"
 OUT_DIR=""
 FROM_LOCAL=""
+TARGET_USB=""
+HOST_CACHE=0
 OPSIS_PAYLOAD="bc250"
 SKIP_MODELS=0
 INCLUDE_14B=0
@@ -45,7 +50,9 @@ Usage: tools/pithos-offline-build.sh --out-dir <dir> [options]
 Host-agnostic, sterile builder for a signed Pithos offline payload.
 
 Options:
-  --out-dir <dir>            Output directory (required unless --dry-run). Must be empty or absent.
+  --out-dir <dir>            Output directory (required unless --dry-run or --target-usb). Must be empty or absent.
+  --target-usb <mount|dev>   Build in place on a prepared stick (cache -> image/). Default when a stick is mounted.
+  --host-cache               CI path: allow --out-dir on the host disk.
   --lock <path>              Lockfile (default: <repo>/offline/image.lock)
   --from-local <dir>         Air-gapped build: take repos from a local cache instead of GitHub.
                              Looked up as <dir>/repos/<name>.bundle, <dir>/repos/<name>[.git],
@@ -88,6 +95,8 @@ need_arg() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --out-dir) need_arg "$@"; OUT_DIR="$2"; shift 2 ;;
+    --target-usb) need_arg "$@"; TARGET_USB="$2"; shift 2 ;;
+    --host-cache) HOST_CACHE=1; shift ;;
     --lock) need_arg "$@"; LOCK="$2"; shift 2 ;;
     --from-local) need_arg "$@"; FROM_LOCAL="$2"; shift 2 ;;
     --opsis-payload) need_arg "$@"; OPSIS_PAYLOAD="$2"; shift 2 ;;
@@ -117,8 +126,25 @@ command -v python3 >/dev/null || die "python3 is required"
 command -v git >/dev/null || die "git is required"
 command -v sha256sum >/dev/null || die "sha256sum is required"
 [ -f "$LOCK" ] || die "lockfile not found: $LOCK"
+USB_MOUNT=""
+if [ -n "$TARGET_USB" ] || { [ -z "$OUT_DIR" ] && [ "$HOST_CACHE" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; }; then
+  USB_MOUNT="$(pithos_usb_resolve_target "$TARGET_USB" || true)"
+fi
+if [ -n "$USB_MOUNT" ]; then
+  pithos_usb_set_tmpdir "$USB_MOUNT"
+  FROM_LOCAL="${FROM_LOCAL:-$(pithos_usb_cache_dir "$USB_MOUNT")}"
+  OUT_DIR="${OUT_DIR:-$(pithos_usb_image_dir "$USB_MOUNT")}"
+  if [ -n "$SIGN_KEY" ]; then
+    case "$(readlink -f "$SIGN_KEY")" in
+      "$USB_MOUNT"/*) die "signing key must not live on the stick" ;;
+    esac
+  fi
+  if [ "$EPHEMERAL" -eq 1 ]; then
+    die "--ephemeral-test-key would write a private key next to the payload; pass --sign-key outside the stick"
+  fi
+fi
 if [ "$DRY_RUN" -eq 0 ]; then
-  [ -n "$OUT_DIR" ] || die "--out-dir is required (or use --dry-run)"
+  [ -n "$OUT_DIR" ] || die "--out-dir is required (or use --target-usb / --dry-run)"
   if [ -z "$SIGN_KEY" ] && [ "$EPHEMERAL" -eq 0 ]; then
     die "no signing key: pass --sign-key <key> or --ephemeral-test-key (unsigned builds are not produced)"
   fi
@@ -396,7 +422,20 @@ mkdir -p "$OUT_PARENT"
 OUT_PARENT="$(cd "$OUT_PARENT" && pwd)"
 OUT_DIR="$OUT_PARENT/$(basename "$OUT_DIR")"
 if [ -e "$OUT_DIR" ] && [ -n "$(ls -A "$OUT_DIR" 2>/dev/null)" ]; then
-  die "--out-dir exists and is not empty: $OUT_DIR"
+  if [ -n "$USB_MOUNT" ] && [ -f "$OUT_DIR/manifest.json" ] && [ -f "$OUT_DIR/manifest.json.sig" ]; then
+    PUB_TRY="${SIGN_KEY}.pub"
+    if [ -f "$PUB_TRY" ] && bash "$SCRIPT_DIR/pithos-offline-verify.sh" --image-dir "$OUT_DIR" --pubkey "$PUB_TRY" --sign-method "$SIGN_METHOD" >/dev/null 2>&1; then
+      log "payload already signed and verified on the stick; nothing to rebuild"
+      exit 0
+    fi
+  fi
+  if [ -n "$USB_MOUNT" ]; then
+    log "removing incomplete payload on the stick before rebuild"
+    rm -rf "$OUT_DIR"
+    mkdir -p "$OUT_DIR"
+  else
+    die "--out-dir exists and is not empty: $OUT_DIR"
+  fi
 fi
 
 KEY_LABEL="builder key"

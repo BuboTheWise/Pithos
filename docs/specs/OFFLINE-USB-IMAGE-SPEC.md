@@ -86,14 +86,20 @@ Optional: `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M` (11.5 GB, headless only,
 
 ### 2.2 USB drive layout (64 GB and 128 GB target tiers)
 
-Keep the bootable hybrid ISO payload compact; keep models and optional N.O.M.A.D. Kiwix ZIM libraries on a separate, swappable partition.
+The laptop builder writes models, the base ISO, repo bundles and the payload **directly onto the installer stick**. The host system disk is not the download cache.
 
-| Partition | Label | FS | 64 GB USB (Standard) | 128 GB USB (Full) | Contents |
-|---|---|---|---|---|---|
-| 1 | `PITHOS-BOOT` | FAT32 (ISO hybrid / ESP) | ~0.5 GB | ~0.5 GB | UEFI boot files (hybrid `archiso`) |
-| 2 | (live root) | squashfs inside the ISO | ~4–6 GB [EST] | ~4–6 GB [EST] | CachyOS live system + `pithos-usb-install` |
-| 3 | `PITHOS-PAYLOAD` | ext4 (read-only use) | ~9–11 GB | ~9–11 GB | Local pacman repo (CachyOS base + XFCE + LibreOffice + Pithos packages), pre-built AUR packages, Hermes bundle, N.O.M.A.D. image archives (including Kiwix), Pithos repo, `repos/` (git bundles of every public repo in `repos.conf`: Pithos, upstream `MemPalace/mempalace`, MemChorus, Aedifico, Polygraph, Pinax, Kryptos, plus the pre-bundled companions Melos and Opsis; see §6.1), `wheelhouse/` (Python wheels, including `mempalace` and MemChorus), `manifest.json`, `SHA256SUMS`, signatures |
-| 4 | `PITHOS-MODELS` | ext4 or exFAT | ~45–48 GB | ~108–112 GB | Ollama model store (blobs + manifests), GGUF archive folders per [model-install](model-install.md), and optional `kiwix/` ZIM packs for N.O.M.A.D. |
+`tools/pithos-usb-prepare.sh` partitions the stick once:
+
+| Partition | Label | FS | Size | Contents |
+|---|---|---|---|---|
+| 1 | `PITHOS-ISO` | ext4 area, then the CachyOS ISO written into it | pinned ISO plus headroom (8 GiB default) | Bootable ISO area. After the ISO is on the stick it is SHA-256 checked and written here; a full-size ISO is also written to the start of the disk so the hybrid image can boot, then `PITHOS-PAYLOAD` is restored at the saved sector. |
+| 2 | `PITHOS-PAYLOAD` | **ext4** | remainder of the stick | `cache/` (resumable downloads, `.part` files, `TMPDIR`), `image/` (signed payload: repos, models, `manifest.json`, signature), `.pithos-usb/` (layout and checkpoints) |
+
+**Why ext4:** model files exceed 4 GiB, so FAT32 cannot hold them. The CachyOS live session mounts ext4 out of the box. The installer finds partitions **by label**, never by device name.
+
+The older four-partition sketch (`PITHOS-BOOT`, live root, compact payload, swappable `PITHOS-MODELS`) remains the target for the later custom `archiso` image. Until that image exists, the 128 GB stick uses the two-partition layout above so a laptop with a small system disk can still build the installer.
+
+Default human entrypoint: `pithos usb` from a clone. Agent entrypoint: `pithos usb status --json`, then the named step. Destructive steps require an explicit `--device` plus `--yes`.
 
 - **64 GB USB (Standard — maps cleanly onto a 128 GB SSD):** Full OS + XFCE + LibreOffice + Pithos + Hermes + N.O.M.A.D. + starter models (`qwen3.5:9b` + `nomic-embed-text:v1.5`, ~7 GB) + optional compact Kiwix starter ZIM pack (e.g., medical, survival, iFixit, and a mini/top-100k Wikipedia ZIM, ~10–25 GB), with room to spare. Everything copies comfortably onto a 128 GB BC-250 SSD.
 - **128 GB USB (Full — expanded models + knowledge library):** Everything in the 64 GB tier plus room for a second/headless model (e.g., 35B-A3B MoE at 11.5 GB or coding/vision alternates) and large Kiwix archives (such as full English Wikipedia without images ~55 GB, plus medical/engineering ZIMs). When the optional `kiwix/` pack exceeds remaining SSD headroom on a 128 GB SSD, the installer copies only what fits (or lets N.O.M.A.D. mount large ZIMs directly from the USB).

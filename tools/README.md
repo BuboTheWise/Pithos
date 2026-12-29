@@ -33,10 +33,12 @@
 
   This restores the bundled Opsis and Wan2GP commits and copies the checkpoints. It does not install Python dependencies or run the online bootstrap; the Python environment must already be available offline. The installed launcher forces `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`. To run `opsis` directly, first `source <payload-dir>/offline/opsis-offline.env`. With these variables set before startup, WanGP reports a missing checkpoint as an error instead of downloading it.
 
-- `pithos-offline-prereqs.sh`: host-tool check for any Linux laptop (`--mode build|fetch|flash|bootstrap|all`). Prints Arch / Debian / Fedora install hints. Does not assume a Pithos box.
-- `pithos-offline-fetch.sh`: resumable download of every pinned Melos and Opsis model into `--cache-dir`. `--budget` prints the 128 GB USB size summary. `--pin-lock` writes verified SHA-256s back into the lockfile.
-- `pithos-offline-pin.sh`: pin a CachyOS ISO SHA-256, a model file or directory, a local cache, or refresh repo commits to 40-character SHAs. No manual JSON surgery.
-- `pithos-usb-flash.sh`: write a verified CachyOS ISO plus a `PITHOS-PAYLOAD` filesystem onto `--device` (requires `--yes`, refuses the host OS disk) or `--image-file` (rootless laptop/CI). Always verifies the payload before and after the write. `--dry-run` writes nothing.
+- `pithos-offline-prereqs.sh`: host-tool check for any Linux laptop (`--mode build|fetch|flash|prepare|bootstrap|all`). Prints Arch / Debian / Fedora install hints. Does not assume a Pithos box.
+- `pithos-usb-prepare.sh`: partition the installer stick once (`PITHOS-ISO` + ext4 `PITHOS-PAYLOAD`) and mount the payload. Refuses the host OS disk, requires `--yes` with `--device`, remounts an existing payload unless `--wipe`. `--image-file` is the CI loop-image path.
+- `pithos-offline-fetch.sh`: resumable download of every pinned Melos and Opsis model **onto the stick** (`--target-usb` or a mounted `PITHOS-PAYLOAD`). `--host-cache --cache-dir` keeps the old host-disk path for CI. `--budget` prints the 128 GB USB size summary.
+- `pithos-offline-pin.sh`: pin a CachyOS ISO SHA-256, a model file or directory, a local cache, or refresh repo commits to 40-character SHAs. `--target-usb` copies the ISO or GGUF onto the stick first.
+- `pithos-usb-flash.sh`: write a verified CachyOS ISO onto `--device` / `--image-file`, or `--target-usb` to write the ISO already downloaded onto the stick. Always verifies the payload before and after the write. `--dry-run` writes nothing.
+- `pithos usb`: curses TUI for humans; `pithos usb <step> --json` for agents. Steps: check, devices, prepare, budget, pin, fetch, build, verify, status.
 - `pithos-offline-bootstrap.sh`: Step 1 / Step 2 / Step 3 air-gapped restore. Always verifies first. `--profile laptop --target <dir> --dry-run` is safe on a regular laptop. Checkpoints completed steps atomically.
 - Numbered laptop guide: [docs/OFFLINE-USB-INSTALL.md](../docs/OFFLINE-USB-INSTALL.md).
 

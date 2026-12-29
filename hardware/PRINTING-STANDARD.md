@@ -12,13 +12,13 @@
 
 ## Joints
 
-Use the same joint on every split:
+Joinery is optional. A glued butt joint is acceptable.
 
-- A flush bowtie key, dropped in from the top.
-- 1.75 mm filament pins through the key and the plate.
-- `print_tol` default **0.20 mm**, added to the key pockets and the pin holes.
-- Put joints in solid plastic, away from seals, magnets, fan openings, and mounting holes.
-- The plate in this repo is 3.175 mm thick. Do not use M3 heat-set inserts in a plate that thin.
+- Cut only through plain solid material, and keep the cut square to the strip it crosses.
+- Keep each cut at least 10 mm from a hole or cutout when the shape allows it. If the shape forces a closer cut, record the measured clearance.
+- Pieces meet flush. Do not add a gap at the joint face.
+- Put joints away from seals, magnets, fan openings, and mounting holes.
+- A half-lap is allowed if a plain glued edge would be too weak. Do not add separate key parts unless a later design needs them.
 
 ## Names and folders
 
@@ -31,7 +31,7 @@ Each part keeps its print files in bed-size folders:
 - `stl/300mm/`
 - `stl/one-piece/`
 
-Each folder holds every file needed for that choice: the pieces and the keys. Nothing else.
+Each folder holds every piece needed for that choice. Nothing else.
 
 ## Print orientation and material
 

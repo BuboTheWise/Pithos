@@ -18,9 +18,8 @@ openscad -o export/lip-plate-quarter-1.stl -D 'view="quarter-1"' "$@" lip-plate.
 openscad -o export/lip-plate-quarter-2.stl -D 'view="quarter-2"' "$@" lip-plate.scad
 openscad -o export/lip-plate-quarter-3.stl -D 'view="quarter-3"' "$@" lip-plate.scad
 openscad -o export/lip-plate-quarter-4.stl -D 'view="quarter-4"' "$@" lip-plate.scad
-openscad -o export/lip-plate-key-front.stl -D 'view="key-front"' "$@" lip-plate.scad
-openscad -o export/lip-plate-key-finger.stl -D 'view="key-finger"' "$@" lip-plate.scad
-for n in 1 2 3 4 5 6 7; do
+rm -f export/lip-plate-key-front.stl export/lip-plate-key-finger.stl export/lip-plate-s180-7.stl
+for n in 1 2 3 4 5 6; do
     openscad -o "export/lip-plate-s180-$n.stl" -D "view=\"s180-$n\"" "$@" lip-plate.scad
 done
 # OV is intentionally word-split: it carries zero or more extra args.

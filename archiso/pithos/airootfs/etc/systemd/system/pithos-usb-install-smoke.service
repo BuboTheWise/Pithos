@@ -6,6 +6,9 @@ Wants=pithos-usb-install.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/pithos-usb-install-smoke
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
 
 [Install]
 WantedBy=multi-user.target

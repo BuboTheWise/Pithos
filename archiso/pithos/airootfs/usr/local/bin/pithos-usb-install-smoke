@@ -2,14 +2,14 @@
 # Print installer status on the serial console after the boot service starts.
 set -uo pipefail
 
-echo "PITHOS_SMOKE_START" > /dev/ttyS0 || true
+echo "PITHOS_SMOKE_START"
 if systemctl is-active --quiet pithos-usb-install.service; then
-  echo "PITHOS_SMOKE_SERVICE_ACTIVE" > /dev/ttyS0 || true
+  echo "PITHOS_SMOKE_SERVICE_ACTIVE"
 else
-  echo "PITHOS_SMOKE_SERVICE_INACTIVE" > /dev/ttyS0 || true
-  systemctl status pithos-usb-install.service --no-pager > /dev/ttyS0 2>&1 || true
+  echo "PITHOS_SMOKE_SERVICE_INACTIVE"
+  systemctl status pithos-usb-install.service --no-pager || true
   exit 1
 fi
 # status exits 2 when no payload is mounted. The smoke check only needs the JSON.
-/usr/local/bin/pithos-usb-install status --json > /dev/ttyS0 2>&1 || true
-echo "PITHOS_SMOKE_OK" > /dev/ttyS0 || true
+/usr/local/bin/pithos-usb-install status --json || true
+echo "PITHOS_SMOKE_OK"

@@ -153,6 +153,9 @@ def check_network() -> tuple[bool, str]:
     Use curl or ping fallback if curl not available.
     Returns (is_ok, message)
     """
+    if os.environ.get("PITHOS_OFFLINE") == "1":
+        return True, "offline install: network check skipped"
+
     try:
         # Try curl first
         result = subprocess.run(

@@ -36,6 +36,12 @@ jobs:
       - name: Setup bats
         run: |
           sudo apt-get update && sudo apt-get install -y bats coreutils grep python3-pip e2fsprogs fdisk util-linux parted
+          sudo modprobe loop max_loop=64 || true
+          for n in $(seq 0 63); do
+            if [ ! -b "/dev/loop$n" ]; then
+              sudo mknod -m 0660 "/dev/loop$n" b 7 "$n" || true
+            fi
+          done
           npm install -g bats-assert bats-support
       
       - name: Install pithos_e5_checks.py dependencies
@@ -178,6 +184,10 @@ jobs:
           if [ -f "${{ github.workspace }}/tests/offline-usb-direct.bats" ]; then
             echo "=== Running Direct-to-USB Tests ==="
             bats "${{ github.workspace }}/tests/offline-usb-direct.bats" || exit 1
+          fi
+          if [ -f "${{ github.workspace }}/tests/offline-install.bats" ]; then
+            echo "=== Running Offline Install Tests ==="
+            bats "${{ github.workspace }}/tests/offline-install.bats" || exit 1
           fi
 
       - name: Run acceptance checks

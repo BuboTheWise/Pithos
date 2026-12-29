@@ -1,0 +1,79 @@
+#!/usr/bin/env bats
+# pithos install --offline verifies the signed payload before any change.
+
+setup() {
+  REPO="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
+  BUILD="$REPO/tools/pithos-offline-build.sh"
+  VERIFY="$REPO/tools/pithos-offline-verify.sh"
+  T="$BATS_FILE_TMPDIR/offline-install"
+  rm -rf "$T"
+  mkdir -p "$T/cache/repos" "$T/keys"
+  export GIT_AUTHOR_NAME=builder GIT_AUTHOR_EMAIL=builder@example.invalid
+  export GIT_COMMITTER_NAME=builder GIT_COMMITTER_EMAIL=builder@example.invalid
+
+  mkdir -p "$T/pithos/tools"
+  cp "$VERIFY" "$T/pithos/tools/pithos-offline-verify.sh"
+  echo "dummy pithos" > "$T/pithos/README.md"
+  git init -q "$T/pithos"
+  git -C "$T/pithos" add -A
+  git -C "$T/pithos" commit -qm "pithos"
+
+  cp "$REPO/offline/image.lock" "$T/image.lock"
+  for n in $(python3 -c "import json,sys;[print(r['name']) for r in json.load(open(sys.argv[1]))['repos']]" "$T/image.lock"); do
+    d="$T/cache/repos/$n"
+    git init -q "$d"
+    echo "$n dummy" > "$d/README.md"
+    git -C "$d" add -A
+    git -C "$d" commit -qm "$n"
+  done
+  python3 - "$T/image.lock" "$T/cache/repos" <<'PY'
+import json, subprocess, sys
+lock = json.load(open(sys.argv[1]))
+for r in lock["repos"]:
+    r["commit"] = subprocess.check_output(["git", "-C", sys.argv[2] + "/" + r["name"], "rev-parse", "HEAD"]).decode().strip()
+json.dump(lock, open(sys.argv[1], "w"), indent=2)
+PY
+  ssh-keygen -q -t ed25519 -N "" -C community -f "$T/keys/community"
+  "$BUILD" --out-dir "$T/payload" --lock "$T/image.lock" --from-local "$T/cache" \
+    --pithos-source "$T/pithos" --skip-models --sign-key "$T/keys/community" >/dev/null
+}
+
+@test "install --offline without --pubkey is refused before any change" {
+  run python3 "$REPO/bin/pithos" install --offline "$T/payload" --dry-run
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--pubkey"* ]]
+}
+
+@test "install --offline refuses a tampered payload before preflight" {
+  python3 - "$T/payload/repos/Melos.bundle" <<'PY'
+import sys
+p = sys.argv[1]
+data = bytearray(open(p, "rb").read())
+data[64] = (data[64] + 1) % 256
+open(p, "wb").write(data)
+PY
+  run python3 "$REPO/bin/pithos" install --offline "$T/payload" --pubkey "$T/keys/community.pub" --dry-run
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"verification failed"* ]]
+  [[ "$output" != *"Phase 1"* ]]
+}
+
+@test "install --offline verifies a signed payload and skips the network check" {
+  run python3 "$REPO/bin/pithos" install --offline "$T/payload" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
+  # skip-preflight returns immediately after the offline verify gate.
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"payload verified"* ]]
+}
+
+@test "install --offline accepts a PITHOS-PAYLOAD mount that holds image/" {
+  mkdir -p "$T/stick"
+  mv "$T/payload" "$T/stick/image"
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"payload verified"* ]]
+}
+
+@test "offline network check does not call the network" {
+  run env PITHOS_OFFLINE=1 python3 -c 'import sys; sys.path.insert(0, "bin"); import pithos_b1_checks as b; ok, msg = b.check_network(); assert ok; assert "offline" in msg; print(msg)'
+  [ "$status" -eq 0 ]
+}

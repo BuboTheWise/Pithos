@@ -106,6 +106,22 @@ already_prepared() {
   [ -n "$part" ]
 }
 
+ensure_loop_node() {
+  local dev="$1" num
+  [ -n "$dev" ] || return 1
+  if [ -b "$dev" ]; then
+    return 0
+  fi
+  num="${dev#/dev/loop}"
+  [[ "$num" =~ ^[0-9]+$ ]] || return 1
+  if [ "$(id -u)" -eq 0 ]; then
+    mknod -m 0660 "$dev" b 7 "$num" 2>/dev/null || true
+  else
+    sudo mknod -m 0660 "$dev" b 7 "$num" 2>/dev/null || true
+  fi
+  [ -b "$dev" ]
+}
+
 attach_image() {
   [ -n "$IMAGE_FILE" ] || return 0
   mkdir -p "$(dirname "$IMAGE_FILE")"
@@ -113,12 +129,18 @@ attach_image() {
     rm -f "$IMAGE_FILE"
     truncate -s "${IMAGE_SIZE_MB}M" "$IMAGE_FILE"
   fi
+  if [ ! -e /dev/loop-control ]; then
+    modprobe loop 2>/dev/null || sudo modprobe loop 2>/dev/null || true
+  fi
   existing="$(losetup -j "$IMAGE_FILE" | awk -F: 'NR==1 {print $1}')"
   if [ -n "$existing" ]; then
     LOOP="$existing"
   else
-    LOOP="$(losetup --find --show --partscan "$IMAGE_FILE")"
+    LOOP="$(losetup -f)"
+    ensure_loop_node "$LOOP" || die "loop device $LOOP is not available"
+    losetup --partscan "$LOOP" "$IMAGE_FILE"
   fi
+  ensure_loop_node "$LOOP" || die "loop device $LOOP is not available"
   TARGET="$LOOP"
 }
 

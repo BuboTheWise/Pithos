@@ -139,6 +139,10 @@ def parse_args():
                            help="Re-apply every Pithos-owned file even when unchanged; never skips preflight")
     p_install.add_argument("--print-config", dest="print_config", action="store_true",
                            help="Print the effective config (flags > pithos.conf > defaults) and exit 0")
+    p_install.add_argument("--offline", metavar="USB_PATH", default=None,
+                           help="Air-gapped install from a signed PITHOS-PAYLOAD (verify first, no network)")
+    p_install.add_argument("--pubkey", default=None,
+                           help="Trusted public key for --offline payload verification")
 
     # check
     p_check = subparsers.add_parser("check", help="Check Pithos convergence state")
@@ -445,6 +449,16 @@ def _run_install(args):
     # yet live; converged at the Phase 8 summary (exit 3, or 0 when clean).
     reboot_required = False
     reboot_reasons = []
+
+    # Offline contract: verify the signed payload before any system change.
+    offline_path = getattr(args, "offline", None)
+    if offline_path:
+        rc = _verify_offline_payload(offline_path, getattr(args, "pubkey", None))
+        if rc != 0:
+            return rc
+        os.environ["PITHOS_OFFLINE"] = "1"
+        os.environ["PITHOS_OFFLINE_PAYLOAD"] = offline_path
+        print("[INSTALL] offline: payload verified; network checks skipped")
 
     # Phase 0: preflight — read-only; abort before any system change (#130).
     if getattr(args, "skip_preflight", False):
@@ -2079,6 +2093,42 @@ def run_uninstall(args=None):
 # ======
 # main
 # ======
+
+def _offline_payload_dir(usb_path):
+    """Return the signed payload directory for an --offline path."""
+    if os.path.isfile(os.path.join(usb_path, "manifest.json")):
+        return usb_path
+    nested = os.path.join(usb_path, "image")
+    if os.path.isfile(os.path.join(nested, "manifest.json")):
+        return nested
+    return usb_path
+
+
+def _verify_offline_payload(usb_path, pubkey):
+    """Fail closed: unsigned or tampered payloads never reach install phases."""
+    if not usb_path or not os.path.isdir(usb_path):
+        print("ERROR: --offline path is not a directory", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    if not pubkey or not os.path.isfile(pubkey):
+        print("ERROR: --offline requires --pubkey <trusted.pub>", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    payload = _offline_payload_dir(usb_path)
+    here = os.path.dirname(os.path.abspath(__file__))
+    repo = os.path.dirname(here)
+    candidates = [
+        os.path.join(payload, "pithos-offline-verify.sh"),
+        os.path.join(repo, "tools", "pithos-offline-verify.sh"),
+    ]
+    verifier = next((p for p in candidates if os.path.isfile(p)), None)
+    if verifier is None:
+        print("ERROR: pithos-offline-verify.sh not found", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    rc = subprocess.call(["bash", verifier, "--image-dir", payload, "--pubkey", pubkey])
+    if rc != 0:
+        print("[INSTALL] offline: payload verification failed; nothing was changed", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    return EXIT_SUCCESS
+
 
 def _run_offline_bootstrap(args):
     """Hand off to the signed-payload bootstrap script. Never skips verification."""

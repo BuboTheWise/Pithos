@@ -468,6 +468,9 @@ def _run_install(args):
         rc = _prepare_offline_pacman(offline_path)
         if rc != 0:
             return rc
+        rc = _require_offline_hermes(offline_path)
+        if rc != 0:
+            return rc
         args.no_system_upgrade = True
 
     # Phase 0: preflight — read-only; abort before any system change (#130).
@@ -2124,6 +2127,42 @@ def _offline_repo_dir(usb_path):
         ):
             return path
     return ""
+
+
+def _require_offline_hermes(usb_path):
+    """Fail closed unless the pinned Hermes bundle is on the stick."""
+    import hashlib
+    import json
+
+    candidates = [
+        os.path.join(usb_path, "hermes"),
+        os.path.join(os.path.dirname(usb_path.rstrip("/")), "hermes"),
+        os.path.join(_offline_payload_dir(usb_path), "hermes"),
+    ]
+    pin_path = bundle = ""
+    for folder in candidates:
+        pin = os.path.join(folder, "PIN.json")
+        bun = os.path.join(folder, "hermes-agent.bundle")
+        if os.path.isfile(pin) and os.path.isfile(bun):
+            pin_path, bundle = pin, bun
+            break
+    if not pin_path:
+        print("ERROR: offline install needs the pinned Hermes bundle (run tools/pithos-offline-hermes.sh)", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    pin = json.load(open(pin_path, encoding="utf-8"))
+    commit = pin.get("commit") or ""
+    if len(commit) != 40:
+        print("ERROR: Hermes PIN.json commit is not a full SHA", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    digest = hashlib.sha256()
+    with open(bundle, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != pin.get("sha256"):
+        print("ERROR: Hermes bundle hash does not match PIN.json", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    print(f"[INSTALL] offline: Hermes bundle pinned at {commit}")
+    return EXIT_SUCCESS
 
 
 def _prepare_offline_pacman(usb_path):

@@ -124,8 +124,8 @@ After the OS is on disk, the air-gapped install starts with payload verification
 sudo python3 bin/pithos install --offline /path/to/PITHOS-PAYLOAD --pubkey /path/to/trusted.pub --dry-run
 ```
 
-`--offline` verifies the signed payload first and skips the online reachability check. A missing signature, bad hash, or missing `--pubkey` exits 2 before any system change. Full phases 0–8 from the local pacman repo, Hermes bundle, wheelhouses and docker archives are the next M5 slices.
+`--offline` verifies the signed payload first, requires the local pacman repo, and skips the online reachability check. A missing signature, bad hash, missing repo, or missing `--pubkey` exits 2 before any system change. Pacman uses only `<mount>/repo`. See [runbooks/offline-pacman-repo.md](runbooks/offline-pacman-repo.md).
 
 ## Remaining spec gaps (honest)
 
-Still not in this pipeline: custom `archiso` live image with `pithos-usb-install`, local pacman repo, Hermes AppImage bundle, N.O.M.A.D. `docker save` archives, wheelhouses, and the apply half of `pithos install --offline` phases 0–8. What this guide covers is direct-to-stick prepare/fetch/build/verify, the `pithos usb` TUI and agent steps, air-gapped restore of the signed payload, and the fail-closed `--offline` verify gate.
+Still not in this pipeline: custom `archiso` live image with `pithos-usb-install`, Hermes AppImage bundle, N.O.M.A.D. `docker save` archives, and wheelhouses. The local pacman repo and the offline install gate are in place. Applying every phase on a blank BC-250 SSD still needs the later slices and a hardware run.

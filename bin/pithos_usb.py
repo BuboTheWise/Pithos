@@ -30,6 +30,8 @@ STEPS = (
     "pin",
     "fetch",
     "hermes",
+    "wheelhouse",
+    "docker",
     "build",
     "verify",
     "status",
@@ -43,9 +45,11 @@ TUI_STEPS = (
     (5, "pin", "Pin the ISO and the local 9B GGUF"),
     (6, "fetch", "Download to the stick"),
     (7, "hermes", "Pin the Hermes bundle"),
-    (8, "build", "Build and sign in place"),
-    (9, "verify", "Verify"),
-    (10, "done", "Done"),
+    (8, "wheelhouse", "Stage the Python wheelhouse"),
+    (9, "docker", "Save the N.O.M.A.D. images"),
+    (10, "build", "Build and sign in place"),
+    (11, "verify", "Verify"),
+    (12, "done", "Done"),
 )
 
 
@@ -249,6 +253,8 @@ def detect_progress(mount: str) -> dict:
         "pin": st.get("pin") in ("done", "pending"),
         "fetch": st.get("fetch") == "done" or (cache and cache.joinpath("models").is_dir() and any(cache.joinpath("models").iterdir()) if cache and cache.joinpath("models").is_dir() else False),
         "hermes": bool(mount and (Path(mount) / "hermes" / "PIN.json").is_file()),
+        "wheelhouse": bool(mount and (Path(mount) / "wheelhouse" / "SHA256SUMS").is_file()),
+        "docker": bool(mount and (Path(mount) / "nomad" / "images" / "SHA256SUMS").is_file()),
         "build": bool(image and (image / "manifest.json.sig").is_file()),
         "verify": st.get("verify") == "done",
     }
@@ -490,6 +496,46 @@ def cmd_hermes(args):
         ok,
         (proc.stdout + proc.stderr).strip(),
         "pithos usb hermes",
+        "pithos usb wheelhouse --json",
+        proc.returncode if not ok else EXIT_OK,
+        output=proc.stdout,
+    )
+
+
+def cmd_wheelhouse(args):
+    mount = args.target_usb or find_payload_mount()
+    if not mount:
+        return result("wheelhouse", False, "no mounted PITHOS-PAYLOAD", "pithos usb prepare --device /dev/sdX --yes", "pithos usb wheelhouse --json", EXIT_REFUSED)
+    cmd = ["bash", str(tools() / "pithos-offline-wheelhouse.sh"), "--target-usb", mount]
+    if args.dry_run:
+        cmd.append("--dry-run")
+    proc = run_cmd(cmd, capture=True)
+    ok = proc.returncode == 0
+    return result(
+        "wheelhouse",
+        ok,
+        (proc.stdout + proc.stderr).strip(),
+        "pithos usb wheelhouse",
+        "pithos usb docker --json",
+        proc.returncode if not ok else EXIT_OK,
+        output=proc.stdout,
+    )
+
+
+def cmd_docker(args):
+    mount = args.target_usb or find_payload_mount()
+    if not mount:
+        return result("docker", False, "no mounted PITHOS-PAYLOAD", "pithos usb prepare --device /dev/sdX --yes", "pithos usb docker --json", EXIT_REFUSED)
+    cmd = ["bash", str(tools() / "pithos-offline-docker.sh"), "--target-usb", mount]
+    if args.dry_run:
+        cmd.append("--dry-run")
+    proc = run_cmd(cmd, capture=True)
+    ok = proc.returncode == 0
+    return result(
+        "docker",
+        ok,
+        (proc.stdout + proc.stderr).strip(),
+        "pithos usb docker",
         "pithos usb build --sign-key <key> --json",
         proc.returncode if not ok else EXIT_OK,
         output=proc.stdout,
@@ -737,6 +783,12 @@ def draw_tui(stdscr):
             elif current == "hermes":
                 payload = cmd_hermes(ns)
                 message = payload["message"].splitlines()[0]
+            elif current == "wheelhouse":
+                payload = cmd_wheelhouse(ns)
+                message = payload["message"].splitlines()[0]
+            elif current == "docker":
+                payload = cmd_docker(ns)
+                message = payload["message"].splitlines()[0]
             elif current == "build":
                 curses.echo()
                 stdscr.addstr(row + 1, 0, "Signing key path (not on the stick): ")
@@ -820,6 +872,8 @@ def main(argv=None):
         "pin": cmd_pin,
         "fetch": cmd_fetch,
         "hermes": cmd_hermes,
+        "wheelhouse": cmd_wheelhouse,
+        "docker": cmd_docker,
         "build": cmd_build,
         "verify": cmd_verify,
         "status": cmd_status,

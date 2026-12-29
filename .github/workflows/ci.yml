@@ -201,6 +201,10 @@ jobs:
             echo "=== Running Offline Wheelhouse Tests ==="
             bats "${{ github.workspace }}/tests/offline-wheelhouse.bats" || exit 1
           fi
+          if [ -f "${{ github.workspace }}/tests/offline-docker.bats" ]; then
+            echo "=== Running Offline Docker Tests ==="
+            bats "${{ github.workspace }}/tests/offline-docker.bats" || exit 1
+          fi
 
       - name: Run acceptance checks
         run: |

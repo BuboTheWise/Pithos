@@ -56,6 +56,11 @@ PY
   mkdir -p "$T/wheels" "$T/stick/cache"
   printf 'fixture wheel\n' > "$T/wheels/fixture-1.0-py3-none-any.whl"
   bash "$REPO/tools/pithos-offline-wheelhouse.sh" --target-usb "$T/stick" --from-wheels "$T/wheels" >/dev/null
+  mkdir -p "$T/archives"
+  printf 'admin archive\n' > "$T/archives/ghcr.io_crosstalk-solutions_project-nomad_latest.tar"
+  printf 'mysql archive\n' > "$T/archives/mysql_8.0.tar"
+  printf 'redis archive\n' > "$T/archives/redis_7-alpine.tar"
+  bash "$REPO/tools/pithos-offline-docker.sh" --target-usb "$T/stick" --from-archives "$T/archives" >/dev/null
 }
 
 @test "install --offline without --pubkey is refused before any change" {
@@ -89,6 +94,13 @@ PY
   run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"payload verified"* ]]
+}
+
+@test "install --offline refuses a payload with no N.O.M.A.D. image archives" {
+  rm -rf "$T/stick/nomad"
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"N.O.M.A.D. image archives"* ]]
 }
 
 @test "install --offline refuses a payload with no wheelhouse" {

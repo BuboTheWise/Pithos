@@ -474,6 +474,9 @@ def _run_install(args):
         rc = _require_offline_wheelhouse(offline_path)
         if rc != 0:
             return rc
+        rc = _require_offline_nomad_images(offline_path)
+        if rc != 0:
+            return rc
         args.no_system_upgrade = True
 
     # Phase 0: preflight — read-only; abort before any system change (#130).
@@ -1147,6 +1150,15 @@ def _run_phase_five(step_engine, args=None):
             ("e5", "memory limits (NOM-6)", e5.run_e5_check),
             ("e6", "NUP-1..8 update path", e6.run_e6_apply),
         ]
+
+    if os.environ.get("PITHOS_OFFLINE") == "1":
+        print("[INSTALL] Phase 5: loading N.O.M.A.D. images from the stick...")
+        rc = _load_offline_nomad_images(dry_run=step_engine.dry_run)
+        if rc != 0:
+            result = StepResult("nomad-images", "FAIL", "offline docker load failed")
+            print(f"  [p5] FAIL: {result.message}")
+            return result
+        print("  [p5] OK: nomad images loaded from the stick")
 
     for name, label, fn in steps:
         print(f"[INSTALL] Phase 5: {name.upper()} ({label})...")
@@ -2156,6 +2168,57 @@ def _require_offline_wheelhouse(usb_path):
         return EXIT_PREFLIGHT
     os.environ["PITHOS_OFFLINE_WHEELHOUSE"] = folder
     print(f"[INSTALL] offline: wheelhouse {folder}")
+    return EXIT_SUCCESS
+
+
+def _offline_nomad_images_dir(usb_path):
+    candidates = [
+        os.path.join(usb_path, "nomad", "images"),
+        os.path.join(os.path.dirname(usb_path.rstrip("/")), "nomad", "images"),
+        os.path.join(_offline_payload_dir(usb_path), "nomad", "images"),
+    ]
+    for folder in candidates:
+        if os.path.isfile(os.path.join(folder, "SHA256SUMS")):
+            return folder
+    return ""
+
+
+def _require_offline_nomad_images(usb_path):
+    """Fail closed unless the N.O.M.A.D. image archives verify."""
+    folder = _offline_nomad_images_dir(usb_path)
+    if not folder:
+        print("ERROR: offline install needs N.O.M.A.D. image archives on the stick (run tools/pithos-offline-docker.sh)", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    rc = subprocess.call(["sha256sum", "-c", "SHA256SUMS"], cwd=folder)
+    if rc != 0:
+        print("ERROR: offline N.O.M.A.D. image SHA256SUMS check failed", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    os.environ["PITHOS_OFFLINE_NOMAD_IMAGES"] = folder
+    print(f"[INSTALL] offline: nomad images {folder}")
+    return EXIT_SUCCESS
+
+
+def _load_offline_nomad_images(dry_run=False):
+    """Load stick archives with docker load. Never pull while offline."""
+    folder = os.environ.get("PITHOS_OFFLINE_NOMAD_IMAGES", "").strip()
+    if not folder or not os.path.isdir(folder):
+        print("ERROR: offline N.O.M.A.D. images are not staged", file=sys.stderr)
+        return EXIT_PHASE_FIVE_FAILURE
+    archives = sorted(
+        name for name in os.listdir(folder) if name.endswith(".tar")
+    )
+    if not archives:
+        print("ERROR: offline N.O.M.A.D. image directory has no archives", file=sys.stderr)
+        return EXIT_PHASE_FIVE_FAILURE
+    for name in archives:
+        path = os.path.join(folder, name)
+        if dry_run:
+            print(f"  [p5] CHANGE: would docker load {name}")
+            continue
+        rc = subprocess.call(["docker", "load", "-i", path])
+        if rc != 0:
+            print(f"ERROR: docker load failed for {name}", file=sys.stderr)
+            return EXIT_PHASE_FIVE_FAILURE
     return EXIT_SUCCESS
 
 

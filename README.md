@@ -8,7 +8,7 @@
 >
 > after Hesiod, *Works and Days* (c. 700 BC)
 
-**An offline AI and knowledge box that you own, and that keeps working when the grid and the internet don't.**
+**An offline AI and knowledge box that you own, and that keeps working when the grid and the internet don't.** It is also the hub of a local-first ecosystem: verified models, an agent that runs on the box, local music and video tools, a physical companion for talking to agents, and the development process that builds them. See [The BuboTheWise ecosystem](#the-bubothewise-ecosystem).
 
 A *pithos* is the large Greek storage jar from the story usually told as "Pandora's box". When everything else had escaped the jar, hope was still inside. This project tries to build that kind of container: a sturdy box that holds what a community needs when things go wrong.
 
@@ -29,12 +29,17 @@ Pithos helps people and communities keep a capable AI assistant and a deep offli
 - **Owned, not rented.** It runs on your hardware and your network, with no accounts and no cloud. No one can switch it off remotely, change the terms, or read your questions.
 - **Local AI as something people keep.** Open models get pulled, gated and relicensed. Pithos keeps verified local copies of models and knowledge so access doesn't depend on a hosting site's decisions.
 - **Built to be shared.** Every box is built the same way. Neighbors can swap parts, copy each other's archives, and link boxes together to run models none of them could run alone.
+- **More than a chat box.** The same box is meant to hold verified copies of its models, an agent with memory, and local tools for making music and video, all without a cloud account. The sister repos that do this are listed in [The BuboTheWise ecosystem](#the-bubothewise-ecosystem). Some of that integration is still planned; the table there says which parts.
 
 ## What it is
 
 One BC-250 board in a weatherproof clamshell case: a portable monitor in the lid, a keyboard in the base, CachyOS, host Ollama on Vulkan, and [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) for offline Wikipedia, medical references, maps and courses. It runs from any 120 V AC source, including the optional Elpis solar power case.
 
 This repo has one goal: **get that box working, with the same parts and process the reference build uses.** Follow the steps below in order.
+
+Around that box sit the sister repos. [Kryptos](https://github.com/BuboTheWise/Kryptos) archives and installs model files, and [Polygraph](https://github.com/BuboTheWise/Polygraph) tests whether a model does what it claims. Hermes is the agent on the box, and [MemChorus](https://github.com/BuboTheWise/MemChorus) gives Hermes memory across sessions. [Melos](https://github.com/BuboTheWise/Melos) makes music and [Opsis](https://github.com/BuboTheWise/Opsis) makes video, both locally. [Pinax](https://github.com/BuboTheWise/Pinax) is firmware for a small screen you can talk to Hermes agents from. [Aedifico](https://github.com/BuboTheWise/Aedifico) holds the reflection skill and the rules for the autonomous team that builds these repos. Not all of these are installed by `pithos install` today.
+
+**Design principle.** The whole workflow should run end to end on one 16 GB BC-250, driven by a small ~9B model through deterministic, numbered CLI steps and terminal UIs, and scale up on bigger GPUs. Melos and Opsis state this goal in their READMEs. Running Opsis video rendering on a BC-250 is still **[UNVERIFIED]** by a Pithos hardware report.
 
 > **Status: pre-alpha.** Many details are still marked **[UNVERIFIED]** until a hardware report confirms them. You should be comfortable with a Linux terminal and with basic electrical safety.
 
@@ -82,6 +87,22 @@ If the installer exits with code 3, reboot and rerun `sudo python3 bin/pithos in
 
 BIOS and kernel memory settings: [docs/hardware/BC250-GPU-MEMORY.md](docs/hardware/BC250-GPU-MEMORY.md).
 
+**Offline USB installer (in progress).** For a box with no internet, the offline USB pipeline builds a signed installer stick. Downloads go straight to the USB, not to the laptop's system disk. From a clone, the curses walkthrough is:
+
+```fish
+python3 bin/pithos usb
+```
+
+Closing the TUI or dropping SSH does not stop a running download or build; relaunch `pithos usb` and it resumes at the first unfinished step. Guide: [docs/OFFLINE-USB-INSTALL.md](docs/OFFLINE-USB-INSTALL.md).
+
+After the OS is on disk, the offline install starts by checking the signed payload:
+
+```fish
+sudo python3 bin/pithos install --offline /path/to/PITHOS-PAYLOAD --pubkey /path/to/trusted.pub --dry-run
+```
+
+A missing key, a bad signature or a changed file exits with code 2 before anything on the system changes. After verification, `--offline` requires the stick-local pacman repo ([runbook](docs/runbooks/offline-pacman-repo.md)) and points pacman only at it. **The offline install is not complete.** Applying every install phase offline on a blank BC-250 SSD, the Hermes bundle, Python wheelhouses, Docker image archives and the bootable custom archiso are still in progress. Booting a BC-250 from the stick is **[UNVERIFIED]** until a hardware report.
+
 ## 4. Models
 
 Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/context notes, archive commands and the untested lists are in [docs/MODELS.md](docs/MODELS.md).
@@ -100,7 +121,57 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 - **[Elpis](docs/elpis/README.md)**, the companion solar power case: a LiFePO4 battery, a Victron inverter, solar and AC charging, and daisy-chain ports for 2-4 cases. Elpis (hope) is what stayed in Pandora's jar.
 - **Cluster mode:** two or three boxes on a gigabit switch (for example a NETGEAR GS305E) can split a larger model with llama.cpp RPC. Design only, milestone M4. See [ARCHITECTURE §6](docs/ARCHITECTURE.md#6-clustering). An untested alternative is [nodes that detect each other and their roles](docs/ideas/node-roles-and-discovery.md) over the ordinary LAN, without RPC.
 - **Other machines** (a laptop, a desktop GPU) can use the box over the LAN or share its model archive.
-- **[Opsis](https://github.com/BuboTheWise/Opsis)**, the local AI video production companion (MIT; renders with Apache 2.0 Wan 2.2 through [WanGP](https://github.com/deepbeepmeep/Wan2GP), and assembles with `ffmpeg`). It is the visual sister of [Melos](https://github.com/BuboTheWise/Melos): Melos makes the song, Opsis plans, checks and assembles the pictures. It is optional and never installed by `pithos install`; add it with [`tools/opsis-install.sh`](tools/opsis-install.sh). See [INSTALL.md, Opsis](docs/INSTALL.md#opsis-optional-video-companion).
+- **[Opsis](https://github.com/BuboTheWise/Opsis)**, the local AI video production companion (MIT; renders with Apache 2.0 Wan 2.2 through [WanGP](https://github.com/deepbeepmeep/Wan2GP), and assembles with `ffmpeg`). It is the visual sister of [Melos](https://github.com/BuboTheWise/Melos): Melos makes the song, Opsis plans, checks and assembles the pictures. It is optional and never installed by `pithos install`; add it with [`tools/opsis-install.sh`](tools/opsis-install.sh). See [INSTALL.md, Opsis](docs/INSTALL.md#opsis-optional-video-companion) and [The BuboTheWise ecosystem](#the-bubothewise-ecosystem).
+
+## The BuboTheWise ecosystem
+
+Pithos is the box. The sister repos around it prepare and check its models, run and remember as its agent, make music and video locally, give people a physical way to talk to agents, and set the rules for the team that builds them. They are separate repos so each can be used on its own. Some are installed or used by Pithos today; others are only listed for the planned ecosystem sync and the offline USB image. The Status column says which.
+
+```mermaid
+flowchart LR
+    subgraph models["Models"]
+        K["Kryptos<br/>archive and install GGUFs"]
+        PG["Polygraph<br/>model verification battery"]
+    end
+    subgraph agent["Agent"]
+        H["Hermes Agent<br/>the agent on the box"]
+        MC["MemChorus<br/>memory for Hermes"]
+    end
+    subgraph creative["Creative, optional"]
+        M["Melos<br/>music"]
+        O["Opsis<br/>video"]
+    end
+    PX["Pinax<br/>physical companion"]
+    AE["Aedifico<br/>dev process and reflection"]
+    PITHOS["Pithos box<br/>BC-250, Ollama, N.O.M.A.D."]
+
+    K -->|"model-install.sh delegates archive step"| PITHOS
+    PG -.->|"tests models run by a Hermes profile"| H
+    H -->|"installed in phase 7"| PITHOS
+    MC -.->|"planned core bundle"| H
+    M -->|"song"| O
+    O -.->|"opt-in: opsis-install.sh"| PITHOS
+    M -.->|"planned offline bundle"| PITHOS
+    PX -.->|"talks to Hermes over the LAN"| H
+    AE -.->|"rules for building and maintaining the repos"| PITHOS
+```
+
+Solid arrows are working today. Dashed arrows are planned, optional, or not yet confirmed on hardware. D2 source of this diagram: [docs/diagrams/ecosystem.d2](docs/diagrams/ecosystem.d2).
+
+| Repo | What it is | How it rolls into Pithos | Status |
+|---|---|---|---|
+| [Hermes Agent](https://github.com/BuboTheWise/hermes-agent) | The agent framework, a fork of [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent). Runs local models through Ollama. | `pithos install` phase 7 installs or updates Hermes for the target user and configures a profile (`oracle` by default). Skip it with `--no-hermes`. The installer uses the upstream install script; the docs do not say it installs this fork. | core |
+| [Kryptos](https://github.com/BuboTheWise/Kryptos) | Local model pipeline: Hugging Face search and pull, GGUF archive with `SHA256SUMS`, Ollama `Modelfile` and import. Abliteration, quantization and verification run on a GPU workstation. | `tools/model-install.sh` hands the archive, `SHA256SUMS` and `Modelfile` step to `kryptos install-gguf` when base `kryptos` is on `PATH`; otherwise it uses its built-in implementation. Listed in the default bundle for the planned repo sync. | optional today; planned bundle |
+| [Polygraph](https://github.com/BuboTheWise/Polygraph) | Standardized battery that tests an LLM's capability and reliability from actual execution output. It grades the model configured in the active Hermes profile. | Kryptos can call it (`kryptos verify --polygraph`). Pithos lists it in the planned bundle and the offline image. `pithos install` does not install it today. | planned |
+| [MemChorus](https://github.com/BuboTheWise/MemChorus) | Memory orchestration layer for Hermes agents. Its main backend is upstream [MemPalace](https://github.com/MemPalace/mempalace); it falls back to local Hermes files if MemPalace is missing. | Marked **required** in the planned ecosystem manifest and pinned as `core` in `offline/image.lock`. Not installed by `pithos install` today. | planned (core of the planned bundle) |
+| [Melos](https://github.com/BuboTheWise/Melos) | Local-first AI music production: render engine, audio and lyric QA gate, provenance manifests, and a Hermes plugin. | Optional creative companion. Pre-bundled on the planned offline image. The roadmap lists rolling music creation into Pithos as an opt-in module as deferred. | optional |
+| [Opsis](https://github.com/BuboTheWise/Opsis) | Local-first AI video orchestrator and the visual sister of Melos. Renders with Wan 2.2 through WanGP and assembles with `ffmpeg`. | Optional. Never installed by `pithos install`; add it with `tools/opsis-install.sh`. Pre-bundled on the planned offline image. BC-250 rendering is **[UNVERIFIED]**. | optional |
+| [Pinax](https://github.com/BuboTheWise/Pinax) | Local-first firmware and protocol for a small physical screen that talks to Hermes agents over the LAN: pick an agent, push-to-talk voice, read-only Kanban view. | Talks to Hermes, which Pithos installs. Listed in the planned bundle and offline image. Pinax is a specification plus firmware scaffold; device behavior is stubbed. | planned |
+| [Aedifico](https://github.com/BuboTheWise/Aedifico) | Reflection skill for Hermes agents, plus the development-card and git workflow rules for the autonomous team. | Governs how the team builds and maintains Pithos and the sister repos. Pinned as `core` in `offline/image.lock`; not installed by `pithos install` today. | dev process |
+
+**Shared agent pattern.** Melos and Opsis share path discovery, so an agent does not need to know where checkouts live. `melos where` and `opsis where` look at environment variables, then the shared file `~/.config/bubo/paths.toml`, then the installed package, then a bounded search of the home directory. `projects`, `status` and `doctor` report projects, running jobs and machine readiness, and `--json` gives agents the same result. Each ships a Hermes skill and an `agent-test` battery. Pithos itself does not use `paths.toml`.
+
+**Terminal UIs and interruptions.** `melos tui` and `opsis tui` (Textual) show job health. `q` detaches and leaves the render running, and reopening the TUI reattaches to it. After an interruption, resume reuses finished takes or shots and continues with the unfinished ones instead of starting over. `pithos usb` is a curses TUI with the same idea: downloads and builds keep running if the TUI closes or SSH drops.
 
 ## Who it's for
 
@@ -123,7 +194,8 @@ Exactly **two** models are tested on a BC-250. Nothing else is. Full tables, KV/
 | [CONTRIBUTING](CONTRIBUTING.md) | How to help, including hardware reports |
 | [archive/](docs/archive/README.md) | Dropped designs and old docs, kept for reference only |
 | [ideas/](docs/ideas/README.md) | Ideas under development (untested, not part of the supported build) |
-| [OFFLINE-USB-IMAGE-SPEC](docs/specs/OFFLINE-USB-IMAGE-SPEC.md) | Deferred M5 spec: hybrid bootable USB that installs CachyOS + Pithos offline (64 GB and 128 GB tiers) |
+| [OFFLINE-USB-INSTALL](docs/OFFLINE-USB-INSTALL.md) | Numbered guide to the offline USB installer: `pithos usb` TUI, direct-to-stick downloads, signing, verify, and the `--offline` verify gate (in progress) |
+| [OFFLINE-USB-IMAGE-SPEC](docs/specs/OFFLINE-USB-IMAGE-SPEC.md) | M5 spec, in progress: hybrid bootable USB that installs CachyOS + Pithos offline (64 GB and 128 GB tiers) |
 | [PEER-DISCOVERY-SPEC](docs/specs/PEER-DISCOVERY-SPEC.md) | Deferred post-M1 spec: zero-config Ethernet peer discovery on a dumb switch (`pithos peers`) |
 | [PITHOS-MESH-TRUST-SPEC](docs/specs/PITHOS-MESH-TRUST-SPEC.md) | Deferred Phase 2+ spec: zero-trust mesh with opt-in bonding and Reticulum as the multi-transport backbone |
 

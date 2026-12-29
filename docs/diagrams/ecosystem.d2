@@ -1,0 +1,34 @@
+# The BuboTheWise ecosystem around Pithos.
+# Solid edges: working today. Dashed edges: planned, optional, or not yet confirmed on hardware.
+# Render: d2 docs/diagrams/ecosystem.d2 docs/diagrams/ecosystem.svg
+
+direction: right
+
+models: Models {
+  kryptos: "Kryptos\narchive and install GGUFs"
+  polygraph: "Polygraph\nmodel verification battery"
+}
+
+agent: Agent {
+  hermes: "Hermes Agent\nthe agent on the box"
+  memchorus: "MemChorus\nmemory for Hermes"
+}
+
+creative: "Creative, optional" {
+  melos: "Melos\nmusic"
+  opsis: "Opsis\nvideo"
+}
+
+pinax: "Pinax\nphysical companion"
+aedifico: "Aedifico\ndev process and reflection"
+pithos: "Pithos box\nBC-250, Ollama, N.O.M.A.D."
+
+models.kryptos -> pithos: "model-install.sh delegates archive step"
+models.polygraph -> agent.hermes: "tests models run by a Hermes profile" { style.stroke-dash: 4 }
+agent.hermes -> pithos: "installed in phase 7"
+agent.memchorus -> agent.hermes: "planned core bundle" { style.stroke-dash: 4 }
+creative.melos -> creative.opsis: "song"
+creative.opsis -> pithos: "opt-in: opsis-install.sh" { style.stroke-dash: 4 }
+creative.melos -> pithos: "planned offline bundle" { style.stroke-dash: 4 }
+pinax -> agent.hermes: "talks to Hermes over the LAN" { style.stroke-dash: 4 }
+aedifico -> pithos: "rules for building and maintaining the repos" { style.stroke-dash: 4 }

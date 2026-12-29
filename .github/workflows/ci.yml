@@ -331,6 +331,30 @@ jobs:
           fi
           echo "[PASS] No kanban task IDs in commit messages"
 
+  lip-plate:
+    name: Lip plate exports
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenSCAD and mesh check tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openscad python3-numpy python3-matplotlib xvfb
+          pip install trimesh
+
+      - name: Check committed lip-plate exports
+        run: |
+          cd hardware/lip-plate
+          python3 verify.py export/lip-plate-cut.svg
+          python3 verify_split.py export
+
+      - name: Rebuild split exports and re-check
+        run: |
+          cd hardware/lip-plate
+          ./build.sh
+          python3 verify_split.py export
+
   compose-diff:
     name: N.O.M.A.D. Compose Diff Job (NUP-4)
     runs-on: ubuntu-latest

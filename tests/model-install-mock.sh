@@ -281,7 +281,9 @@ chmod +x "$NOHF/curl"
 CLEANBIN="$TMP/nohf-bin"
 mkdir -p "$CLEANBIN"
 for f in /usr/bin/*; do
-  [[ -e "$f" ]] && ln -sf "$f" "$CLEANBIN/${f##*/}" 2>/dev/null || true
+  if [[ -e "$f" ]]; then
+    ln -sf "$f" "$CLEANBIN/${f##*/}" 2>/dev/null || true
+  fi
 done
 rm -f "$CLEANBIN/hf" "$CLEANBIN/curl" "$CLEANBIN/ollama" "$CLEANBIN/llama-gguf-split"
 ln -sf "$NOHF/curl" "$CLEANBIN/curl"
@@ -301,7 +303,9 @@ fi
 NODEL="$TMP/no-curl-wget"
 mkdir -p "$NODEL"
 for f in /usr/bin/*; do
-  [[ -e "$f" ]] && ln -sf "$f" "$NODEL/${f##*/}" 2>/dev/null || true
+  if [[ -e "$f" ]]; then
+    ln -sf "$f" "$NODEL/${f##*/}" 2>/dev/null || true
+  fi
 done
 rm -f "$NODEL/hf" "$NODEL/curl" "$NODEL/wget" "$NODEL/ollama" "$NODEL/llama-gguf-split"
 if env -u MODEL_INSTALL_FIXTURE_DIR PATH="$NODEL" \
@@ -320,7 +324,9 @@ build_bin() {
   local bin="$1" f
   mkdir -p "$bin"
   for f in /usr/bin/*; do
-    [[ -e "$f" ]] && ln -sf "$f" "$bin/${f##*/}" 2>/dev/null || true
+    if [[ -e "$f" ]]; then
+      ln -sf "$f" "$bin/${f##*/}" 2>/dev/null || true
+    fi
   done
   rm -f "$bin/hf" "$bin/python3" "$bin/python" "$bin/ollama" "$bin/llama-gguf-split"
   rm -f "$bin/curl" "$bin/wget"   # caller installs a fake curl in their place
@@ -430,7 +436,7 @@ if out=$(cd /tmp && "$SCRIPT" 2>"$TMP/no-cmd-err"); then
   fail "no subcommand should exit 1"
 fi
 grep -q 'model-install' "$TMP/no-cmd-err" || true
-out=$(cd /tmp && "$SCRIPT" 2>&1 || true)
+out=$(cd /tmp && "$SCRIPT" 2>&1) || true
 printf '%s\n' "$out" | grep -q 'model-install' || fail "no subcommand should show usage"
 
 # ref parsing: acceptance 2 — all three forms resolve to the same files
@@ -1042,7 +1048,9 @@ printf 'MI7(a) ok: repo 404 stops, names the repo\n'
 NODEL2="$TMP/t7b-bin"
 mkdir -p "$NODEL2"
 for f in /usr/bin/*; do
-  [[ -e "$f" ]] && ln -sf "$f" "$NODEL2/${f##*/}" 2>/dev/null || true
+  if [[ -e "$f" ]]; then
+    ln -sf "$f" "$NODEL2/${f##*/}" 2>/dev/null || true
+  fi
 done
 rm -f "$NODEL2/ollama"
 if out=$(env PATH="$NODEL2" MODEL_INSTALL_FIXTURE_DIR="$SINGLE" \

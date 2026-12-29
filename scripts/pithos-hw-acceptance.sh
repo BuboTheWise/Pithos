@@ -381,7 +381,9 @@ check_d6() {
   local fail=0 row status
   for row in "${ROWS[@]+${ROWS[@]}}"; do
     status="${row#*|}"; status="${status%%|*}"
-    [[ "$status" == "FAIL" ]] && (( ++fail )) || true
+    if [[ "$status" == "FAIL" ]]; then
+      fail=$((fail + 1))
+    fi
   done
   if (( fail == 0 )); then
     record d6_final_gate PASS "no FAIL rows across selected checks — spec green gate satisfied"

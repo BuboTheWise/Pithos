@@ -47,9 +47,15 @@ for rule in "${RULES[@]}"; do
     if [[ "$DRY_RUN" == "false" ]]; then
         # Check if rule already exists by parsing ufw status
         # A simpler check: try to add and see if it complains about duplicate
-        echo "$rule" | awk '{print $NF}' | grep -q "comment 'pithos-peer'" && \
-            ufw status verbose 2>/dev/null | grep -qi "already added" || \
+        already=0
+        if echo "$rule" | awk '{print $NF}' | grep -q "comment 'pithos-peer'"; then
+            if ufw status verbose 2>/dev/null | grep -qi "already added"; then
+                already=1
+            fi
+        fi
+        if [ "$already" -eq 0 ]; then
             ufw allow "$rule"
+        fi
     else
         echo "# Dry-run: would run:"
         echo "$rule"

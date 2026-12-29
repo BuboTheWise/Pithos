@@ -2140,7 +2140,9 @@ $koom"
   fi
   (( rc == 0 )) || { log "smoke-test: FAIL: ollama run exited ${rc}: $(tail -n 2 "$err" | tr '\n' ' ')"; fail=1; }
   rm -f "$out" "$err"
-  ollama stop "$name" >/dev/null 2>&1 && log "smoke-test: unloaded ${name} (ollama stop) so the serving model can load again" || true
+  if ollama stop "$name" >/dev/null 2>&1; then
+    log "smoke-test: unloaded ${name} (ollama stop) so the serving model can load again"
+  fi
   (( fail == 0 )) || die "smoke test failed for ${name}. The archive and the Ollama model were kept."
   log "smoke-test: PASS (${name})"
 }

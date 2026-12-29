@@ -22,4 +22,4 @@ This writes `hermes/hermes-agent.bundle` and `hermes/PIN.json` (commit and SHA-2
 
 It writes a local Ollama config only when `~/.hermes/config.yaml` is absent, and installs the Pithos skill under `~/.hermes/skills/pithos/` only when that file is absent.
 
-The Python environment that makes `hermes --version` work is the wheelhouse slice. Until that slice is on the stick, a restored source tree alone is not a finished Hermes install. [UNVERIFIED on a BC-250]
+After the source is restored, phase 7 creates the Hermes venv from the stick wheelhouse with `pip install --no-index --find-links` and checks `hermes --version`. See [offline-wheelhouse.md](offline-wheelhouse.md). [UNVERIFIED on a BC-250]

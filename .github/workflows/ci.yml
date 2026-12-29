@@ -35,7 +35,7 @@ jobs:
       
       - name: Setup bats
         run: |
-          sudo apt-get update && sudo apt-get install -y bats coreutils grep python3-pip e2fsprogs fdisk util-linux parted
+          sudo apt-get update && sudo apt-get install -y bats coreutils grep python3-pip python3-venv e2fsprogs fdisk util-linux parted
           sudo modprobe loop max_loop=64 || true
           for n in $(seq 0 63); do
             if [ ! -b "/dev/loop$n" ]; then

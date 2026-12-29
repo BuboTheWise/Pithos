@@ -5,7 +5,7 @@ setup() {
   REPO="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
   TOOL="$REPO/tools/pithos-offline-hermes.sh"
   T="$BATS_FILE_TMPDIR/hermes"
-  rm -rf "$T"
+  sudo rm -rf "$T"
   mkdir -p "$T/stick/cache" "$T/src" "$T/home"
   export GIT_AUTHOR_NAME=builder GIT_AUTHOR_EMAIL=builder@example.invalid
   export GIT_COMMITTER_NAME=builder GIT_COMMITTER_EMAIL=builder@example.invalid
@@ -66,4 +66,25 @@ PY
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ -f "$T/home/.hermes/hermes-agent/MARKER" ]
   [[ "$output" == *"untouched"* ]]
+}
+
+@test "offline install creates a Hermes venv from the wheelhouse with no network" {
+  command -v python3 >/dev/null
+  python3 -c 'import venv'
+  src="$T/hermes-src"
+  git clone --quiet https://github.com/NousResearch/hermes-agent.git "$src"
+  git -C "$src" checkout --quiet b0f071ddd9998a78116cf9cadaceb3826ee70388
+  mkdir -p "$T/wheels" "$T/home" "$T/root"
+  HERMES_NIX_BUILD=1 python3 -m pip wheel --disable-pip-version-check --no-deps -w "$T/wheels" "$src" >/dev/null
+  bash "$REPO/tools/pithos-offline-wheelhouse.sh" --target-usb "$T/stick" --from-wheels "$T/wheels" >/dev/null
+  bash "$TOOL" --target-usb "$T/stick" --from-source "$src" --lock "$REPO/offline/image.lock" >/dev/null
+  run sudo unshare -n env PITHOS_OFFLINE=1 PITHOS_OFFLINE_PAYLOAD="$T/stick" \
+    PITHOS_OFFLINE_WHEELHOUSE="$T/stick/wheelhouse" PITHOS_HOME="$T/home" \
+    PITHOS_HERMES_RUNNER="" PITHOS_ROOT="$T/root" \
+    python3 "$REPO/bin/pithos_g1_checks.py" --apply
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  run sudo unshare -n "$T/home/.local/bin/hermes" --version
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"Hermes"* ]]
+  sudo chown -R "$(id -u):$(id -g)" "$T/home"
 }

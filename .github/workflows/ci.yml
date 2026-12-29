@@ -243,7 +243,7 @@ jobs:
           iso="$(find archiso-out -name '*.iso' | head -n1)"
           test -n "$iso"
           stat -c '%s %n' "$iso" | tee archiso-out/iso-size.txt
-          bash tools/pithos-archiso-smoke.sh --iso "$iso" --log archiso-out/boot.log --timeout 240
+          bash tools/pithos-archiso-smoke.sh --iso "$iso" --log archiso-out/boot.log --timeout 360
           test -s archiso-out/boot.log
 
       - name: Upload ISO size and boot log

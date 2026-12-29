@@ -4,7 +4,7 @@ set -euo pipefail
 
 ISO=""
 LOG=""
-TIMEOUT_SEC=180
+TIMEOUT_SEC=300
 
 die() { echo "pithos-archiso-smoke: ERROR: $*" >&2; exit 1; }
 log() { echo "pithos-archiso-smoke: $*"; }

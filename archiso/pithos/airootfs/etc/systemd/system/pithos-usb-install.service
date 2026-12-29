@@ -1,16 +1,16 @@
 [Unit]
 Description=Pithos offline installer
-After=multi-user.target
 ConditionPathExists=/usr/local/bin/pithos-usb-install
 
 [Service]
-Type=idle
+Type=simple
 ExecStart=/usr/local/bin/pithos-usb-install
 StandardInput=tty
 StandardOutput=tty
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
+Restart=no
 
 [Install]
 WantedBy=multi-user.target

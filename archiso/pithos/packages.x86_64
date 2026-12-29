@@ -3,6 +3,8 @@ linux
 linux-firmware
 mkinitcpio
 mkinitcpio-archiso
+mkinitcpio-nfs-utils
+nbd
 systemd
 syslinux
 python

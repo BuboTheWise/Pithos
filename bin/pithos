@@ -471,6 +471,9 @@ def _run_install(args):
         rc = _require_offline_hermes(offline_path)
         if rc != 0:
             return rc
+        rc = _require_offline_wheelhouse(offline_path)
+        if rc != 0:
+            return rc
         args.no_system_upgrade = True
 
     # Phase 0: preflight — read-only; abort before any system change (#130).
@@ -2127,6 +2130,33 @@ def _offline_repo_dir(usb_path):
         ):
             return path
     return ""
+
+
+def _offline_wheelhouse_dir(usb_path):
+    candidates = [
+        os.path.join(usb_path, "wheelhouse"),
+        os.path.join(os.path.dirname(usb_path.rstrip("/")), "wheelhouse"),
+        os.path.join(_offline_payload_dir(usb_path), "wheelhouse"),
+    ]
+    for folder in candidates:
+        if os.path.isfile(os.path.join(folder, "SHA256SUMS")):
+            return folder
+    return ""
+
+
+def _require_offline_wheelhouse(usb_path):
+    """Fail closed unless the stick wheelhouse checksums verify."""
+    folder = _offline_wheelhouse_dir(usb_path)
+    if not folder:
+        print("ERROR: offline install needs a wheelhouse on the stick (run tools/pithos-offline-wheelhouse.sh)", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    rc = subprocess.call(["sha256sum", "-c", "SHA256SUMS"], cwd=folder)
+    if rc != 0:
+        print("ERROR: offline wheelhouse SHA256SUMS check failed", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    os.environ["PITHOS_OFFLINE_WHEELHOUSE"] = folder
+    print(f"[INSTALL] offline: wheelhouse {folder}")
+    return EXIT_SUCCESS
 
 
 def _require_offline_hermes(usb_path):

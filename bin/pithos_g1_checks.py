@@ -218,8 +218,77 @@ def _offline_hermes_apply(user, home, args):
         print(f"[G1] offline: restored hermes-agent at {commit}")
 
     _seed_offline_hermes(user, home)
+    rc = _install_offline_hermes_venv(user, home)
+    if rc != STATE_OK:
+        return rc
     print("[G1] verifying HER-1 after apply ...")
     return run_g1_check(args)
+
+
+def _offline_wheelhouse():
+    explicit = os.environ.get("PITHOS_OFFLINE_WHEELHOUSE", "").strip()
+    if explicit and os.path.isdir(explicit):
+        return explicit
+    payload = os.environ.get("PITHOS_OFFLINE_PAYLOAD", "").strip()
+    if not payload:
+        return ""
+    for folder in (
+        os.path.join(payload, "wheelhouse"),
+        os.path.join(os.path.dirname(payload.rstrip("/")), "wheelhouse"),
+    ):
+        if os.path.isdir(folder):
+            return folder
+    return ""
+
+
+def _install_offline_hermes_venv(user, home):
+    """Create the Hermes venv from the stick wheelhouse. No network."""
+    hermes_bin = os.path.join(home, ".local", "bin", "hermes")
+    if os.path.isfile(hermes_bin) and os.access(hermes_bin, os.X_OK):
+        rc, _out = _run_as_user(user, "hermes --version", home)
+        if rc == 0:
+            print("[G1] offline: hermes --version already works")
+            return STATE_OK
+    wheelhouse = _offline_wheelhouse()
+    if not wheelhouse:
+        print("FAIL hermes: offline install needs the stick wheelhouse")
+        return STATE_FAIL
+    wheels = [name for name in os.listdir(wheelhouse) if name.startswith("hermes_agent-") and name.endswith(".whl")]
+    if not wheels:
+        print("FAIL hermes: wheelhouse has no hermes_agent wheel")
+        return STATE_FAIL
+    venv = os.path.join(home, ".local", "share", "pithos", "hermes-venv")
+    cmd = (
+        "python3 -m venv %s && %s/bin/pip install --disable-pip-version-check --no-index --find-links %s hermes-agent && "
+        "mkdir -p %s && ln -sfn %s/bin/hermes %s"
+        % (
+            shlex.quote(venv),
+            shlex.quote(venv),
+            shlex.quote(wheelhouse),
+            shlex.quote(os.path.join(home, ".local", "bin")),
+            shlex.quote(venv),
+            shlex.quote(hermes_bin),
+        )
+    )
+    rc, out = _run_as_user(user, cmd, home)
+    if rc != 0:
+        print("FAIL hermes: offline venv install failed")
+        for line in out.splitlines():
+            if line.strip():
+                print(f"    {line}")
+        return STATE_FAIL
+    if os.geteuid() == 0:
+        try:
+            import pwd
+            pw = pwd.getpwnam(user)
+            for root, dirs, files in os.walk(os.path.join(home, ".local")):
+                os.chown(root, pw.pw_uid, pw.pw_gid)
+                for name in dirs + files:
+                    os.chown(os.path.join(root, name), pw.pw_uid, pw.pw_gid)
+        except (KeyError, PermissionError, OSError):
+            pass
+    print("[G1] offline: installed Hermes venv from the stick wheelhouse")
+    return STATE_OK
 
 
 def _seed_offline_hermes(user, home):

@@ -20,60 +20,6 @@ EXIT_USAGE = 1
 EXIT_REFUSED = 2
 
 STEPS = ("status", "devices", "verify", "plan", "install", "collect-logs")
-INSTALL_STAGES = ("verify", "partition", "format", "mount", "pacstrap", "bundle", "pithos")
-
-
-def tui_backend():
-    """Return the TUI backend. Mitos is used only when a wheel is installed."""
-    try:
-        import mitos  # noqa: F401
-    except ImportError:
-        return "curses"
-    return "mitos"
-
-
-def checkpoint_path(mount):
-    return Path(mount) / ".pithos-usb" / "install.json"
-
-
-def load_checkpoint(mount):
-    path = checkpoint_path(mount)
-    if not path.is_file():
-        return {"schema": "pithos-usb-install/1", "done": []}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return {"schema": "pithos-usb-install/1", "done": []}
-    data.setdefault("done", [])
-    return data
-
-
-def save_checkpoint(mount, data):
-    path = checkpoint_path(mount)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2)
-        fh.write("\n")
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
-
-
-def mark_stage(mount, disk, stage):
-    data = load_checkpoint(mount)
-    if data.get("disk") and data.get("disk") != disk:
-        data = {"schema": "pithos-usb-install/1", "disk": disk, "done": []}
-    data["schema"] = "pithos-usb-install/1"
-    data["disk"] = disk
-    if stage not in data["done"]:
-        data["done"].append(stage)
-    save_checkpoint(mount, data)
-
-
-def stage_done(mount, disk, stage):
-    data = load_checkpoint(mount)
-    return data.get("disk") == disk and stage in data.get("done", [])
 
 
 def emit(payload, as_json):
@@ -250,9 +196,6 @@ def cmd_collect_logs(args):
             chunks.append("$ %s\n%s%s" % (" ".join(cmd), proc.stdout, proc.stderr))
         except FileNotFoundError:
             chunks.append("$ %s\nmissing\n" % " ".join(cmd))
-    checkpoint = checkpoint_path(mount)
-    if checkpoint.is_file():
-        chunks.append(checkpoint.read_text(encoding="utf-8"))
     out.write_text("\n".join(chunks), encoding="utf-8")
     return result("collect-logs", True, "wrote %s" % out, "pithos-usb-install collect-logs", "pithos-usb-install status --json", path=str(out))
 
@@ -292,60 +235,43 @@ def cmd_install(args):
     repo = Path(mount) / "repo"
     if not (repo / "pithos.db").exists() and not list(repo.glob("*.db")):
         return result("install", False, "stick pacman repo is missing", "pithos usb repo", "pithos-usb-install verify --pubkey <key.pub> --json", EXIT_REFUSED)
-    mark_stage(mount, args.disk, "verify")
     target = Path("/mnt/pithos-target")
+    commands = [
+        ["sgdisk", "--zap-all", args.disk],
+        ["sgdisk", "-n", "1:0:+1G", "-t", "1:ef00", "-c", "1:PITHOS-EFI", args.disk],
+        ["sgdisk", "-n", "2:0:0", "-t", "2:8300", "-c", "2:PITHOS-ROOT", args.disk],
+    ]
+    for cmd in commands:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            return result("install", False, (proc.stderr or proc.stdout).strip(), "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
     efi = args.disk + ("p1" if "nvme" in args.disk or "mmcblk" in args.disk else "1")
     root = args.disk + ("p2" if "nvme" in args.disk or "mmcblk" in args.disk else "2")
-    if not stage_done(mount, args.disk, "partition"):
-        commands = [
-            ["sgdisk", "--zap-all", args.disk],
-            ["sgdisk", "-n", "1:0:+1G", "-t", "1:ef00", "-c", "1:PITHOS-EFI", args.disk],
-            ["sgdisk", "-n", "2:0:0", "-t", "2:8300", "-c", "2:PITHOS-ROOT", args.disk],
-        ]
-        for cmd in commands:
-            proc = subprocess.run(cmd, capture_output=True, text=True)
-            if proc.returncode != 0:
-                return result("install", False, (proc.stderr or proc.stdout).strip(), "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
-        mark_stage(mount, args.disk, "partition")
-    if not stage_done(mount, args.disk, "format"):
-        for cmd in (["mkfs.fat", "-F32", "-n", "PITHOS-EFI", efi], ["mkfs.btrfs", "-f", "-L", "PITHOS-ROOT", root]):
-            proc = subprocess.run(cmd, capture_output=True, text=True)
-            if proc.returncode != 0:
-                return result("install", False, (proc.stderr or proc.stdout).strip(), "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
-        mark_stage(mount, args.disk, "format")
-    target.mkdir(parents=True, exist_ok=True)
-    if not os.path.ismount(target):
-        subprocess.check_call(["mount", root, str(target)])
-    (target / "boot").mkdir(exist_ok=True)
-    if not os.path.ismount(target / "boot"):
-        subprocess.check_call(["mount", efi, str(target / "boot")])
-    mark_stage(mount, args.disk, "mount")
-    conf = target / "pacman-offline.conf"
-    if not stage_done(mount, args.disk, "pacstrap"):
-        conf.write_text(
-            "[options]\nArchitecture = auto\nSigLevel = Never\n[pithos]\nServer = file://%s\n" % repo,
-            encoding="utf-8",
-        )
-        proc = subprocess.run(
-            ["pacstrap", "-C", str(conf), str(target), "base", "linux", "linux-firmware", "btrfs-progs", "limine", "python", "git"],
-            text=True,
-        )
+    for cmd in (["mkfs.fat", "-F32", "-n", "PITHOS-EFI", efi], ["mkfs.btrfs", "-f", "-L", "PITHOS-ROOT", root]):
+        proc = subprocess.run(cmd, capture_output=True, text=True)
         if proc.returncode != 0:
-            return result("install", False, "pacstrap failed", "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
-        mark_stage(mount, args.disk, "pacstrap")
+            return result("install", False, (proc.stderr or proc.stdout).strip(), "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
+    target.mkdir(parents=True, exist_ok=True)
+    subprocess.check_call(["mount", root, str(target)])
+    (target / "boot").mkdir(exist_ok=True)
+    subprocess.check_call(["mount", efi, str(target / "boot")])
+    conf = target / "pacman-offline.conf"
+    conf.write_text(
+        "[options]\nArchitecture = auto\nSigLevel = Never\n[pithos]\nServer = file://%s\n" % repo,
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        ["pacstrap", "-C", str(conf), str(target), "base", "linux", "linux-firmware", "btrfs-progs", "limine", "python", "git"],
+        text=True,
+    )
+    if proc.returncode != 0:
+        return result("install", False, "pacstrap failed", "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install plan --disk %s --json" % args.disk, EXIT_REFUSED)
     bundle = Path(mount) / "image" / "repos" / "Pithos.bundle"
     if not bundle.is_file():
         return result("install", False, "Pithos bundle is missing from the payload", "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "pithos-usb-install verify --pubkey <key.pub> --json", EXIT_REFUSED)
-    if not stage_done(mount, args.disk, "bundle"):
-        dest = target / "opt" / "pithos"
-        if dest.exists():
-            shutil.rmtree(dest)
-        subprocess.check_call(["git", "clone", str(bundle), str(dest)])
-        mark_stage(mount, args.disk, "bundle")
-    if not stage_done(mount, args.disk, "pithos"):
-        subprocess.check_call(["arch-chroot", str(target), "python3", "/opt/pithos/bin/pithos", "install", "--offline", mount, "--pubkey", args.pubkey])
-        mark_stage(mount, args.disk, "pithos")
-    return result("install", True, "installed onto %s" % args.disk, "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "reboot", checkpoint=load_checkpoint(mount))
+    subprocess.check_call(["git", "clone", str(bundle), str(target / "opt" / "pithos")])
+    subprocess.check_call(["arch-chroot", str(target), "python3", "/opt/pithos/bin/pithos", "install", "--offline", mount, "--pubkey", args.pubkey])
+    return result("install", True, "installed onto %s" % args.disk, "sudo pithos-usb-install --disk %s --yes --pubkey <key.pub>" % args.disk, "reboot")
 
 
 def draw(stdscr):
@@ -386,22 +312,8 @@ def draw(stdscr):
                 curses.noecho()
                 payload = cmd_plan(ns)
             else:
-                curses.echo()
-                stdscr.addstr(len(labels) + 5, 0, "Target disk: ")
-                disk = stdscr.getstr(len(labels) + 5, 13, 40).decode("utf-8", "replace").strip()
-                stdscr.addstr(len(labels) + 6, 0, "Type the disk again to erase it: ")
-                again = stdscr.getstr(len(labels) + 6, 33, 40).decode("utf-8", "replace").strip()
-                stdscr.addstr(len(labels) + 7, 0, "Public key path: ")
-                pubkey = stdscr.getstr(len(labels) + 7, 17, 80).decode("utf-8", "replace").strip()
-                curses.noecho()
-                if not disk or disk != again:
-                    message = "Disk confirmation did not match. Nothing was erased."
-                    continue
-                ns.disk = disk
-                ns.pubkey = pubkey
-                ns.yes = True
-                ns.dry_run = False
-                payload = cmd_install(ns)
+                message = "Type the disk again in a terminal with --disk and --yes. This screen does not erase."
+                continue
             message = payload["message"].splitlines()[0]
 
 
@@ -421,8 +333,6 @@ def main(argv=None):
     if not args.step:
         if args.json or not sys.stdin.isatty() or not sys.stdout.isatty():
             return emit(cmd_status(args), True if args.json or not sys.stdout.isatty() else False)
-        if tui_backend() != "curses":
-            print("Mitos is installed, but this installer still uses the stdlib curses screen.", file=sys.stderr)
         return curses.wrapper(draw)
     handlers = {
         "status": cmd_status,

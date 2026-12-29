@@ -48,23 +48,6 @@ setup() {
   [ "$status" -eq 2 ]
 }
 
-@test "install checkpoint is written atomically and survives a reload" {
-  mkdir -p "$T/payload/.pithos-usb"
-  python3 - "$REPO/bin/pithos-usb-install" "$T/payload" <<'PY'
-import importlib.machinery, sys
-loader = importlib.machinery.SourceFileLoader("installer", sys.argv[1])
-mod = loader.load_module()
-mod.mark_stage(sys.argv[2], "/dev/nvme0n1", "partition")
-data = mod.load_checkpoint(sys.argv[2])
-assert data["disk"] == "/dev/nvme0n1"
-assert data["done"] == ["partition"]
-assert mod.stage_done(sys.argv[2], "/dev/nvme0n1", "partition")
-assert not mod.stage_done(sys.argv[2], "/dev/nvme0n1", "format")
-PY
-  [ -f "$T/payload/.pithos-usb/install.json" ]
-  [ ! -e "$T/payload/.pithos-usb/install.tmp" ]
-}
-
 @test "collect-logs writes onto the payload" {
   mkdir -p "$T/payload"
   run env PITHOS_OFFLINE_PAYLOAD="$T/payload" python3 "$INSTALL" collect-logs --json

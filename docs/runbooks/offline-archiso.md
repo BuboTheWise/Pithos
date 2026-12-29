@@ -22,12 +22,8 @@ sudo pithos-usb-install
 
 Agents use the same steps with `--json`: `status`, `devices`, `verify`, `plan`, `install`, and `collect-logs`. `install` requires `--disk` and `--yes`. The target disk is never chosen automatically. The USB that holds `PITHOS-PAYLOAD` is hidden from the disk list.
 
-Each install stage is checkpointed in `PITHOS-PAYLOAD/.pithos-usb/install.json`. After a power loss, re-run the installer with the same disk. Completed stages are skipped. The target filesystems are mounted again if they are not already mounted.
-
 `--dry-run` verifies the payload and prints the plan. It does not partition a disk.
 
 If the install fails, run `sudo pithos-usb-install collect-logs` before leaving the live session.
-
-The TUI uses the Python standard library and curses. Mitos is not vendored until that repo has a buildable wheel.
 
 Booting a BC-250 from this image is [UNVERIFIED].

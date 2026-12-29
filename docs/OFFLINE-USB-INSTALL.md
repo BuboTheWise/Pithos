@@ -34,8 +34,6 @@ The flash step writes the `pithos-offline` ISO with `dd`, reads it back, and che
 
 `pithos usb` opens the same host-side walkthrough. Closing that TUI does not stop a running download or build.
 
-`pithos usb` opens a curses walkthrough: check prerequisites, pick a removable disk (system disk hidden), prepare the stick, show the budget, pin the ISO and 9B GGUF, download to the stick, stage the Hermes bundle, wheelhouse, and N.O.M.A.D. images, build and sign in place, verify, then boot the BC-250. Closing the TUI or dropping SSH does not stop a running download or build; relaunch `pithos usb` and it resumes at the first unfinished step.
-
 Build the live ISO on an Arch or CachyOS host after the payload is on the stick:
 
 ```fish
@@ -139,7 +137,7 @@ sudo pithos-usb-install
 
 3. The curses screen lists the payload check, the disk list, verify, the plan, and install. Type the target disk yourself. The installer never picks a disk.
 4. Agents use `pithos-usb-install status --json` and the other `--json` steps. `install` requires `--disk` and `--yes`.
-5. If power is lost, boot again and re-run the installer. Completed steps are checkpointed and skipped.
+5. If a stage fails, collect logs onto the stick with `sudo pithos-usb-install collect-logs`.
 
 ## BC-250 hardware test checklist
 
@@ -157,7 +155,7 @@ BIOS, before the first boot:
 | USB boot | The stick reaches the live session with no network. |
 | Installer TUI | `pithos-usb-install` is on tty1. The disk list shows the internal SSD and hides the USB stick. |
 | Verify | A tampered payload stops before any disk change. |
-| Install | The typed SSD is partitioned, the offline install finishes, and a power loss resumes from the last completed stage in `.pithos-usb/install.json`. |
+| Install | The typed SSD is partitioned and the offline install finishes. |
 | Reboot | The SSD boots. `pithos check` exits 0 or reports only offline skips. |
 | Hermes | `hermes --version` works with no network. |
 
@@ -175,24 +173,8 @@ That writes `PITHOS-PAYLOAD/logs/install-<utc>.txt`.
 | Installer does not start | Run `sudo pithos-usb-install` on tty1. |
 | Payload verify fails | The public key must match the key that signed the stick. Do not continue. |
 | No target disk listed | The SSD must be a non-removable disk. The USB stick is hidden on purpose. |
-| Install stops mid-way | Boot the stick again and re-run the installer with the same disk. Completed stages are skipped. |
+| Install stops mid-way | Collect logs, then boot the stick again. Do not assume a partial install can resume. |
 | SSD does not boot after install | Bootloader setup on the BC-250 is still [UNVERIFIED]. Collect logs and keep the stick. |
-
-## Opsis and Melos on the offline stick
-
-The signed payload bundles the pinned `Opsis` and `Melos` git repositories, the Melos checkpoints, and the Opsis Wan 2.2 TI2V-5B weights when those lock entries are pinned and fetched. The shared Python wheelhouse covers Hermes and the base Pithos Python packages.
-
-Not yet on the stick:
-
-- The Opsis `bc250-16g` ROCm wheelhouse, including PyTorch. Those wheels are large, and BC-250 ROCm rendering is still [UNVERIFIED].
-- A separate Melos wheelhouse. Melos is bundled as source and checkpoints only.
-- The optional Opsis 14B packs, because they do not fit the BC-250 baseline.
-
-The Opsis and Melos terminal UIs can start from the bundled source only after those missing wheels are installed. Until then, treat offline Opsis and Melos TUI use as excluded.
-
-## Mitos
-
-Mitos has no tagged release and no buildable wheel yet. The installer TUI stays on the Python standard library and curses. It can switch to Mitos later through `tui_backend()`.
 
 ## Still unverified on real hardware
 

@@ -2193,6 +2193,12 @@ def _require_offline_nomad_images(usb_path):
     if rc != 0:
         print("ERROR: offline N.O.M.A.D. image SHA256SUMS check failed", file=sys.stderr)
         return EXIT_PREFLIGHT
+    helper = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "pithos_nomad_images.py")
+    compose = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nomad", "compose.yml")
+    rc = subprocess.call([sys.executable, helper, "--compose", compose, "check", "--image-dir", folder])
+    if rc != 0:
+        print("ERROR: offline N.O.M.A.D. archives do not match nomad/compose.yml", file=sys.stderr)
+        return EXIT_PREFLIGHT
     os.environ["PITHOS_OFFLINE_NOMAD_IMAGES"] = folder
     print(f"[INSTALL] offline: nomad images {folder}")
     return EXIT_SUCCESS

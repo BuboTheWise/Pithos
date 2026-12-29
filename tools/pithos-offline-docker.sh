@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pithos-offline-docker.sh — save N.O.M.A.D. images onto the installer stick.
-# Archives land in PITHOS-PAYLOAD/nomad/images. The laptop disk is not the
-# destination. skopeo writes the archive directly; docker is the fallback.
+# The image list comes from nomad/compose.yml. Each image is pinned by digest.
+# Archives land in PITHOS-PAYLOAD/nomad/images.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,8 +11,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 TARGET_USB=""
 FROM_ARCHIVES=""
+PINS=""
 COMPOSE="$REPO_ROOT/nomad/compose.yml"
 DRY_RUN=0
+PROFILES=()
 
 die() { echo "pithos-offline-docker: ERROR: $*" >&2; exit 1; }
 log() { echo "pithos-offline-docker: $*"; }
@@ -20,11 +22,12 @@ log() { echo "pithos-offline-docker: $*"; }
 usage() {
   cat <<'EOF'
 Usage:
-  tools/pithos-offline-docker.sh --target-usb <mount|device> [--from-archives <dir>] [--dry-run]
+  tools/pithos-offline-docker.sh --target-usb <mount|device> [--from-archives <dir> --pins <file>] [--profile <name>] [--dry-run]
 
 Writes PITHOS-PAYLOAD/nomad/images with docker-archive tarballs, SHA256SUMS,
-and IMAGES.json for the base N.O.M.A.D. services (admin, mysql, redis).
---from-archives copies archives that were saved earlier (CI and rebuilds).
+and IMAGES.json. Images are every service enabled in nomad/compose.yml,
+each pinned by digest. --profile adds a compose profile such as logs.
+--from-archives copies archives saved earlier and requires --pins.
 EOF
 }
 
@@ -38,7 +41,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --target-usb) need_arg "$@"; TARGET_USB="$2"; shift 2 ;;
     --from-archives) need_arg "$@"; FROM_ARCHIVES="$2"; shift 2 ;;
+    --pins) need_arg "$@"; PINS="$2"; shift 2 ;;
     --compose) need_arg "$@"; COMPOSE="$2"; shift 2 ;;
+    --profile) need_arg "$@"; PROFILES+=("$2"); shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown argument: $1" ;;
@@ -47,45 +52,24 @@ done
 
 [ -f "$COMPOSE" ] || die "compose file missing: $COMPOSE"
 
-mapfile -t IMAGES < <(python3 - "$COMPOSE" <<'PY'
-import sys
-images = []
-service = None
-profiled = False
-in_services = False
-for raw in open(sys.argv[1], encoding="utf-8"):
-    line = raw.split("#", 1)[0].rstrip()
-    if not line.strip():
-        continue
-    if line.startswith("services:"):
-        in_services = True
-        continue
-    if not in_services:
-        continue
-    if line and not line.startswith(" ") and not line.startswith("\t"):
-        break
-    if line.startswith("  ") and not line.startswith("    ") and line.strip().endswith(":"):
-        service = line.strip()[:-1]
-        profiled = False
-        continue
-    if service and line.strip().startswith("profiles:"):
-        profiled = True
-        continue
-    if service and line.strip().startswith("image:") and not profiled:
-        images.append(line.split(":", 1)[1].strip())
-for image in images:
-    print(image)
-PY
-)
-[ "${#IMAGES[@]}" -gt 0 ] || die "no base images found in $COMPOSE"
+image_args=(--compose "$COMPOSE")
+for profile in "${PROFILES[@]+"${PROFILES[@]}"}"; do
+  image_args+=(--profile "$profile")
+done
+
+mapfile -t IMAGES < <(python3 "$SCRIPT_DIR/pithos_nomad_images.py" "${image_args[@]}" list)
+[ "${#IMAGES[@]}" -gt 0 ] || die "no enabled images found in $COMPOSE"
 
 archive_name() {
-  local image="$1"
-  printf '%s.tar\n' "$(printf '%s' "$image" | tr '/:' '__')"
+  python3 - "$1" <<'PY'
+import sys
+image = sys.argv[1]
+print(image.replace("/", "_").replace(":", "_").replace("@", "_") + ".tar")
+PY
 }
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  log "dry-run: would save ${#IMAGES[@]} N.O.M.A.D. images"
+  log "dry-run: would save ${#IMAGES[@]} N.O.M.A.D. images from $COMPOSE"
   for image in "${IMAGES[@]}"; do
     log "dry-run: $image -> nomad/images/$(archive_name "$image")"
   done
@@ -101,17 +85,31 @@ DEST="$MOUNT/nomad/images"
 mkdir -p "$DEST" "$MOUNT/cache/docker"
 
 if [ -f "$DEST/SHA256SUMS" ] && (cd "$DEST" && sha256sum -c SHA256SUMS >/dev/null); then
-  missing=0
-  for image in "${IMAGES[@]}"; do
-    if [ ! -f "$DEST/$(archive_name "$image")" ]; then
-      missing=1
-    fi
-  done
-  if [ "$missing" -eq 0 ]; then
+  if python3 "$SCRIPT_DIR/pithos_nomad_images.py" "${image_args[@]}" check --image-dir "$DEST"; then
     log "docker archives already present and checksums match"
     exit 0
   fi
-  log "docker archive checksums match, but an image archive is missing; rebuilding"
+  log "docker archives are incomplete for $COMPOSE; rebuilding"
+fi
+
+declare -A DIGESTS=()
+if [ -n "$FROM_ARCHIVES" ]; then
+  [ -n "$PINS" ] || die "--from-archives requires --pins with a digest for every compose image"
+  [ -f "$PINS" ] || die "pins file missing: $PINS"
+  while IFS=$'\t' read -r image digest; do
+    DIGESTS["$image"]="$digest"
+  done < <(python3 - "$PINS" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+for row in doc.get("images") or []:
+    print("%s\t%s" % (row["image"], row["digest"]))
+PY
+)
+else
+  for image in "${IMAGES[@]}"; do
+    digest="$(python3 "$SCRIPT_DIR/pithos_nomad_images.py" --compose "$COMPOSE" resolve "$image")"
+    DIGESTS["$image"]="$digest"
+  done
 fi
 
 STAGE="$MOUNT/cache/docker/stage"
@@ -122,20 +120,32 @@ if [ -n "$FROM_ARCHIVES" ]; then
   [ -d "$FROM_ARCHIVES" ] || die "--from-archives is not a directory: $FROM_ARCHIVES"
   for image in "${IMAGES[@]}"; do
     name="$(archive_name "$image")"
+    [ -n "${DIGESTS[$image]:-}" ] || die "no digest pin for $image"
     [ -f "$FROM_ARCHIVES/$name" ] || die "missing archive $name in $FROM_ARCHIVES"
     cp "$FROM_ARCHIVES/$name" "$STAGE/$name"
   done
 else
   for image in "${IMAGES[@]}"; do
     name="$(archive_name "$image")"
+    digest="${DIGESTS[$image]}"
+    pinned="$(python3 - "$image" "$digest" <<'PY'
+import sys
+image, digest = sys.argv[1], sys.argv[2]
+name = image.split("@", 1)[0]
+if ":" in name.rsplit("/", 1)[-1]:
+    name = name.rsplit(":", 1)[0]
+print("%s@%s" % (name, digest))
+PY
+)"
     partial="$STAGE/$name.part"
     rm -f "$partial"
     if command -v skopeo >/dev/null; then
-      log "copying $image with skopeo"
-      skopeo copy --tmpdir "$TMPDIR" "docker://$image" "docker-archive:$partial:$image"
+      log "copying $pinned with skopeo"
+      skopeo copy --tmpdir "$TMPDIR" "docker://$pinned" "docker-archive:$partial:$image"
     elif command -v docker >/dev/null; then
-      log "saving $image with docker; the daemon layer cache stays on the laptop"
-      docker pull "$image"
+      log "saving $pinned with docker; the daemon layer cache stays on the laptop"
+      docker pull "$pinned"
+      docker tag "$pinned" "$image"
       docker save -o "$partial" "$image"
     else
       die "need skopeo or docker to save $image"
@@ -157,23 +167,42 @@ done
 )
 pithos_usb_fsync_rename "$DEST/SHA256SUMS.part" "$DEST/SHA256SUMS"
 
-python3 - "$DEST" "$COMPOSE" "${IMAGES[@]}" <<'PY'
+digest_args=()
+for image in "${IMAGES[@]}"; do
+  digest_args+=("${DIGESTS[$image]}")
+done
+
+python3 - "$DEST" "$COMPOSE" "$SCRIPT_DIR/pithos_nomad_images.py" "${IMAGES[@]}" -- "${digest_args[@]}" <<'PY'
 import hashlib, json, os, sys
-dest = sys.argv[1]
-compose = sys.argv[2]
-images = sys.argv[3:]
+args = sys.argv[1:]
+sep = args.index("--")
+dest, compose, helper = args[0], args[1], args[2]
+images = args[3:sep]
+digests = args[sep + 1:]
+if len(images) != len(digests):
+    raise SystemExit("digest list does not match the compose image list")
 rows = []
-for image in images:
-    name = image.replace("/", "_").replace(":", "_") + ".tar"
+for image, digest in zip(images, digests):
+    name = image.replace("/", "_").replace(":", "_").replace("@", "_") + ".tar"
     path = os.path.join(dest, name)
-    digest = hashlib.sha256()
+    digest_file = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            digest.update(chunk)
-    rows.append({"image": image, "file": name, "sha256": digest.hexdigest()})
+            digest_file.update(chunk)
+    repo = image.split("@", 1)[0]
+    if ":" in repo.rsplit("/", 1)[-1]:
+        repo = repo.rsplit(":", 1)[0]
+    rows.append({
+        "image": image,
+        "pinned": "%s@%s" % (repo, digest),
+        "digest": digest,
+        "file": name,
+        "sha256": digest_file.hexdigest(),
+    })
 doc = {
     "schema": "pithos-nomad-images/1",
     "compose": os.path.basename(compose),
+    "platform": "linux/amd64",
     "images": rows,
 }
 tmp = os.path.join(dest, "IMAGES.json.part")
@@ -185,4 +214,7 @@ with open(tmp, "w", encoding="utf-8") as fh:
 os.replace(tmp, os.path.join(dest, "IMAGES.json"))
 PY
 
-log "wrote ${#IMAGES[@]} N.O.M.A.D. image archives"
+python3 "$SCRIPT_DIR/pithos_nomad_images.py" "${image_args[@]}" check --image-dir "$DEST" \
+  || die "compose images and stick archives do not match"
+
+log "wrote ${#IMAGES[@]} digest-pinned N.O.M.A.D. image archives"

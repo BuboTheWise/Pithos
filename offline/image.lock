@@ -19,14 +19,14 @@
     {
       "name": "Aedifico",
       "url": "https://github.com/BuboTheWise/Aedifico.git",
-      "commit": "13329175ac651d8b6e66cd7b08f7886c7a21d16d",
+      "commit": "eaea4d799f9ae86245d2fd4968fcb1ea83a58513",
       "tier": "core",
       "bundle_name": "Aedifico.bundle"
     },
     {
       "name": "Polygraph",
       "url": "https://github.com/BuboTheWise/Polygraph.git",
-      "commit": "3a3a8bf31b75c887f3025b70a3a0266d99c79a1f",
+      "commit": "6f2ac29a4525c79c34c80e41727fe7f60a661b47",
       "tier": "companion",
       "bundle_name": "Polygraph.bundle"
     },
@@ -47,7 +47,7 @@
     {
       "name": "Melos",
       "url": "https://github.com/BuboTheWise/Melos.git",
-      "commit": "b5564c4fbaf259c5866d53f982e142c29877749d",
+      "commit": "eaa31deb217deb3941a4fdcadd0454a4c96ccd21",
       "tier": "companion",
       "bundle_name": "Melos.bundle"
     },
@@ -61,7 +61,7 @@
     {
       "name": "Opsis",
       "url": "https://github.com/BuboTheWise/Opsis.git",
-      "commit": "15ccf00759bdf2f40fc3520ba6c9d100c8db4bd3",
+      "commit": "0d7ed0992be08b282a5c06b73b8dad177a46dbdb",
       "tier": "opsis",
       "bundle_name": "Opsis.bundle"
     },
@@ -80,27 +80,314 @@
       "status": "pending-pin",
       "sha256": null,
       "files": [],
-      "note": "Pin after Polygraph scoring of the abliterated 9B."
+      "note": "Pin after Polygraph scoring of the abliterated 9B. Use tools/pithos-offline-pin.sh --model baseline_llm_abliterated_9b --file <gguf>."
+    },
+    {
+      "id": "melos_acestep_15",
+      "role": "Melos ACE-Step 1.5 turbo engine weights",
+      "status": "pinned",
+      "sha256": "74745ff704ea49164c3d2d1c99fc0670f3fc635a869f0aec2d1311e6a52d400a",
+      "files": [
+        {
+          "path": "acestep-v15-turbo/config.json",
+          "sha256": "74745ff704ea49164c3d2d1c99fc0670f3fc635a869f0aec2d1311e6a52d400a"
+        },
+        {
+          "path": "acestep-v15-turbo/configuration_acestep_v15.py",
+          "sha256": "b89870c5c7a7ce060eb0bcdbb5ffc86b0b1a324ca325a26be552ea1b42496dc5"
+        },
+        {
+          "path": "acestep-v15-turbo/modeling_acestep_v15_turbo.py",
+          "sha256": "c1ab0dd547124fee7ada449b2b86eae8201dc7d15889932643bbb67e3c982444"
+        },
+        {
+          "path": "acestep-v15-turbo/model.safetensors",
+          "sha256": "3f6e0797fad420a39bd33979eb6e840e30989e34a3794e843d23b60ec6e422d7"
+        },
+        {
+          "path": "acestep-v15-turbo/silence_latent.pt",
+          "sha256": "a778e9dd942f5e8b2c09c55370782d318834432b03dabbcdf70e6ed49ad6358b"
+        },
+        {
+          "path": "config.json",
+          "sha256": "74745ff704ea49164c3d2d1c99fc0670f3fc635a869f0aec2d1311e6a52d400a"
+        }
+      ],
+      "note": "Required Melos engine checkpoint from ACE-Step/Ace-Step1.5. Staged at melos/checkpoints for melos bootstrap --from-media.",
+      "destination": "melos/checkpoints",
+      "required_files": [
+        "acestep-v15-turbo/config.json",
+        "acestep-v15-turbo/configuration_acestep_v15.py",
+        "acestep-v15-turbo/modeling_acestep_v15_turbo.py",
+        "acestep-v15-turbo/model.safetensors",
+        "acestep-v15-turbo/silence_latent.pt",
+        "config.json"
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "ACE-Step/Ace-Step1.5",
+        "base_url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/main"
+      }
+    },
+    {
+      "id": "melos_acestep_vae",
+      "role": "Melos ACE-Step 1.5 VAE",
+      "status": "pinned",
+      "sha256": "14e019904df567f26df750317a70e2bd08f9f8f3c40ff4a24c97d1cd3f20ccd2",
+      "files": [
+        {
+          "path": "vae/config.json",
+          "sha256": "14e019904df567f26df750317a70e2bd08f9f8f3c40ff4a24c97d1cd3f20ccd2"
+        },
+        {
+          "path": "vae/diffusion_pytorch_model.safetensors",
+          "sha256": "da17edb604c40deaf09e9b24974e590d1ca83a374070e5d0884cfa4bed9a99b0"
+        }
+      ],
+      "note": "Required Melos VAE from ACE-Step/Ace-Step1.5.",
+      "destination": "melos/checkpoints",
+      "required_files": [
+        "vae/config.json",
+        "vae/diffusion_pytorch_model.safetensors"
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "ACE-Step/Ace-Step1.5",
+        "base_url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/main"
+      }
+    },
+    {
+      "id": "melos_acestep_lm_1_7b",
+      "role": "Melos ACE-Step 1.5 5Hz language model (1.7B) and tokenizer",
+      "status": "pinned",
+      "sha256": "db08b66a515fb5d6acca0b3492d25bb44e0deda6241fc1113ac0679d40558c48",
+      "files": [
+        {
+          "path": "acestep-5Hz-lm-1.7B/added_tokens.json",
+          "sha256": "db08b66a515fb5d6acca0b3492d25bb44e0deda6241fc1113ac0679d40558c48"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/chat_template.jinja",
+          "sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/config.json",
+          "sha256": "73515ca4bfd86a5b56f28bf680311d1911e159c85d7f7ceb2188e310007c9010"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/merges.txt",
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/model.safetensors",
+          "sha256": "f161689da73e5ecefa28ff780d51c2d92a00f056d021d7933c779ed5c6cd7db8"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/special_tokens_map.json",
+          "sha256": "76e233bfc357b0b03d7b6e6ba8e799244f358552575a7cdadb78d3d19106b298"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/tokenizer.json",
+          "sha256": "35af56c3f5cb3ea2cc578aa28a8937770981d504f183ac5c8c38baf4bbd4af4d"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/tokenizer_config.json",
+          "sha256": "6cd70cdd89425971794f5235562edcc608b0629a6c4686ae51a8b8c8b8ba5e95"
+        },
+        {
+          "path": "acestep-5Hz-lm-1.7B/vocab.json",
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        }
+      ],
+      "note": "Required ACE-Step 1.5 language model and tokenizer files.",
+      "destination": "melos/checkpoints",
+      "required_files": [
+        "acestep-5Hz-lm-1.7B/added_tokens.json",
+        "acestep-5Hz-lm-1.7B/chat_template.jinja",
+        "acestep-5Hz-lm-1.7B/config.json",
+        "acestep-5Hz-lm-1.7B/merges.txt",
+        "acestep-5Hz-lm-1.7B/model.safetensors",
+        "acestep-5Hz-lm-1.7B/special_tokens_map.json",
+        "acestep-5Hz-lm-1.7B/tokenizer.json",
+        "acestep-5Hz-lm-1.7B/tokenizer_config.json",
+        "acestep-5Hz-lm-1.7B/vocab.json"
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "ACE-Step/Ace-Step1.5",
+        "base_url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/main"
+      }
+    },
+    {
+      "id": "melos_acestep_embedding",
+      "role": "Melos ACE-Step 1.5 Qwen3 embedding encoder and tokenizer",
+      "status": "pinned",
+      "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+      "files": [
+        {
+          "path": "Qwen3-Embedding-0.6B/added_tokens.json",
+          "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/chat_template.jinja",
+          "sha256": "87a2728cb8dc9fe424d624542f6060ec05a1d285ebbec578bb078900e33396b5"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/config.json",
+          "sha256": "bb23c1607cfe059a58d8f0196cf1cebb52082b1056b8e358a579da80a5759420"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/merges.txt",
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/model.safetensors",
+          "sha256": "0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/special_tokens_map.json",
+          "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/tokenizer.json",
+          "sha256": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/tokenizer_config.json",
+          "sha256": "443bfa629eb16387a12edbf92a76f6a6f10b2af3b53d87ba1550adfcf45f7fa0"
+        },
+        {
+          "path": "Qwen3-Embedding-0.6B/vocab.json",
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        }
+      ],
+      "note": "Required ACE-Step 1.5 text embedding encoder.",
+      "destination": "melos/checkpoints",
+      "required_files": [
+        "Qwen3-Embedding-0.6B/added_tokens.json",
+        "Qwen3-Embedding-0.6B/chat_template.jinja",
+        "Qwen3-Embedding-0.6B/config.json",
+        "Qwen3-Embedding-0.6B/merges.txt",
+        "Qwen3-Embedding-0.6B/model.safetensors",
+        "Qwen3-Embedding-0.6B/special_tokens_map.json",
+        "Qwen3-Embedding-0.6B/tokenizer.json",
+        "Qwen3-Embedding-0.6B/tokenizer_config.json",
+        "Qwen3-Embedding-0.6B/vocab.json"
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "ACE-Step/Ace-Step1.5",
+        "base_url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/main"
+      }
+    },
+    {
+      "id": "melos_separator_bs_roformer",
+      "role": "Melos BS-RoFormer stem separator (audio-separator default)",
+      "status": "pinned",
+      "sha256": "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa",
+      "files": [
+        {
+          "path": "separator/model_bs_roformer_ep_317_sdr_12.9755.ckpt",
+          "sha256": "5b84f37e8d444c8cb30c79d77f613a41c05868ff9c9ac6c7049c00aefae115aa"
+        }
+      ],
+      "note": "Required for offline melos analyze --separate. Source: UVR public model repo.",
+      "destination": "melos/checkpoints",
+      "required_files": [
+        "separator/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+      ],
+      "tier": "bc250",
+      "sources": {
+        "url": "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+      }
+    },
+    {
+      "id": "melos_whisper_small",
+      "role": "Melos faster-whisper small model for lyric QA",
+      "status": "pinned",
+      "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+      "files": [
+        {
+          "path": "whisper/faster-whisper-small/config.json",
+          "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+        },
+        {
+          "path": "whisper/faster-whisper-small/model.bin",
+          "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+        },
+        {
+          "path": "whisper/faster-whisper-small/tokenizer.json",
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+        },
+        {
+          "path": "whisper/faster-whisper-small/vocabulary.txt",
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+        }
+      ],
+      "note": "Required for offline lyric QA. faster-whisper loads Systran/faster-whisper-small from the local cache when HF_HUB_OFFLINE=1.",
+      "destination": "melos/checkpoints",
+      "required_files": [
+        "whisper/faster-whisper-small/config.json",
+        "whisper/faster-whisper-small/model.bin",
+        "whisper/faster-whisper-small/tokenizer.json",
+        "whisper/faster-whisper-small/vocabulary.txt"
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "Systran/faster-whisper-small",
+        "base_url": "https://huggingface.co/Systran/faster-whisper-small/resolve/main"
+      }
     },
     {
       "id": "opsis_wan22_ti2v_5b",
       "role": "Opsis BC-250 baseline video model (Wan-AI/Wan2.2-TI2V-5B)",
-      "status": "pending-pin",
-      "sha256": null,
-      "files": [],
-      "note": "Pin after hardware-verified Opsis run. Default baseline for 16 GB BC-250 / 128 GB SSD hosts. WanGP ti2v_2_2 is a hybrid text-to-video and image-to-video model, so no 14B T2V fallback is needed on 16 GB boxes. Use WanGP's default INT8 quantization. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "status": "pinned",
+      "sha256": "463076f7625d8c7fc8912011cf5d02db7f0a8ae666e1758cd835e5a8517ef0e0",
+      "files": [
+        {
+          "path": "wan2.2_text2video_5B_quanto_mbf16_int8.safetensors",
+          "sha256": "463076f7625d8c7fc8912011cf5d02db7f0a8ae666e1758cd835e5a8517ef0e0"
+        }
+      ],
+      "note": "Default baseline for 16 GB BC-250 / 128 GB SSD hosts. WanGP ti2v_2_2 INT8 quantization.",
       "destination": "engines/Wan2GP/ckpts",
       "required_files": [
         "wan2.2_text2video_5B_quanto_mbf16_int8.safetensors"
-      ]
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "DeepBeepMeep/Wan2.2",
+        "base_url": "https://huggingface.co/DeepBeepMeep/Wan2.2/resolve/main"
+      }
     },
     {
       "id": "opsis_wan22_umt5_xxl",
       "role": "Shared WanGP umt5-xxl INT8 text encoder and tokenizer",
-      "status": "pending-pin",
-      "sha256": null,
-      "files": [],
-      "note": "Baseline; shared by TI2V-5B and both 14B models. Source: DeepBeepMeep/Wan2.1. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "status": "pinned",
+      "sha256": "5e4961851c78838931990549810ed51c9036081b2ad80bf464c4e2603c5f922c",
+      "files": [
+        {
+          "path": "umt5-xxl/models_t5_umt5-xxl-enc-quanto_int8.safetensors",
+          "sha256": "5e4961851c78838931990549810ed51c9036081b2ad80bf464c4e2603c5f922c"
+        },
+        {
+          "path": "umt5-xxl/special_tokens_map.json",
+          "sha256": "7b8a9f5040adb67b5805abdfd42c1f8d0f3d0e711f10726580eb3789cd0ad61d"
+        },
+        {
+          "path": "umt5-xxl/spiece.model",
+          "sha256": "e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458"
+        },
+        {
+          "path": "umt5-xxl/tokenizer.json",
+          "sha256": "6e197b4d3dbd71da14b4eb255f4fa91c9c1f2068b20a2de2472967ca3d22602b"
+        },
+        {
+          "path": "umt5-xxl/tokenizer_config.json",
+          "sha256": "ed9a3a8b0faa71a70a32847e0435fe036e6e112d4df4edb7bb48a921e344dc05"
+        }
+      ],
+      "note": "Baseline; shared by TI2V-5B and both 14B models. Source: DeepBeepMeep/Wan2.1.",
       "destination": "engines/Wan2GP/ckpts",
       "required_files": [
         "umt5-xxl/models_t5_umt5-xxl-enc-quanto_int8.safetensors",
@@ -108,55 +395,199 @@
         "umt5-xxl/spiece.model",
         "umt5-xxl/tokenizer.json",
         "umt5-xxl/tokenizer_config.json"
-      ]
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "DeepBeepMeep/Wan2.1",
+        "base_url": "https://huggingface.co/DeepBeepMeep/Wan2.1/resolve/main"
+      }
     },
     {
       "id": "opsis_wan22_vae",
       "role": "Wan 2.2 VAE for TI2V-5B",
-      "status": "pending-pin",
-      "sha256": null,
-      "files": [],
-      "note": "Baseline. The pinned WanGP loads Wan2.2_VAE.safetensors from DeepBeepMeep/Wan2.2 (not Wan2.2_VAE.pth). When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "status": "pinned",
+      "sha256": "bb6e5e515ca6af2cb2b7bbf8bfc790b8c306832c34e0a76193507c3739ebf54a",
+      "files": [
+        {
+          "path": "Wan2.2_VAE.safetensors",
+          "sha256": "bb6e5e515ca6af2cb2b7bbf8bfc790b8c306832c34e0a76193507c3739ebf54a"
+        }
+      ],
+      "note": "Baseline. The pinned WanGP loads Wan2.2_VAE.safetensors from DeepBeepMeep/Wan2.2.",
       "destination": "engines/Wan2GP/ckpts",
       "required_files": [
         "Wan2.2_VAE.safetensors"
-      ]
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "DeepBeepMeep/Wan2.2",
+        "base_url": "https://huggingface.co/DeepBeepMeep/Wan2.2/resolve/main"
+      }
+    },
+    {
+      "id": "opsis_qwen_image_keyframes",
+      "role": "Opsis WanGP keyframe stills (Qwen Image 2512 + Edit Plus2 INT8, VAE, VL encoder)",
+      "status": "pinned",
+      "sha256": "d29da5029f2e7031632927b446349e5e4bbc3f92fa6ea3f73bc3841de5ae15f2",
+      "files": [
+        {
+          "path": "qwen_image_2512_20B_quanto_bf16_int8.safetensors",
+          "sha256": "d29da5029f2e7031632927b446349e5e4bbc3f92fa6ea3f73bc3841de5ae15f2"
+        },
+        {
+          "path": "qwen_image_edit_plus2_20B_quanto_bf16_int8.safetensors",
+          "sha256": "67c1642db72ac3906a091807712b6a65a8bd461457fd73009400816c9be96c76"
+        },
+        {
+          "path": "qwen_vae.safetensors",
+          "sha256": "0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/Qwen2.5-VL-7B-Instruct_quanto_bf16_int8.safetensors",
+          "sha256": "18966ca6ba18261ec0465442580ad30510a758ecc0314871a0bbd30032716568"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/chat_template.json",
+          "sha256": "ad60d90252ed0b0705ba14e2d0ad0fec0beac1ea955642b54059b36052d8bc96"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/config.json",
+          "sha256": "081d41bae4c75815afde340b5cee39d9c71febe3fc3146e0366a75a45da0c04b"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/merges.txt",
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/preprocessor_config.json",
+          "sha256": "9ff8a240516e4ef986717597bb2c5fff3e4d4c0951d02b7dee949ceb369b5b03"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/tokenizer_config.json",
+          "sha256": "0a04a9d7d4a62b28482bdfe726c122756de85714fb64166ace92ae75b8f57614"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/video_preprocessor_config.json",
+          "sha256": "d4397fb8765d3fb56db022e5a14ce58dbcc144093c49ea1ab96787fb7951facb"
+        },
+        {
+          "path": "Qwen2.5-VL-7B-Instruct/vocab.json",
+          "sha256": "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"
+        }
+      ],
+      "note": "Required for offline opsis keyframes. Opsis keyframes.py uses qwen_image_2512_20B and qwen_image_edit_plus2_20B from the pinned WanGP. INT8 files fit the 128 GB USB with the BC-250 baseline.",
+      "destination": "engines/Wan2GP/ckpts",
+      "required_files": [
+        "qwen_image_2512_20B_quanto_bf16_int8.safetensors",
+        "qwen_image_edit_plus2_20B_quanto_bf16_int8.safetensors",
+        "qwen_vae.safetensors",
+        "Qwen2.5-VL-7B-Instruct/Qwen2.5-VL-7B-Instruct_quanto_bf16_int8.safetensors",
+        "Qwen2.5-VL-7B-Instruct/chat_template.json",
+        "Qwen2.5-VL-7B-Instruct/config.json",
+        "Qwen2.5-VL-7B-Instruct/merges.txt",
+        "Qwen2.5-VL-7B-Instruct/preprocessor_config.json",
+        "Qwen2.5-VL-7B-Instruct/tokenizer_config.json",
+        "Qwen2.5-VL-7B-Instruct/video_preprocessor_config.json",
+        "Qwen2.5-VL-7B-Instruct/vocab.json"
+      ],
+      "tier": "bc250",
+      "sources": {
+        "repo": "DeepBeepMeep/Qwen_image",
+        "base_url": "https://huggingface.co/DeepBeepMeep/Qwen_image/resolve/main"
+      }
     },
     {
       "id": "opsis_wan22_i2v_14b",
       "role": "Optional Wan 2.2 I2V 14B INT8 (i2v_2_2)",
-      "status": "pending-pin",
-      "sha256": null,
-      "files": [],
-      "note": "Optional 24 GB+ tier, included only with --include-14b-video. Both the i2v_2_2 and t2v_2_2 pairs are required for air-gapped 24 GB hosts because Opsis automatically falls back from i2v_2_2 to t2v_2_2 for shots without an on-disk keyframe or persona portrait. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "status": "pinned",
+      "sha256": "7935658f6d01fc6d888c539aee81be0eca2713f009858e59d62442a864403040",
+      "files": [
+        {
+          "path": "wan2.2_image2video_14B_high_quanto_mbf16_int8.safetensors",
+          "sha256": "7935658f6d01fc6d888c539aee81be0eca2713f009858e59d62442a864403040"
+        },
+        {
+          "path": "wan2.2_image2video_14B_low_quanto_mbf16_int8.safetensors",
+          "sha256": "05aac7cdbae3fb646899ce2bb3ed22926c1163e04cb0d7fa5d279837b61b1c03"
+        }
+      ],
+      "note": "Optional 24 GB+ tier, included only with --include-14b-video. Both the i2v_2_2 and t2v_2_2 pairs are required for air-gapped 24 GB hosts because Opsis automatically falls back from i2v_2_2 to t2v_2_2 for shots without an on-disk keyframe or persona portrait.",
       "destination": "engines/Wan2GP/ckpts",
       "required_files": [
         "wan2.2_image2video_14B_high_quanto_mbf16_int8.safetensors",
         "wan2.2_image2video_14B_low_quanto_mbf16_int8.safetensors"
       ],
-      "optional_group": "14b-video"
+      "tier": "gpu24",
+      "optional_group": "14b-video",
+      "sources": {
+        "repo": "DeepBeepMeep/Wan2.2",
+        "base_url": "https://huggingface.co/DeepBeepMeep/Wan2.2/resolve/main"
+      }
     },
     {
       "id": "opsis_wan22_t2v_14b",
       "role": "Optional Wan 2.2 T2V 14B INT8 (t2v_2_2)",
-      "status": "pending-pin",
-      "sha256": null,
-      "files": [],
-      "note": "Optional 24 GB+ tier, included only with --include-14b-video. Both the i2v_2_2 and t2v_2_2 pairs are required for air-gapped 24 GB hosts because Opsis automatically falls back from i2v_2_2 to t2v_2_2 for shots without an on-disk keyframe or persona portrait. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "status": "pinned",
+      "sha256": "84e863044fe98e8e380a9886e7fc762238c378e55f50b109bf6fd4dce78e3cd8",
+      "files": [
+        {
+          "path": "wan2.2_text2video_14B_high_quanto_mbf16_int8.safetensors",
+          "sha256": "84e863044fe98e8e380a9886e7fc762238c378e55f50b109bf6fd4dce78e3cd8"
+        },
+        {
+          "path": "wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors",
+          "sha256": "e2ab10059d3d2194db68c862858bf1f22b9347ca3ce0c1663ebcfa66c517d34c"
+        }
+      ],
+      "note": "Optional 24 GB+ tier, included only with --include-14b-video. Both the i2v_2_2 and t2v_2_2 pairs are required for air-gapped 24 GB hosts because Opsis automatically falls back from i2v_2_2 to t2v_2_2 for shots without an on-disk keyframe or persona portrait.",
       "destination": "engines/Wan2GP/ckpts",
       "required_files": [
         "wan2.2_text2video_14B_high_quanto_mbf16_int8.safetensors",
         "wan2.2_text2video_14B_low_quanto_mbf16_int8.safetensors"
       ],
-      "optional_group": "14b-video"
+      "tier": "gpu24",
+      "optional_group": "14b-video",
+      "sources": {
+        "repo": "DeepBeepMeep/Wan2.2",
+        "base_url": "https://huggingface.co/DeepBeepMeep/Wan2.2/resolve/main"
+      }
     },
     {
       "id": "opsis_wan22_14b_support",
       "role": "Optional Wan 2.2 14B VAE and image encoder support files",
-      "status": "pending-pin",
-      "sha256": null,
-      "files": [],
-      "note": "Required with the optional 14B tier. The pinned WanGP requests these files for both i2v_2_2 and t2v_2_2; the 14B models use the Wan 2.1 VAE, not the TI2V-5B Wan 2.2 VAE. Source: DeepBeepMeep/Wan2.1. s2v_2_2 lip-sync and optional LoRAs are separate and are not part of this tier. When pinning, set status to pinned, add every required_files path to files[] with its verified SHA-256, and set the model sha256 (for a single file, that file's SHA-256).",
+      "status": "pinned",
+      "sha256": "3ce0c02b9470532e7f63f3e2f8e83b0681fdeaa432e969c412482d2b3b78267b",
+      "files": [
+        {
+          "path": "Wan2.1_VAE.safetensors",
+          "sha256": "3ce0c02b9470532e7f63f3e2f8e83b0681fdeaa432e969c412482d2b3b78267b"
+        },
+        {
+          "path": "Wan2.1_VAE_upscale2x_imageonly_real_v1.safetensors",
+          "sha256": "2413554bbec24215185662d009893cf4666b8e777efece2d895e03e1a6b63e06"
+        },
+        {
+          "path": "xlm-roberta-large/models_clip_open-clip-xlm-roberta-large-vit-huge-14-bf16.safetensors",
+          "sha256": "742b68fe1cade9e54863aee12aed5390a994269957bd0638799b141cbc236ad8"
+        },
+        {
+          "path": "xlm-roberta-large/sentencepiece.bpe.model",
+          "sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"
+        },
+        {
+          "path": "xlm-roberta-large/special_tokens_map.json",
+          "sha256": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f"
+        },
+        {
+          "path": "xlm-roberta-large/tokenizer.json",
+          "sha256": "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626"
+        },
+        {
+          "path": "xlm-roberta-large/tokenizer_config.json",
+          "sha256": "efb5c0d09722e5fe59a462cd2a9976ee216d55b037597d997cd3fe833216da15"
+        }
+      ],
+      "note": "Required with the optional 14B tier. The pinned WanGP requests these files for both i2v_2_2 and t2v_2_2; the 14B models use the Wan 2.1 VAE, not the TI2V-5B Wan 2.2 VAE. Source: DeepBeepMeep/Wan2.1. s2v_2_2 lip-sync and optional LoRAs are separate and are not part of this tier.",
       "destination": "engines/Wan2GP/ckpts",
       "required_files": [
         "Wan2.1_VAE.safetensors",
@@ -167,15 +598,12 @@
         "xlm-roberta-large/tokenizer.json",
         "xlm-roberta-large/tokenizer_config.json"
       ],
-      "optional_group": "14b-video"
-    },
-    {
-      "id": "melos_acestep_15",
-      "role": "Melos music model checkpoints (ACE-Step 1.5)",
-      "status": "pending-pin",
-      "sha256": null,
-      "files": [],
-      "note": "Optional music pack; pin when selected."
+      "tier": "gpu24",
+      "optional_group": "14b-video",
+      "sources": {
+        "repo": "DeepBeepMeep/Wan2.1",
+        "base_url": "https://huggingface.co/DeepBeepMeep/Wan2.1/resolve/main"
+      }
     }
   ],
   "base_iso": {
@@ -183,10 +611,15 @@
     "status": "pending-pin",
     "sha256": null,
     "filename": null,
-    "note": "Override at build time with --base-iso <path> --base-iso-sha256 <hex>."
+    "note": "Override at build time with --base-iso <path> --base-iso-sha256 <hex>, or pin with tools/pithos-offline-pin.sh --iso <path>."
   },
   "runtime_env": {
     "HF_HUB_OFFLINE": "1",
     "TRANSFORMERS_OFFLINE": "1"
+  },
+  "usb_budget": {
+    "usb_gb": 128,
+    "usable_gb_est": 119,
+    "notes": "Decimal GB estimates. Default 128 GB BC-250 tier includes Melos + Opsis TI2V-5B + keyframe INT8 weights. The optional 14B video tier does not fit on the same 128 GB stick together with keyframes."
   }
 }

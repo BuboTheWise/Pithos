@@ -298,7 +298,8 @@ for m in models:
         fail("model %s: unknown optional_group %r" % (m["id"], group))
     destination = m.get("destination")
     required = m.get("required_files", [])
-    if destination is not None and destination != "engines/Wan2GP/ckpts":
+    allowed_dest = ("engines/Wan2GP/ckpts", "melos/checkpoints")
+    if destination is not None and destination not in allowed_dest:
         fail("model %s: unsupported destination %r" % (m["id"], destination))
     if not isinstance(required, list) or any(not safe_rel(p) for p in required) or len(set(required)) != len(required):
         fail("model %s: required_files must be unique safe relative paths" % m["id"])
@@ -316,9 +317,10 @@ for m in models:
             fail("model %s: pinned files must match required_files exactly; missing: %s" % (
                 m["id"], ", ".join(sorted(set(required) - set(paths))) or "(none; unexpected or duplicate files)"))
         for cp in required:
-            if cp in wan_paths:
-                fail("duplicate Wan2GP checkpoint path %s" % cp)
-            wan_paths.add(cp)
+            key = destination + "/" + cp
+            if key in wan_paths:
+                fail("duplicate checkpoint path %s" % key)
+            wan_paths.add(key)
     elif required:
         fail("model %s: required_files needs a destination" % m["id"])
 
@@ -372,8 +374,8 @@ while IFS=$'\t' read -r kind a b c d e f; do
     iso) if [ "$b" = yes ]; then echo "  - include base ISO $BASE_ISO (sha256 $b)"; else echo "  - no base ISO supplied (slot: $b)"; fi ;;
   esac
 done < "$PLAN"
-echo "  - copy tools/pithos-offline-verify.sh and offline/image.lock into the payload root"
-echo "  - add offline/opsis-offline and offline/opsis-offline.env (HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1)"
+echo "  - copy tools/pithos-offline-verify.sh, tools/pithos-offline-bootstrap.sh and offline/image.lock into the payload root"
+echo "  - add offline/opsis-offline, offline/melos-offline and offline env files (HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1)"
 echo "  - run OPSEC/sterility scan (private keys, machine-id, .env, Wi-Fi PSKs, host home paths, host identifiers)"
 echo "  - write manifest.json (sha256 of every payload file) and sign it with $SIGN_METHOD as '$SIGNER_ID'"
 
@@ -488,6 +490,10 @@ done < "$PLAN"
 
 cp "$SCRIPT_DIR/pithos-offline-verify.sh" "$PAYLOAD/pithos-offline-verify.sh"
 chmod 755 "$PAYLOAD/pithos-offline-verify.sh"
+if [ -f "$SCRIPT_DIR/pithos-offline-bootstrap.sh" ]; then
+  cp "$SCRIPT_DIR/pithos-offline-bootstrap.sh" "$PAYLOAD/pithos-offline-bootstrap.sh"
+  chmod 755 "$PAYLOAD/pithos-offline-bootstrap.sh"
+fi
 mkdir -p "$PAYLOAD/offline"
 cp "$LOCK_ABS" "$PAYLOAD/offline/image.lock"
 
@@ -534,6 +540,13 @@ cat > "$PAYLOAD/offline/opsis-offline.env" <<'ENV'
 # Source before starting Opsis on an air-gapped host.
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
+export HF_DATASETS_OFFLINE=1
+ENV
+cat > "$PAYLOAD/offline/melos-offline.env" <<'ENV'
+# Source before starting Melos on an air-gapped host.
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+export HF_DATASETS_OFFLINE=1
 ENV
 cat > "$PAYLOAD/offline/opsis-offline" <<'WRAPPER'
 #!/usr/bin/env bash
@@ -541,10 +554,22 @@ cat > "$PAYLOAD/offline/opsis-offline" <<'WRAPPER'
 set -euo pipefail
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
+export HF_DATASETS_OFFLINE=1
 command -v opsis >/dev/null 2>&1 || { echo "opsis-offline: ERROR: opsis is not installed" >&2; exit 1; }
 exec opsis "$@"
 WRAPPER
 chmod 755 "$PAYLOAD/offline/opsis-offline"
+cat > "$PAYLOAD/offline/melos-offline" <<'WRAPPER'
+#!/usr/bin/env bash
+# Run Melos without downloading missing checkpoints.
+set -euo pipefail
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+export HF_DATASETS_OFFLINE=1
+command -v melos >/dev/null 2>&1 || { echo "melos-offline: ERROR: melos is not installed" >&2; exit 1; }
+exec melos "$@"
+WRAPPER
+chmod 755 "$PAYLOAD/offline/melos-offline"
 
 # ---------------------------------------------------------------- base ISO
 ISO_STATUS="not-included"; ISO_SHA="-"; ISO_NAME="-"

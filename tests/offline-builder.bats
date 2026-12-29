@@ -469,12 +469,12 @@ with open(lock_path, "w") as f:
 PY
 }
 
-@test "committed lock pins Opsis 15ccf00 and accounts for baseline and optional Wan2GP checkpoints" {
+@test "committed lock pins Opsis 0d7ed09 and accounts for baseline and optional Wan2GP checkpoints" {
   python3 - "$REPO/offline/image.lock" <<'PY'
 import json, sys
 lock = json.load(open(sys.argv[1]))
 repos = {r["name"]: r for r in lock["repos"]}
-assert repos["Opsis"]["commit"] == "15ccf00759bdf2f40fc3520ba6c9d100c8db4bd3"
+assert repos["Opsis"]["commit"] == "0d7ed0992be08b282a5c06b73b8dad177a46dbdb"
 models = {m["id"]: m for m in lock["models"]}
 baseline = {
  "opsis_wan22_ti2v_5b": {"wan2.2_text2video_5B_quanto_mbf16_int8.safetensors"},

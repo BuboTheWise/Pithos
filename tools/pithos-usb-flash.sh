@@ -80,7 +80,13 @@ if [ -n "$TARGET_USB" ]; then
   [ -n "$USB_MOUNT" ] || die "no mounted PITHOS-PAYLOAD for --target-usb $TARGET_USB"
   PAYLOAD="${PAYLOAD:-$(pithos_usb_image_dir "$USB_MOUNT")}"
   if [ -z "$ISO" ]; then
-    ISO="$(find "$USB_MOUNT/cache/iso" -maxdepth 1 -type f ! -name '*.part' | head -n1 || true)"
+    ISO="$(find "$USB_MOUNT/cache/iso" -maxdepth 1 -type f -name 'pithos-offline-*.iso' ! -name '*.part' | sort | tail -n1 || true)"
+  fi
+  if [ -z "$ISO" ]; then
+    ISO="$(find "$USB_MOUNT/cache/iso" -maxdepth 1 -type f ! -name '*.part' ! -name '*.sha256' | head -n1 || true)"
+  fi
+  if [ -z "$ISO_SHA" ] && [ -n "$ISO" ] && [ -f "$ISO.sha256" ]; then
+    ISO_SHA="$(awk '{print $1}' "$ISO.sha256")"
   fi
   if [ -z "$ISO_SHA" ] && [ -f "$PAYLOAD/offline/image.lock" ]; then
     ISO_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("base_iso",{}).get("sha256") or "")' "$PAYLOAD/offline/image.lock")"

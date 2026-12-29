@@ -24,6 +24,12 @@ Which cables to use depends on the ports of the laptop or board and of the monit
 
 The plate is the same in every mode: the keyboard slot, ports, fans and inlet do not change.
 
+## What changed in v0.13
+
+- Split sets no longer use keys, pockets, or pin holes. Every joint is a flush butt joint, glued.
+- Cuts stay in plain plate. The 180 mm set is 6 pieces. The left finger needs a second cut, and that cut is 8.15 mm from the nearest port because no gap on that finger is wide enough for 10 mm on both sides.
+- Glue for split sets: Gorilla Super Glue Gel, 15 g, [Amazon B00CJ5EO2E](https://www.amazon.com/dp/B00CJ5EO2E). See the BOM.
+
 ## What changed in v0.12
 
 - **Split prints for smaller beds.** The one-piece STL is unchanged. Two extra print sets come from the same source:
@@ -106,13 +112,12 @@ The plate is the same in every mode: the keyboard slot, ports, fans and inlet do
 | File | What it is |
 |---|---|
 | [`lip-plate.scad`](lip-plate.scad) | Parametric OpenSCAD source. All dimensions are named parameters at the top. |
-| [`lip-plate-split.scad`](lip-plate-split.scad) | Split, quarter, key, and assembly geometry. Included by `lip-plate.scad`. Unused by the one-piece `view="3d"` export. |
+| [`lip-plate-split.scad`](lip-plate-split.scad) | Split, quarter, and 180 mm geometry. Included by `lip-plate.scad`. Unused by the one-piece `view="3d"` export. |
 | [`export/lip-plate.stl`](export/lip-plate.stl) | The slab with the rear pockets (keystone relief and nut traps). For printing. |
 | [`export/lip-plate-split-left.stl`](export/lip-plate-split-left.stl), [`-right.stl`](export/lip-plate-split-right.stl) | Two-piece print. Cut at `split_x` through the front strip. |
 | [`export/lip-plate-quarter-1.stl`](export/lip-plate-quarter-1.stl) … [`quarter-4.stl`](export/lip-plate-quarter-4.stl) | Four-piece print. 1 front-left, 2 front-right, 3 left finger (ports and switch), 4 right finger (fans and C14). |
-| [`export/lip-plate-key-front.stl`](export/lip-plate-key-front.stl), [`lip-plate-key-finger.stl`](export/lip-plate-key-finger.stl) | Bowtie keys. Print one front key, and four finger keys for the quartered plate. |
-| [`export/lip-plate-s180-1.stl`](export/lip-plate-s180-1.stl) … [`s180-7.stl`](export/lip-plate-s180-7.stl) | 180 mm set. Seven pieces, each at most 170 x 170 mm. The same files are grouped in [`stl/180mm/`](stl/180mm/). |
-| [`stl/180mm/`](stl/180mm/), [`stl/256mm/`](stl/256mm/), [`stl/300mm/`](stl/300mm/), [`stl/one-piece/`](stl/one-piece/) | Bed-size folders. Each folder has the pieces and keys for that choice. |
+| [`export/lip-plate-s180-1.stl`](export/lip-plate-s180-1.stl) … [`s180-6.stl`](export/lip-plate-s180-6.stl) | 180 mm set. Six pieces, each at most 170 x 170 mm. The same files are grouped in [`stl/180mm/`](stl/180mm/). |
+| [`stl/180mm/`](stl/180mm/), [`stl/256mm/`](stl/256mm/), [`stl/300mm/`](stl/300mm/), [`stl/one-piece/`](stl/one-piece/) | Bed-size folders. Each folder has the pieces for that choice. |
 | [`export/preview-split-*.png`](export/preview-split-left.png), [`export/preview-quarter-*.png`](export/preview-quarter-1.png) | Split halves, quarters, and assembled joints. |
 | [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | **Single-layer through-cut profile**, 1:1 in mm: outline, U-notch, merged opening, ports, screw holes, switch, fans, C14 inlet. 19 closed contours, no islands. For laser, CNC, waterjet, or a paper template. |
 | [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets (keystone relief and nut traps), 1:1 in mm. Only for printing or a two-layer stack. |
@@ -120,7 +125,7 @@ The plate is the same in every mode: the keyboard slot, ports, fans and inlet do
 | [`export/preview.png`](export/preview.png) | Labelled top view. |
 | [`preview.py`](preview.py), [`preview_split.py`](preview_split.py), [`build.sh`](build.sh), [`Makefile`](Makefile) | `build.sh` (or `make`) rebuilds everything in `export/`. `preview.py` draws the one-piece preview. `preview_split.py` renders the split PNGs. |
 | [`verify.py`](verify.py) | Run by `build.sh`: checks that the cut SVG has both fan openings and all eight fan screw holes, that the keyboard slot exists with the right size and position, , that the slot and the access hole are one merged opening, that the 8 mm front strip is intact along the whole slot, and that the plate is one connected piece at the expected positions. |
-| [`verify_split.py`](verify_split.py) | Run by `build.sh`: checks that every print STL is watertight, matches the documented bounding box, and reports fit on 120 / 180 / 220 / 256 / 300 mm beds. |
+| [`verify_split.py`](verify_split.py) | Run by `build.sh`: checks that every print STL is watertight, that each 180 mm piece fits 170 x 170 mm, and that each cut stays at least 10 mm from a hole unless the shape forces a closer cut. |
 | [`render-3d.scad`](render-3d.scad) | Render helper only (not an export): adds red FAN 1 / FAN 2 rings and labels and a green keyboard-slot outline and label for the 3D picture. |
 | [`export/render-3d-v11.png`](export/render-3d-v11.png) | Labelled 3D view with FAN 1 / FAN 2 rings, keyboard-slot outline, and C14 inlet. |
 
@@ -234,7 +239,7 @@ Nothing overlaps. The tight spots, so you can decide:
 | Access hole (merged) | `access_hole`, `merge_access_riser`, `access_w`, `access_y`, `access_r` (`access_d` only when not merged) | true, true, 240, **28**, 8 |
 | Keyboard storage slot | `kb_slot_enable`, `kb_slot_w`, `kb_slot_l`, `kb_slot_x`, `kb_slot_y`, `kb_slot_r` | true, 12.7, 298.45, `plate_w / 2` (219.075, the slot centre), `kb_front_strip + kb_slot_w / 2` = 14.35 (the slot centre, derived; a number overrides), 2 |
 | Slot front strip and merge (v0.10) | `kb_front_strip`, `kb_merge_web` | 8, true. `kb_merge_web = false` keeps the web and uses `access_y` (28) |
-| Split prints (v0.12) | `split_x`, `split_y`, `print_tol`, `pin_d`, `key_front_*`, `key_finger_*`, `finger_key_inset`, `finger_key_pitch` | `plate_w/2`, `open_y-10`, 0.20, 1.75, front key 3.0 / 5.2 / 3.2, finger key 8 / 13 / 6, 12, 22 |
+| Split prints (v0.13) | `split_x`, `split_y_left`, `split_y_right`, `s180_x1`, `s180_x2`, `s180_y_left_high`, `joint_gap` | `plate_w/2`, 112.5, 130.5, `plate_w/3`, `2*plate_w/3`, 191.25, 0 |
 
 Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1 is at (`fan_x`, `fan_y0`) and fan #2 at (`fan2_x`, `fan2_y`); override `fan2_y` with a number to move it. The script prints a warning if a fan opening is within `min_web` of the plate edges, the other fan, the C14 inlet or the case corner arc, if a fan crosses the notch floor, or if a frame corner would hit the arc.
 
@@ -403,33 +408,22 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
   - **Two halves** if the bed is at least 300 x 220 mm. Each half is 219.075 x 295.275 mm. A 256 mm bed is still too short in Y.
   - **Four quarters** if the bed is 220 x 220 mm or 256 x 256 mm. Prefer 256 mm: the front quarters are 219.075 mm wide, so a 220 mm bed has under 1 mm spare and no room for a brim. A 180 mm bed (Prusa Mini, A1 mini) and a 120 mm bed cannot print these quarters.
 - **Size of the one-piece plate:** 438 x 295 mm, which **does not fit a 350 mm bed**.
-- **Orientation:** flat, **upside down** (the top face on the bed). The keystone ledges become the first layers, and the rear pockets and nut traps open upward, so nothing needs supports or bridging. Print the keys flat as well. Pin holes and bowtie pockets go right through, so they need no supports.
+- **Orientation:** flat, **upside down** (the top face on the bed). The keystone ledges become the first layers, and the rear pockets and nut traps open upward, so nothing needs supports or bridging.
 - **Settings:** 0.2 mm layers, 4 walls, 15 to 25% infill (at 3.175 mm thick the plate is nearly all walls). Use a brim on beds that have room, and print in an enclosure for ASA. A flat 440 mm part warps. Turn on elephant-foot compensation (about 0.1 to 0.2 mm) so the first layer does not grow past the lip. On a 220 mm bed, skip the brim for the front quarters.
-- **Fit:** printers run 0.2 to 0.4 mm large on holes. `cut_clr` (0.1) is the extra clearance for every opening. `print_tol` (0.20) is the extra clearance on the split-joint pockets and pin holes. Adjust both after the first test piece. Relief pockets and nut traps stay on (`keystone_relief`, `nut_traps`).
+- **Fit:** printers run 0.2 to 0.4 mm large on holes. `cut_clr` (0.1) is the extra clearance for every opening. Split joints meet flush (`joint_gap` = 0). Relief pockets and nut traps stay on (`keystone_relief`, `nut_traps`).
 - Optional keyboard rails: `kb_rails = true`.
 
 ### Split-plate assembly
 
-Pins are short lengths of 1.75 mm filament. Glue is thin CA or epoxy. Dry-fit before any glue.
+Use [Gorilla Super Glue Gel, 15 g](https://www.amazon.com/dp/B00CJ5EO2E). One tube is enough. That glue is only for split print sets. A 2-part epoxy is an optional stronger, gap-filling alternative. Do not use original foaming Gorilla Glue. It expands and can push a thin joint out of flat.
 
-**Two halves**
+1. Lightly sand the mating edges.
+2. Dry-fit the pieces on a flat surface.
+3. Glue the edges. Do the wider finger joints first, then the front strip.
+4. Clamp or tape until the glue sets. Keep the plate flat.
+5. Check that the assembled plate is still 438.15 x 295.275 mm and still drops into the case lip.
 
-1. Print `lip-plate-split-left.stl`, `lip-plate-split-right.stl`, and one `lip-plate-key-front.stl`.
-2. Deburr the cut faces. Set both halves on a flat sheet, front strips touching.
-3. Drop the front key into the bowtie pocket from the top. It should sit flush. If it binds, sand the key, or raise `print_tol` and reprint the key.
-4. Push a filament pin through each key hole. The pins should pass through the key and the plate.
-5. Lift the joint, wick CA or epoxy into the seam and the key, reassemble, and clamp until cured. Keep glue off the top face that meets the lid.
-6. Check that the assembled plate is still 438.15 x 295.275 mm and still drops into the case lip.
-
-**Four quarters**
-
-1. Print quarters 1 to 4, one front key, and four finger keys.
-2. Join quarter 1 to quarter 3 with two finger keys and four pins. Repeat with quarters 2 and 4. These joints are the wider ones; do them first.
-3. Join the two L-shaped halves at the front strip with the front key, same as the two-half procedure.
-4. Glue only after every key and pin dry-fits. Cure with the plate flat.
-5. The assembled outline, ports, fans, C14 hole, and keyboard opening match the one-piece plate.
-
-A splice plate under the front strip is optional and usually a poor fit: that strip sits on the case lip, so anything glued under it can stop the plate seating. Prefer the bowtie, the pins, and glue. After assembly, the 8 mm front strip is still the weak span; a metal brace under the front edge helps if it clears the lip.
+The front strip is only 8 mm wide, so that joint has a short glue face. Keep it flat while the glue sets.
 
 ### Laser or CNC cut (wood, acrylic, aluminum, steel)
 

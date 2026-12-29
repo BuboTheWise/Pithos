@@ -4,15 +4,14 @@ This is the default set. Use it on a 180 mm bed or any larger bed.
 
 ## What to print
 
-- `lip-plate-s180-1.stl` front left
-- `lip-plate-s180-2.stl` front middle strip
-- `lip-plate-s180-3.stl` front right
-- `lip-plate-s180-4.stl` left finger, lower, with the power button
-- `lip-plate-s180-5.stl` left finger, upper, with the ports
-- `lip-plate-s180-6.stl` right finger, lower
-- `lip-plate-s180-7.stl` right finger, upper, with the fans and the power inlet
-- `lip-plate-key-front.stl` print 2
-- `lip-plate-key-finger.stl` print 8
+- `lip-plate-s180-1.stl` left front, including the front strip up to the first cut
+- `lip-plate-s180-2.stl` middle of the front strip
+- `lip-plate-s180-3.stl` right front, including the front strip
+- `lip-plate-s180-4.stl` left finger, lower, with the power button and the two USB 2.0 ports
+- `lip-plate-s180-5.stl` left finger, upper, with the other ports
+- `lip-plate-s180-6.stl` right finger, with the fans and the power inlet
+
+No keys. The joints are flat edges that you glue.
 
 ## Print settings
 
@@ -23,14 +22,12 @@ This is the default set. Use it on a 180 mm bed or any larger bed.
 - Elephant-foot compensation about 0.1 to 0.2 mm
 - Skip the brim if a piece is close to the edge of the bed
 
-## Assembly order
+## Assembly
 
-1. Dry-fit every piece on a flat table. Do not glue yet.
-2. Join piece 4 to piece 5 with two larger keys and filament pins.
-3. Join piece 6 to piece 7 the same way.
-4. Join piece 1 to piece 4, and piece 3 to piece 7.
-5. Join piece 1 to piece 2, and piece 2 to piece 3, with the small keys.
-6. When every key sits flush, glue the joints with thin CA or epoxy. Keep glue off the top face.
-7. Check the finished plate is still flat and still drops into the case lip.
+Glue: [Gorilla Super Glue Gel, 15 g](https://www.amazon.com/dp/B00CJ5EO2E). One tube is enough. This glue is only for split print sets. A 2-part epoxy is an optional stronger, gap-filling alternative. Do not use original foaming Gorilla Glue. It expands and can push a thin joint out of flat.
 
-Pins are short lengths of 1.75 mm filament.
+1. Lightly sand the mating edges.
+2. Dry-fit every piece on a flat surface. Do not glue yet.
+3. Glue the edges. Start with the finger joints, then the front-strip joints.
+4. Keep the plate flat. Clamp or tape the joints until the glue sets.
+5. Check that the finished plate is still flat and still drops into the case lip.

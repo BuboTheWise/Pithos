@@ -2,7 +2,7 @@
 """Check every STL under hardware/ for manifold meshes and a 180 mm print set.
 
 A model is a directory under hardware/ that contains at least one STL.
-The 180 mm set is every STL whose name contains '-s180-', plus keys in
+The 180 mm set is every STL whose name contains '-s180-'. Keys are not required.
 stl/180mm/. If a model has no s180 files, every STL in that model must
 already fit 170 x 170 mm.
 

@@ -13,15 +13,12 @@ SETS = {
     "300mm": [
         "lip-plate-split-left.stl",
         "lip-plate-split-right.stl",
-        "lip-plate-key-front.stl",
     ],
     "256mm": [
         "lip-plate-quarter-1.stl",
         "lip-plate-quarter-2.stl",
         "lip-plate-quarter-3.stl",
         "lip-plate-quarter-4.stl",
-        "lip-plate-key-front.stl",
-        "lip-plate-key-finger.stl",
     ],
     "180mm": [
         "lip-plate-s180-1.stl",
@@ -30,9 +27,6 @@ SETS = {
         "lip-plate-s180-4.stl",
         "lip-plate-s180-5.stl",
         "lip-plate-s180-6.stl",
-        "lip-plate-s180-7.stl",
-        "lip-plate-key-front.stl",
-        "lip-plate-key-finger.stl",
     ],
 }
 

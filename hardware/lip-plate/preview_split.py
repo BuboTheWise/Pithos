@@ -36,20 +36,20 @@ def main():
     shots = [
         ("preview-split-left.png", "split-left", "110,147,0,55,0,25,520"),
         ("preview-split-right.png", "split-right", "328,147,0,55,0,25,520"),
-        ("preview-split-assembled.png", "assembled-split", "219,147,0,55,0,25,780"),
-        ("preview-split-joint.png", "assembled-split", "219,4,1.6,50,0,20,70"),
+        ("preview-split-assembled.png", "assembled-split", "219,147,0,62,0,28,980", "1400,1000"),
         ("preview-quarter-1.png", "quarter-1", "110,54,0,55,0,25,380"),
         ("preview-quarter-2.png", "quarter-2", "328,54,0,55,0,25,380"),
         ("preview-quarter-3.png", "quarter-3", "40,200,0,55,0,25,360"),
         ("preview-quarter-4.png", "quarter-4", "398,200,0,55,0,25,360"),
-        ("preview-quarter-assembled.png", "assembled-quarter", "219,147,0,55,0,25,780"),
-        ("preview-quarter-joint.png", "assembled-quarter", "24,107,1.6,50,0,20,90"),
-        ("preview-s180-assembled.png", "assembled-s180", "219,147,0,55,0,25,780"),
-        ("preview-s180-1.png", "s180-1", "73,54,0,55,0,25,280"),
-        ("preview-s180-7.png", "s180-7", "414,210,0,55,0,25,280"),
+        ("preview-quarter-assembled.png", "assembled-quarter", "219,147,0,62,0,28,980", "1400,1000"),
+        ("preview-s180-assembled.png", "assembled-s180", "219,147,0,62,0,28,980", "1400,1000"),
+        ("preview-s180-1.png", "s180-1", "73,56,0,55,0,25,280", "800,800"),
+        ("preview-s180-6.png", "s180-6", "414,210,0,55,0,25,280", "800,900"),
     ]
-    for name, view, camera in shots:
-        run_openscad(EXPORT / name, view, camera)
+    for shot in shots:
+        name, view, camera = shot[0], shot[1], shot[2]
+        size = shot[3] if len(shot) > 3 else "1000,750"
+        run_openscad(EXPORT / name, view, camera, size)
         print("wrote", EXPORT / name)
 
 

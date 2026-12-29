@@ -1,15 +1,15 @@
 # Lip plate, 256 mm printer
 
-Use this set only if your bed is 256 mm or larger. A 220 mm bed can also print these pieces, with almost no spare room. The 180 mm set also works and is the default.
+Use this set only if your bed is 256 mm or larger. The 180 mm set also works and is the default.
 
 ## What to print
 
-- `lip-plate-quarter-1.stl` front left
-- `lip-plate-quarter-2.stl` front right
+- `lip-plate-quarter-1.stl` left front
+- `lip-plate-quarter-2.stl` right front
 - `lip-plate-quarter-3.stl` left finger
 - `lip-plate-quarter-4.stl` right finger
-- `lip-plate-key-front.stl` print 1
-- `lip-plate-key-finger.stl` print 4
+
+No keys. The joints are flat edges that you glue.
 
 ## Print settings
 
@@ -19,10 +19,11 @@ Use this set only if your bed is 256 mm or larger. A 220 mm bed can also print t
 - No supports
 - A brim is fine on a 256 mm bed
 
-## Assembly order
+## Assembly
 
-1. Dry-fit. Do not glue yet.
-2. Join piece 1 to piece 3 with two larger keys and filament pins.
-3. Join piece 2 to piece 4 the same way.
-4. Join the two halves at the front strip with the small key.
-5. Glue only after every key sits flush.
+Glue: [Gorilla Super Glue Gel, 15 g](https://www.amazon.com/dp/B00CJ5EO2E). One tube is enough. This glue is only for split print sets. A 2-part epoxy is an optional stronger, gap-filling alternative. Do not use original foaming Gorilla Glue. It expands and can push a thin joint out of flat.
+
+1. Lightly sand the mating edges.
+2. Dry-fit the four pieces on a flat surface.
+3. Glue the finger joints first, then the front-strip joint.
+4. Clamp or tape until the glue sets. Keep the plate flat.

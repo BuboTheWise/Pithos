@@ -27,10 +27,12 @@ Times and filament weights are estimates. They assume PETG, 0.2 mm layers, and a
 
 | Part | Bed | Pieces | Folder |
 |---|---|---|---|
-| Lip plate | 180 mm (default) | 7 pieces, 2 small keys, 8 larger keys. About 142 g PETG. | [lip-plate/stl/180mm](lip-plate/stl/180mm/) |
-| Lip plate | 256 mm | 4 pieces, 1 small key, 4 larger keys. About 140 g PETG. | [lip-plate/stl/256mm](lip-plate/stl/256mm/) |
-| Lip plate | 300 mm | 2 pieces, 1 small key. About 140 g PETG. | [lip-plate/stl/300mm](lip-plate/stl/300mm/) |
+| Lip plate | 180 mm (default) | 6 pieces. About 140 g PETG. | [lip-plate/stl/180mm](lip-plate/stl/180mm/) |
+| Lip plate | 256 mm | 4 pieces. About 140 g PETG. | [lip-plate/stl/256mm](lip-plate/stl/256mm/) |
+| Lip plate | 300 mm | 2 pieces. About 140 g PETG. | [lip-plate/stl/300mm](lip-plate/stl/300mm/) |
 | Lip plate | about 440 x 300 mm | 1 piece. About 143 g PETG. | [lip-plate/stl/one-piece](lip-plate/stl/one-piece/) |
+
+Split sets are glued. Use [Gorilla Super Glue Gel, 15 g](https://www.amazon.com/dp/B00CJ5EO2E). One tube is enough. That glue is only for split print sets. See the README in the folder you picked.
 
 A zip of each folder is next to the folders, for example [lip-plate/stl/printset-180mm.zip](lip-plate/stl/printset-180mm.zip). CI also keeps those zips as a download.
 

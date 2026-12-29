@@ -23,6 +23,14 @@ json.dump({"images": rows}, open(pins, "w"))
 PY
 }
 
+@test "every compose image resolves to a digest" {
+  run python3 "$HELPER" --compose "$COMPOSE" --all resolve-all
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"mysql:8.0 sha256:"* ]]
+  [[ "$output" == *"redis:7-alpine sha256:"* ]]
+  [[ "$output" == *"amir20/dozzle:v10.0 sha256:"* ]]
+}
+
 @test "docker dry-run lists every enabled compose image and writes nothing" {
   run bash "$TOOL" --target-usb "$T/stick" --dry-run
   [ "$status" -eq 0 ] || { echo "$output"; false; }

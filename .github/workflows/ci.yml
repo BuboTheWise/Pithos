@@ -205,6 +205,10 @@ jobs:
             echo "=== Running Offline Docker Tests ==="
             bats "${{ github.workspace }}/tests/offline-docker.bats" || exit 1
           fi
+          if [ -f "${{ github.workspace }}/tools/pithos_nomad_images.py" ]; then
+            echo "=== Resolving N.O.M.A.D. image digests ==="
+            python3 "${{ github.workspace }}/tools/pithos_nomad_images.py" --compose "${{ github.workspace }}/nomad/compose.yml" --all resolve-all
+          fi
 
       - name: Run acceptance checks
         run: |

@@ -14,6 +14,28 @@ import urllib.request
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
+def all_compose_images(path):
+    """Return every image declared in the compose file, including profiled services."""
+    images = []
+    in_services = False
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.split("#", 1)[0].rstrip()
+            if line.startswith("services:"):
+                in_services = True
+                continue
+            if not in_services:
+                continue
+            if line and not line.startswith(" ") and not line.startswith("\t"):
+                break
+            stripped = line.strip()
+            if stripped.startswith("image:"):
+                image = stripped.split(":", 1)[1].strip().strip("\"'")
+                if image and image not in images:
+                    images.append(image)
+    return images
+
+
 def compose_images(path, profiles=()):
     """Return image refs for services enabled by the given compose profiles.
 
@@ -110,7 +132,8 @@ def resolve_digest(image, platform="linux/amd64"):
         registry = "registry-1.docker.io"
         repo = name if "/" in name else "library/" + name
         token_url = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:%s:pull" % repo
-    token = json.load(urllib.request.urlopen(token_url, timeout=60))["token"]
+    _hdrs, token_body = _get(token_url, {})
+    token = json.loads(token_body)["token"]
     headers = {
         "Authorization": "Bearer " + token,
         "Accept": ", ".join([
@@ -181,20 +204,38 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compose", required=True)
     parser.add_argument("--profile", action="append", default=[])
+    parser.add_argument("--all", action="store_true", help="include profiled compose services")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     resolve = sub.add_parser("resolve")
     resolve.add_argument("image")
+    sub.add_parser("resolve-all")
     check = sub.add_parser("check")
     check.add_argument("--image-dir", required=True)
     args = parser.parse_args(argv)
+    images = all_compose_images(args.compose) if args.all else compose_images(args.compose, args.profile)
     if args.cmd == "list":
-        for image in compose_images(args.compose, args.profile):
+        for image in images:
             print(image)
         return 0
     if args.cmd == "resolve":
         print(resolve_digest(args.image))
         return 0
+    if args.cmd == "resolve-all":
+        failed = 0
+        for image in images:
+            try:
+                digest = resolve_digest(image)
+            except Exception as exc:
+                print("%s UNRESOLVED %s" % (image, exc), file=sys.stderr)
+                failed = 1
+                continue
+            if not DIGEST_RE.match(digest):
+                print("%s UNRESOLVED bad digest" % image, file=sys.stderr)
+                failed = 1
+                continue
+            print("%s %s" % (image, digest))
+        return failed
     return check_stick(args.compose, args.image_dir, args.profile)
 
 

@@ -131,6 +131,11 @@ if [ -n "$TARGET_USB" ] || { [ -z "$OUT_DIR" ] && [ "$HOST_CACHE" -eq 0 ] && [ "
   USB_MOUNT="$(pithos_usb_resolve_target "$TARGET_USB" || true)"
 fi
 if [ -n "$USB_MOUNT" ]; then
+  if [ "$DRY_RUN" -eq 0 ]; then
+    python3 "$SCRIPT_DIR/pithos_nomad_images.py" --compose "$REPO_ROOT/nomad/compose.yml" check \
+      --image-dir "$USB_MOUNT/nomad/images" \
+      || die "USB build needs a digest-pinned archive for every enabled image in nomad/compose.yml"
+  fi
   pithos_usb_set_tmpdir "$USB_MOUNT"
   FROM_LOCAL="${FROM_LOCAL:-$(pithos_usb_cache_dir "$USB_MOUNT")}"
   OUT_DIR="${OUT_DIR:-$(pithos_usb_image_dir "$USB_MOUNT")}"

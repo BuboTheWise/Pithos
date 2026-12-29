@@ -32,6 +32,8 @@ python3 bin/pithos usb budget --json
 python3 bin/pithos usb pin --iso <path> --model-file <gguf> --json
 python3 bin/pithos usb fetch --json
 python3 bin/pithos usb hermes --json
+python3 bin/pithos usb wheelhouse --json
+python3 bin/pithos usb docker --json
 python3 bin/pithos usb build --sign-key /home/<user>/.ssh/pithos-signing --json
 python3 bin/pithos usb verify --pubkey /home/<user>/.ssh/pithos-signing.pub --json
 ```

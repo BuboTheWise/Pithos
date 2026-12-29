@@ -185,6 +185,19 @@ for r in lock["repos"]:
     r["commit"] = subprocess.check_output(["git", "-C", sys.argv[2] + "/" + r["name"], "rev-parse", "HEAD"]).decode().strip()
 json.dump(lock, open(sys.argv[1], "w"), indent=2)
 PY
+  mkdir -p "$T/archives"
+  python3 - "$REPO/tools/pithos_nomad_images.py" "$REPO/nomad/compose.yml" "$T/archives" "$T/pins.json" <<'PY'
+import hashlib, json, os, subprocess, sys
+helper, compose, archives, pins = sys.argv[1:]
+images = subprocess.check_output([sys.executable, helper, "--compose", compose, "list"], text=True).split()
+rows = []
+for image in images:
+    name = image.replace("/", "_").replace(":", "_").replace("@", "_") + ".tar"
+    open(os.path.join(archives, name), "w", encoding="utf-8").write(image + "\n")
+    rows.append({"image": image, "digest": "sha256:" + hashlib.sha256(image.encode()).hexdigest()})
+json.dump({"images": rows}, open(pins, "w"))
+PY
+  bash "$REPO/tools/pithos-offline-docker.sh" --target-usb "$MNT" --from-archives "$T/archives" --pins "$T/pins.json" >/dev/null
   run "$BUILD" --target-usb "$MNT" --lock "$T/image.lock" --pithos-source "$T/pithos" \
     --skip-models --sign-key "$T/keys/community"
   [ "$status" -eq 0 ] || { echo "$output"; false; }

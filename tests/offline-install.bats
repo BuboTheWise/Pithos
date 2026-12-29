@@ -56,6 +56,19 @@ PY
   mkdir -p "$T/wheels" "$T/stick/cache"
   printf 'fixture wheel\n' > "$T/wheels/fixture-1.0-py3-none-any.whl"
   bash "$REPO/tools/pithos-offline-wheelhouse.sh" --target-usb "$T/stick" --from-wheels "$T/wheels" >/dev/null
+  mkdir -p "$T/archives"
+  python3 - "$REPO/tools/pithos_nomad_images.py" "$REPO/nomad/compose.yml" "$T/archives" "$T/pins.json" <<'PY'
+import hashlib, json, os, subprocess, sys
+helper, compose, archives, pins = sys.argv[1:]
+images = subprocess.check_output([sys.executable, helper, "--compose", compose, "list"], text=True).split()
+rows = []
+for image in images:
+    name = image.replace("/", "_").replace(":", "_").replace("@", "_") + ".tar"
+    open(os.path.join(archives, name), "w", encoding="utf-8").write(image + "\n")
+    rows.append({"image": image, "digest": "sha256:" + hashlib.sha256(image.encode()).hexdigest()})
+json.dump({"images": rows}, open(pins, "w"))
+PY
+  bash "$REPO/tools/pithos-offline-docker.sh" --target-usb "$T/stick" --from-archives "$T/archives" --pins "$T/pins.json" >/dev/null
 }
 
 @test "install --offline without --pubkey is refused before any change" {
@@ -89,6 +102,13 @@ PY
   run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"payload verified"* ]]
+}
+
+@test "install --offline refuses a payload with no N.O.M.A.D. image archives" {
+  rm -rf "$T/stick/nomad"
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"N.O.M.A.D. image archives"* ]]
 }
 
 @test "install --offline refuses a payload with no wheelhouse" {

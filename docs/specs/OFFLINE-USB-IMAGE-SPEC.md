@@ -1,6 +1,6 @@
 # Offline USB install image
 
-**Status:** Deferred (M5 — post-bringup). Specification only. Do **not** start this work before core Pithos bringup is proven on real hardware; it must not block Iteration 1 / M1 ([INSTALLER-REQUIREMENTS](../INSTALLER-REQUIREMENTS.md) decision D9: online install is fine for iteration 1). Tracked as [BACKLOG item 16](../BACKLOG.md).
+**Status:** In progress (M5). The direct-to-USB pipeline, the `pithos usb` curses TUI and the fail-closed `pithos install --offline` verify gate are merged; see [OFFLINE-USB-INSTALL.md](../OFFLINE-USB-INSTALL.md). Applying phases 0–8 offline, the local pacman repo, wheelhouses, Docker archives and the custom bootable archiso are not done yet, and booting a BC-250 from the stick is [UNVERIFIED]. Tracked as [BACKLOG item 16](../BACKLOG.md).
 
 **Scope:** one bootable USB drive that installs **CachyOS + Pithos** onto a BC-250 with a blank 128 GB SSD, with zero internet. This document fixes the goals, storage budget, image format, offline Hermes packaging, the `pithos install --offline` contract, the build/sign/host pipeline, and the air-gap acceptance test. Sizes marked **[EST]** are estimates to replace with measured values during M5.
 

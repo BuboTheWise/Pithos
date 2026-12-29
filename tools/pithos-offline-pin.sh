@@ -5,6 +5,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=tools/pithos-usb-common.sh
+. "$SCRIPT_DIR/pithos-usb-common.sh"
 LOCK="$REPO_ROOT/offline/image.lock"
 REFRESH_REPOS=0
 ISO=""
@@ -12,6 +14,7 @@ MODEL=""
 MODEL_FILE=""
 MODEL_DIR=""
 CACHE=""
+TARGET_USB=""
 DRY_RUN=0
 
 die() { echo "pithos-offline-pin: ERROR: $*" >&2; exit 1; }
@@ -25,10 +28,12 @@ Usage:
   tools/pithos-offline-pin.sh --model <id> --file <path> [--lock <path>]
   tools/pithos-offline-pin.sh --model <id> --dir <dir> [--lock <path>]
   tools/pithos-offline-pin.sh --from-cache <cache-dir> [--lock <path>] [--dry-run]
+  tools/pithos-offline-pin.sh --target-usb <mount|device> [--iso <path>] [--model <id> --file <path>]
 
 Pins exact 40-character Git SHAs and SHA-256 digests into offline/image.lock.
 Never writes branch names. --from-cache hashes every required file already
 downloaded under <cache>/models/<id>/ or <cache>/<destination>/.
+--target-usb copies the ISO or GGUF onto the stick cache, then pins from there.
 EOF
 }
 
@@ -43,6 +48,7 @@ while [ $# -gt 0 ]; do
     --file) need_arg "$@"; MODEL_FILE="$2"; shift 2 ;;
     --dir) need_arg "$@"; MODEL_DIR="$2"; shift 2 ;;
     --from-cache) need_arg "$@"; CACHE="$2"; shift 2 ;;
+    --target-usb) need_arg "$@"; TARGET_USB="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
@@ -52,6 +58,34 @@ done
 command -v python3 >/dev/null || die "python3 is required"
 command -v sha256sum >/dev/null || die "sha256sum is required"
 [ -f "$LOCK" ] || die "lockfile not found: $LOCK"
+
+USB_MOUNT=""
+if [ -n "$TARGET_USB" ]; then
+  USB_MOUNT="$(pithos_usb_resolve_target "$TARGET_USB" || true)"
+fi
+if [ -n "$TARGET_USB" ]; then
+  [ -n "$USB_MOUNT" ] || die "no mounted PITHOS-PAYLOAD for --target-usb $TARGET_USB"
+  pithos_usb_set_tmpdir "$USB_MOUNT"
+  CACHE="${CACHE:-$(pithos_usb_cache_dir "$USB_MOUNT")}"
+  mkdir -p "$CACHE/iso" "$CACHE/models"
+  if [ -n "$ISO" ] && [ -f "$ISO" ]; then
+    iso_dest="$CACHE/iso/$(basename "$ISO")"
+    if [ "$(readlink -f "$ISO")" != "$(readlink -f "$iso_dest" 2>/dev/null || true)" ]; then
+      cp "$ISO" "$iso_dest.part"
+      pithos_usb_fsync_rename "$iso_dest.part" "$iso_dest"
+    fi
+    ISO="$iso_dest"
+  fi
+  if [ -n "$MODEL_FILE" ] && [ -f "$MODEL_FILE" ]; then
+    mkdir -p "$CACHE/models/${MODEL:-baseline_llm_abliterated_9b}"
+    model_dest="$CACHE/models/${MODEL:-baseline_llm_abliterated_9b}/$(basename "$MODEL_FILE")"
+    if [ "$(readlink -f "$MODEL_FILE")" != "$(readlink -f "$model_dest" 2>/dev/null || true)" ]; then
+      cp "$MODEL_FILE" "$model_dest.part"
+      pithos_usb_fsync_rename "$model_dest.part" "$model_dest"
+    fi
+    MODEL_FILE="$model_dest"
+  fi
+fi
 
 if [ "$REFRESH_REPOS" -eq 1 ]; then
   command -v git >/dev/null || die "git is required for --refresh-repos"

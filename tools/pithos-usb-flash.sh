@@ -5,6 +5,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=tools/pithos-usb-common.sh
+. "$SCRIPT_DIR/pithos-usb-common.sh"
 VERIFY="$SCRIPT_DIR/pithos-offline-verify.sh"
 
 ISO=""
@@ -15,6 +17,7 @@ SIGN_METHOD="ssh"
 DEVICE=""
 IMAGE_FILE=""
 IMAGE_SIZE_MB=64
+TARGET_USB=""
 YES=0
 DRY_RUN=0
 WORKDIR=""
@@ -32,10 +35,14 @@ Usage:
   tools/pithos-usb-flash.sh --iso <cachy.iso> --iso-sha256 <hex> \
       --payload <signed-payload-dir> --pubkey <key.pub> \
       --image-file <path> [--image-size-mb 64]
+  tools/pithos-usb-flash.sh --target-usb <mount|device> --pubkey <key.pub> --yes
 
 Writes the verified ISO at the start of the target, then a dedicated
 PITHOS-PAYLOAD filesystem image after the ISO. --image-file needs no root
-and is the laptop/CI test path. --dry-run prints the plan and writes nothing.
+and is the laptop/CI test path. --target-usb reads the ISO and signed payload
+from the prepared stick, verifies the ISO SHA-256, writes the ISO into the
+ISO area, then restores the payload partition. --dry-run prints the plan and
+writes nothing.
 
 Safety:
   - refuses the host root/OS disk
@@ -56,12 +63,29 @@ while [ $# -gt 0 ]; do
     --device) need_arg "$@"; DEVICE="$2"; shift 2 ;;
     --image-file) need_arg "$@"; IMAGE_FILE="$2"; shift 2 ;;
     --image-size-mb) need_arg "$@"; IMAGE_SIZE_MB="$2"; shift 2 ;;
+    --target-usb) need_arg "$@"; TARGET_USB="$2"; shift 2 ;;
     --yes) YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
+
+if [ -n "$TARGET_USB" ]; then
+  USB_MOUNT="$(pithos_usb_resolve_target "$TARGET_USB" || true)"
+  [ -n "$USB_MOUNT" ] || die "no mounted PITHOS-PAYLOAD for --target-usb $TARGET_USB"
+  PAYLOAD="${PAYLOAD:-$(pithos_usb_image_dir "$USB_MOUNT")}"
+  if [ -z "$ISO" ]; then
+    ISO="$(find "$USB_MOUNT/cache/iso" -maxdepth 1 -type f ! -name '*.part' | head -n1 || true)"
+  fi
+  if [ -z "$ISO_SHA" ] && [ -f "$PAYLOAD/offline/image.lock" ]; then
+    ISO_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("base_iso",{}).get("sha256") or "")' "$PAYLOAD/offline/image.lock")"
+  fi
+  if [ -z "$DEVICE" ] && [ -f "$USB_MOUNT/.pithos-usb/layout.json" ]; then
+    DEVICE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("device") or "")' "$USB_MOUNT/.pithos-usb/layout.json")"
+    IMAGE_FILE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("image_file") or "")' "$USB_MOUNT/.pithos-usb/layout.json")"
+  fi
+fi
 
 [ -n "$ISO" ] || die "--iso is required"
 [ -n "$ISO_SHA" ] || die "--iso-sha256 is required"
@@ -72,11 +96,14 @@ done
 [ -d "$PAYLOAD" ] || die "payload directory not found: $PAYLOAD"
 [ -f "$PUBKEY" ] || die "public key not found: $PUBKEY"
 [ -x "$VERIFY" ] || [ -f "$VERIFY" ] || die "verifier not found: $VERIFY"
-if [ -n "$DEVICE" ] && [ -n "$IMAGE_FILE" ]; then
+if [ -z "$TARGET_USB" ] && [ -n "$DEVICE" ] && [ -n "$IMAGE_FILE" ]; then
   die "pass either --device or --image-file, not both"
 fi
 if [ -z "$DEVICE" ] && [ -z "$IMAGE_FILE" ]; then
   die "pass --device /dev/sdX or --image-file <path>"
+fi
+if [ -n "$TARGET_USB" ] && [ "$YES" -ne 1 ] && [ "$DRY_RUN" -ne 1 ]; then
+  die "refusing to write the ISO area without --yes"
 fi
 
 "$SCRIPT_DIR/pithos-offline-prereqs.sh" --mode flash >/dev/null || die "missing host tools; run tools/pithos-offline-prereqs.sh --mode flash"
@@ -87,6 +114,77 @@ GOT_ISO="$(sha256sum "$ISO" | cut -d' ' -f1)"
 log "verifying signed payload before any write"
 bash "$VERIFY" --image-dir "$PAYLOAD" --pubkey "$PUBKEY" --sign-method "$SIGN_METHOD" \
   || refuse "payload verification failed; nothing was written"
+
+if [ -n "$TARGET_USB" ]; then
+  USB_MOUNT="$(pithos_usb_resolve_target "$TARGET_USB")"
+  LAYOUT="$USB_MOUNT/.pithos-usb/layout.json"
+  [ -f "$LAYOUT" ] || die "layout.json missing on $USB_MOUNT"
+  ISO_PART="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["iso_part"])' "$LAYOUT")"
+  PAYLOAD_PART="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["payload_part"])' "$LAYOUT")"
+  DEV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["device"])' "$LAYOUT")"
+  START_SEC="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("payload_start_sector") or 0)' "$LAYOUT")"
+  ISO_BYTES="$(stat -c %s "$ISO")"
+  log "ISO $ISO ($ISO_BYTES bytes) -> $ISO_PART then hybrid boot area on $DEV"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    log "dry run: nothing written"
+    exit 0
+  fi
+  if [ "$(id -u)" -ne 0 ]; then
+    exec sudo -n bash "$0" --target-usb "$USB_MOUNT" --iso "$ISO" --iso-sha256 "$ISO_SHA" \
+      --payload "$PAYLOAD" --pubkey "$PUBKEY" --sign-method "$SIGN_METHOD" --yes
+  fi
+  dd if="$ISO" of="$ISO_PART" bs=1M conv=fsync status=none
+  GOT_PART="$(dd if="$ISO_PART" bs=1 count="$ISO_BYTES" status=none | sha256sum | cut -d' ' -f1)"
+  [ "$GOT_PART" = "$ISO_SHA" ] || refuse "ISO area readback SHA-256 mismatch"
+  # Hybrid ISO boot needs the image at the start of the disk. Payload data sits
+  # after payload_start_sector and is left untouched, then the partition is restored.
+  # Tiny CI ISOs stay on the ISO partition. A real CachyOS ISO is written to
+  # the start of the disk so the hybrid image can boot, then the payload
+  # partition is restored at the saved sector.
+  if [ "$START_SEC" -gt 0 ] && [ "$ISO_BYTES" -gt 1048576 ]; then
+    ISO_SECTORS=$(( (ISO_BYTES + 511) / 512 ))
+    if [ "$ISO_SECTORS" -ge "$START_SEC" ]; then
+      refuse "ISO is larger than the prepared ISO area"
+    fi
+    umount "$USB_MOUNT" || true
+    dd if="$ISO" of="$DEV" bs=1M conv=fsync status=none
+    sfdisk "$DEV" >/dev/null <<EOF
+label: gpt
+${DEV##*/}2 : start=${START_SEC}, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=PITHOS-PAYLOAD
+EOF
+    blockdev --rereadpt "$DEV" 2>/dev/null || true
+    partx -u "$DEV" 2>/dev/null || true
+    sleep 1
+    if [ -b "${DEV}p2" ]; then
+      PAYLOAD_PART="${DEV}p2"
+    elif [ -b "${DEV}2" ]; then
+      PAYLOAD_PART="${DEV}2"
+    fi
+    mount "$PAYLOAD_PART" "$USB_MOUNT"
+  fi
+  bash "$VERIFY" --image-dir "$PAYLOAD" --pubkey "$PUBKEY" --sign-method "$SIGN_METHOD" \
+    || refuse "post-flash payload verification failed on $USB_MOUNT"
+  python3 - "$USB_MOUNT/.pithos-usb/state.json" <<'PY'
+import json, os, sys, time
+path = sys.argv[1]
+data = {}
+if os.path.isfile(path):
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        data = {}
+data["flash"] = "done"
+data["updated_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+    f.flush(); os.fsync(f.fileno())
+os.replace(tmp, path)
+PY
+  log "flash complete and verified: $USB_MOUNT"
+  exit 0
+fi
 
 root_disk() {
   local src pk

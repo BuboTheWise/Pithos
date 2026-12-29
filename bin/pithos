@@ -2104,6 +2104,11 @@ def _run_offline_bootstrap(args):
 
 def main():
     """Main entry point."""
+    if len(sys.argv) > 1 and sys.argv[1] == "usb":
+        here = os.path.dirname(os.path.abspath(__file__))
+        sys.path.insert(0, here)
+        import pithos_usb
+        sys.exit(pithos_usb.main(sys.argv[2:]))
     args = parse_args()
 
     if args.subcommand is None:
@@ -2118,6 +2123,7 @@ def main():
             ("peers",       "List Pithos discovery roster (Avahi mDNS)"),
             ("e4",          "Scripted remote Ollama (NOM-5, SYS-7)"),
             ("offline-bootstrap", "Verify and restore a signed offline payload"),
+            ("usb",         "Guided offline USB installer (TUI; steps also run with --json)"),
             ("uninstall",   "Remove what pithos install added"),
         ]:
             print(f"  {name:<12} {desc}", file=sys.stderr)

@@ -40,6 +40,19 @@ PY
   mv "$T/payload" "$T/stick/image"
   printf 'stub package\n' > "$T/stick/repo/fixture.pkg.tar.zst"
   printf 'pithos-offline repo marker\n' > "$T/stick/repo/pithos-offline.db"
+  mkdir -p "$T/hermes-src" "$T/stick/hermes"
+  git init -q "$T/hermes-src"
+  echo hermes > "$T/hermes-src/README.md"
+  git -C "$T/hermes-src" add -A
+  git -C "$T/hermes-src" commit -qm hermes
+  git -C "$T/hermes-src" bundle create "$T/stick/hermes/hermes-agent.bundle" HEAD
+  python3 - "$T/stick/hermes" <<'PY'
+import hashlib, json, os, sys
+folder = sys.argv[1]
+bundle = os.path.join(folder, "hermes-agent.bundle")
+digest = hashlib.sha256(open(bundle, "rb").read()).hexdigest()
+json.dump({"commit": "b0f071ddd9998a78116cf9cadaceb3826ee70388", "sha256": digest}, open(os.path.join(folder, "PIN.json"), "w"))
+PY
 }
 
 @test "install --offline without --pubkey is refused before any change" {
@@ -73,6 +86,13 @@ PY
   run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"payload verified"* ]]
+}
+
+@test "install --offline refuses a payload with no Hermes bundle" {
+  rm -rf "$T/stick/hermes"
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Hermes bundle"* ]]
 }
 
 @test "install --offline refuses a payload with no local pacman repo" {

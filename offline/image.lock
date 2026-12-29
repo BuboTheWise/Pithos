@@ -71,6 +71,13 @@
       "commit": "339dd1d7e6927d17ec4f2ef5838bf043996b3b58",
       "tier": "opsis",
       "bundle_name": "Wan2GP.bundle"
+    },
+    {
+      "name": "hermes-agent",
+      "url": "https://github.com/NousResearch/hermes-agent.git",
+      "commit": "b0f071ddd9998a78116cf9cadaceb3826ee70388",
+      "tier": "companion",
+      "bundle_name": "hermes-agent.bundle"
     }
   ],
   "models": [

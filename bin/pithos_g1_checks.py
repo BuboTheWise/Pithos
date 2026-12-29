@@ -159,6 +159,109 @@ def run_g1_check(args=None):
     return STATE_FAIL if failures else STATE_OK
 
 
+def _offline_bundle_paths():
+    payload = os.environ.get("PITHOS_OFFLINE_PAYLOAD", "").strip()
+    if not payload:
+        return "", ""
+    candidates = [
+        os.path.join(payload, "hermes"),
+        os.path.join(os.path.dirname(payload.rstrip("/")), "hermes"),
+    ]
+    for folder in candidates:
+        pin = os.path.join(folder, "PIN.json")
+        bundle = os.path.join(folder, "hermes-agent.bundle")
+        if os.path.isfile(pin) and os.path.isfile(bundle):
+            return pin, bundle
+    return "", ""
+
+
+def _offline_hermes_apply(user, home, args):
+    """Restore the pinned Hermes bundle. Never curl, never hermes update,
+    and never modify an existing ~/.hermes/hermes-agent checkout."""
+    import hashlib
+    import json
+
+    pin_path, bundle = _offline_bundle_paths()
+    if not pin_path:
+        print("FAIL hermes: offline install needs hermes/PIN.json and hermes-agent.bundle on the stick")
+        return STATE_FAIL
+    pin = json.load(open(pin_path, encoding="utf-8"))
+    commit = pin.get("commit") or ""
+    if len(commit) != 40:
+        print("FAIL hermes: PIN.json commit is not a full SHA")
+        return STATE_FAIL
+    digest = hashlib.sha256()
+    with open(bundle, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != pin.get("sha256"):
+        print("FAIL hermes: hermes-agent.bundle hash does not match PIN.json")
+        return STATE_FAIL
+
+    checkout = os.path.join(home, HERMES_STATE_DIRNAME, "hermes-agent")
+    if os.path.isdir(checkout):
+        print(f"[G1] offline: leaving existing checkout untouched ({checkout})")
+    else:
+        os.makedirs(os.path.dirname(checkout), exist_ok=True)
+        rc, out = _run_as_user(
+            user,
+            "git clone --quiet %s %s && git -C %s checkout --quiet %s"
+            % (shlex.quote(bundle), shlex.quote(checkout), shlex.quote(checkout), shlex.quote(commit)),
+            home,
+        )
+        if rc != 0:
+            print("FAIL hermes: could not restore the pinned bundle")
+            for line in out.splitlines():
+                if line.strip():
+                    print(f"    {line}")
+            return STATE_FAIL
+        print(f"[G1] offline: restored hermes-agent at {commit}")
+
+    _seed_offline_hermes(user, home)
+    print("[G1] verifying HER-1 after apply ...")
+    return run_g1_check(args)
+
+
+def _seed_offline_hermes(user, home):
+    """Write local-Ollama config and the Pithos skill only when they are absent."""
+    state = os.path.join(home, HERMES_STATE_DIRNAME)
+    os.makedirs(state, exist_ok=True)
+    config = os.path.join(state, "config.yaml")
+    if not os.path.exists(config):
+        body = (
+            "model:\n"
+            "  provider: custom\n"
+            "  default: qwen3.5:9b\n"
+            "  base_url: http://127.0.0.1:11434/v1\n"
+            "  context_length: 65536\n"
+            "webapp:\n"
+            "  host: 127.0.0.1\n"
+        )
+        with open(config, "w", encoding="utf-8") as fh:
+            fh.write(body)
+        print("[G1] offline: wrote local Ollama config (no setup wizard)")
+    skill_dir = os.path.join(state, "skills", "pithos")
+    skill = os.path.join(skill_dir, "SKILL.md")
+    if not os.path.exists(skill):
+        os.makedirs(skill_dir, exist_ok=True)
+        src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "skills", "pithos-install", "SKILL.md")
+        if os.path.isfile(src):
+            with open(src, encoding="utf-8") as fh:
+                text = fh.read()
+            with open(skill, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            print("[G1] offline: installed Pithos skill under ~/.hermes/skills/pithos")
+    if os.geteuid() == 0:
+        try:
+            import pwd
+            pw = pwd.getpwnam(user)
+            for path in (config, skill_dir, skill):
+                if os.path.exists(path):
+                    os.chown(path, pw.pw_uid, pw.pw_gid)
+        except (KeyError, PermissionError, OSError):
+            pass
+
+
 def run_g1_apply(args=None):
     """Phase 7: install (when missing) or update Hermes as the target user,
     then re-assert HER-1 so apply cannot claim success without proof."""
@@ -173,6 +276,9 @@ def run_g1_apply(args=None):
         print(f"FAIL hermes: unknown user '{user}' (no passwd entry)")
         return STATE_FAIL
     url = os.environ.get("PITHOS_HERMES_URL", HERMES_INSTALL_URL)
+
+    if os.environ.get("PITHOS_OFFLINE") == "1":
+        return _offline_hermes_apply(user, home, args)
 
     hermes_path = _find_hermes(user, home)
     if hermes_path is None:
@@ -205,6 +311,13 @@ def run_g1_dry_run(args=None):
     if home is None:
         print(f"FAIL hermes: unknown user '{user}' (no passwd entry)")
         return STATE_FAIL
+    if os.environ.get("PITHOS_OFFLINE") == "1":
+        checkout = os.path.join(home, HERMES_STATE_DIRNAME, "hermes-agent")
+        if os.path.isdir(checkout):
+            print(f"OK hermes: offline checkout already present for user '{user}' (left untouched)")
+            return STATE_OK
+        print(f"CHANGE hermes: would restore the pinned Hermes bundle for user '{user}'")
+        return DRY_RUN_WOULD_CHANGE
     url = os.environ.get("PITHOS_HERMES_URL", HERMES_INSTALL_URL)
     if _find_hermes(user, home) is None:
         print(f"CHANGE hermes: would install as user '{user}' "

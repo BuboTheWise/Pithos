@@ -29,6 +29,7 @@ STEPS = (
     "budget",
     "pin",
     "fetch",
+    "hermes",
     "build",
     "verify",
     "status",
@@ -41,9 +42,10 @@ TUI_STEPS = (
     (4, "budget", "Pick the tier and show the budget"),
     (5, "pin", "Pin the ISO and the local 9B GGUF"),
     (6, "fetch", "Download to the stick"),
-    (7, "build", "Build and sign in place"),
-    (8, "verify", "Verify"),
-    (9, "done", "Done"),
+    (7, "hermes", "Pin the Hermes bundle"),
+    (8, "build", "Build and sign in place"),
+    (9, "verify", "Verify"),
+    (10, "done", "Done"),
 )
 
 
@@ -246,6 +248,7 @@ def detect_progress(mount: str) -> dict:
         "budget": bool(st.get("tier")),
         "pin": st.get("pin") in ("done", "pending"),
         "fetch": st.get("fetch") == "done" or (cache and cache.joinpath("models").is_dir() and any(cache.joinpath("models").iterdir()) if cache and cache.joinpath("models").is_dir() else False),
+        "hermes": bool(mount and (Path(mount) / "hermes" / "PIN.json").is_file()),
         "build": bool(image and (image / "manifest.json.sig").is_file()),
         "verify": st.get("verify") == "done",
     }
@@ -467,6 +470,26 @@ def cmd_fetch(args):
         ok,
         (proc.stdout + proc.stderr).strip(),
         "pithos usb fetch",
+        "pithos usb hermes --json",
+        proc.returncode if not ok else EXIT_OK,
+        output=proc.stdout,
+    )
+
+
+def cmd_hermes(args):
+    mount = args.target_usb or find_payload_mount()
+    if not mount:
+        return result("hermes", False, "no mounted PITHOS-PAYLOAD", "pithos usb prepare --device /dev/sdX --yes", "pithos usb hermes --json", EXIT_REFUSED)
+    cmd = ["bash", str(tools() / "pithos-offline-hermes.sh"), "--target-usb", mount]
+    if args.dry_run:
+        cmd.append("--dry-run")
+    proc = run_cmd(cmd, capture=True)
+    ok = proc.returncode == 0
+    return result(
+        "hermes",
+        ok,
+        (proc.stdout + proc.stderr).strip(),
+        "pithos usb hermes",
         "pithos usb build --sign-key <key> --json",
         proc.returncode if not ok else EXIT_OK,
         output=proc.stdout,
@@ -711,6 +734,9 @@ def draw_tui(stdscr):
             elif current == "fetch":
                 payload = cmd_fetch(ns)
                 message = payload["message"].splitlines()[0]
+            elif current == "hermes":
+                payload = cmd_hermes(ns)
+                message = payload["message"].splitlines()[0]
             elif current == "build":
                 curses.echo()
                 stdscr.addstr(row + 1, 0, "Signing key path (not on the stick): ")
@@ -793,6 +819,7 @@ def main(argv=None):
         "budget": cmd_budget,
         "pin": cmd_pin,
         "fetch": cmd_fetch,
+        "hermes": cmd_hermes,
         "build": cmd_build,
         "verify": cmd_verify,
         "status": cmd_status,

@@ -193,6 +193,10 @@ jobs:
             echo "=== Running Offline Repo Tests ==="
             bats "${{ github.workspace }}/tests/offline-repo.bats" || exit 1
           fi
+          if [ -f "${{ github.workspace }}/tests/offline-hermes.bats" ]; then
+            echo "=== Running Offline Hermes Tests ==="
+            bats "${{ github.workspace }}/tests/offline-hermes.bats" || exit 1
+          fi
 
       - name: Run acceptance checks
         run: |

@@ -44,6 +44,9 @@ def main():
         ("preview-quarter-4.png", "quarter-4", "398,200,0,55,0,25,360"),
         ("preview-quarter-assembled.png", "assembled-quarter", "219,147,0,55,0,25,780"),
         ("preview-quarter-joint.png", "assembled-quarter", "24,107,1.6,50,0,20,90"),
+        ("preview-s180-assembled.png", "assembled-s180", "219,147,0,55,0,25,780"),
+        ("preview-s180-1.png", "s180-1", "73,54,0,55,0,25,280"),
+        ("preview-s180-7.png", "s180-7", "414,210,0,55,0,25,280"),
     ]
     for name, view, camera in shots:
         run_openscad(EXPORT / name, view, camera)

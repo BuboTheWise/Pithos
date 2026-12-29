@@ -287,7 +287,18 @@ key_finger_neck = 8.0;       // bowtie neck, finger joint (strip is 47.6 mm)
 key_finger_head = 13.0;      // bowtie head, finger joint
 key_finger_depth = 6.0;      // how far the bowtie reaches into each piece, along Y
 finger_key_inset = 12.0;     // first finger-key centre, measured in from the outer plate edge along the 47.6 mm strip
-finger_key_pitch = 22.0;     // spacing of the two finger keys along the strip: gap between keyboard and rail
+finger_key_pitch = 22.0;     // spacing of the two finger keys along the strip
+
+// ---------- 180 mm print set (s180). Each piece must stay within 170 x 170 mm. ----------
+// Three cuts across X split the 438 mm plate into strips no wider than 147 mm.
+// The front body is cut from the fingers at s180_y_front. Each finger is then cut again
+// so neither finger piece is taller than 170 mm. Cuts sit in solid plate, away from
+// the switch, the ports, the fans, and the C14 inlet.
+s180_x1 = plate_w / 3;           // 146.05
+s180_x2 = 2 * plate_w / 3;       // 292.10
+s180_y_front = open_y - 10;      // 107.475, same height as the quarter cut
+s180_y_left = 168;               // between USB 2.0 #2 (Y 155) and DisplayPort (Y 203)
+s180_y_right = 126;              // below fan #1 (opening starts near Y 141); upper piece stays under 170 mm: gap between keyboard and rail
 
 // ====================== geometry ======================
 module rrect(w, h, r) {
@@ -457,6 +468,14 @@ else if (view == "key-front") key_front();
 else if (view == "key-finger") key_finger();
 else if (view == "assembled-split") assembled_split();
 else if (view == "assembled-quarter") assembled_quarter();
+else if (view == "s180-1") s180_1();
+else if (view == "s180-2") s180_2();
+else if (view == "s180-3") s180_3();
+else if (view == "s180-4") s180_4();
+else if (view == "s180-5") s180_5();
+else if (view == "s180-6") s180_6();
+else if (view == "s180-7") s180_7();
+else if (view == "assembled-s180") assembled_s180();
 
 // ---------- checks (printed to the console) ----------
 if (!keystone_relief && plate_t > ks_ledge + 0.3)

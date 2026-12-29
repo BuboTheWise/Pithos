@@ -8,6 +8,7 @@ Thank you for helping. Pithos is in **pre-alpha / planning**. Right now the most
 2. **Benchmarks.** Run `tools/ollama-bench.sh` (needs `curl` and `jq`; set `OLLAMA_HOST` for a remote box) and post the output with your kernel, Mesa, governor and Ollama versions.
 3. **Docs.** Fix errors, add measurements, simplify steps. Keep it plain and checkable.
 4. **Code.** Pick an item from [docs/BACKLOG.md](docs/BACKLOG.md). Open an issue before large changes.
+5. **Printable models.** Follow [hardware/PRINTING-STANDARD.md](hardware/PRINTING-STANDARD.md). Every new printed part needs a 180 mm set. The plain-language chooser is [hardware/PRINT-GUIDE.md](hardware/PRINT-GUIDE.md).
 
 ## Ground rules
 

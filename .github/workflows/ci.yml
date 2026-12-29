@@ -218,6 +218,44 @@ jobs:
         run: |
           bash "${{ github.workspace }}/tests/acceptance-check.sh" || exit 1
 
+  archiso-smoke:
+    name: Archiso ISO Build and QEMU Boot
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the live ISO and smoke-boot it
+        run: |
+          set -euo pipefail
+          if [ ! -f archiso/pithos/profiledef.sh ]; then
+            echo "archiso profile is not in this revision"
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf libarchive-tools
+          mkdir -p "$GITHUB_WORKSPACE/archiso-out"
+          sudo docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work \
+            archlinux:latest \
+            bash -lc 'pacman-key --init && pacman-key --populate archlinux && pacman -Sy --noconfirm archiso && bash tools/pithos-archiso-build.sh --out-dir /work/archiso-out'
+          iso="$(find archiso-out -name '*.iso' | head -n1)"
+          test -n "$iso"
+          stat -c '%s %n' "$iso" | tee archiso-out/iso-size.txt
+          bash tools/pithos-archiso-smoke.sh --iso "$iso" --log archiso-out/boot.log --timeout 240
+          test -s archiso-out/boot.log
+
+      - name: Upload ISO size and boot log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archiso-smoke
+          path: |
+            archiso-out/iso-size.txt
+            archiso-out/boot.log
+          if-no-files-found: ignore
+
   arch-dry-run:
     name: Arch Container Dry-Run Job (IDEM-7)
     runs-on: ubuntu-latest

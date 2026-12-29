@@ -8,6 +8,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 . "$SCRIPT_DIR/pithos-usb-common.sh"
 
 TARGET_USB=""
+OUT_DIR=""
 DRY_RUN=0
 
 die() { echo "pithos-archiso-build: ERROR: $*" >&2; exit 1; }
@@ -16,6 +17,7 @@ log() { echo "pithos-archiso-build: $*"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --target-usb) TARGET_USB="${2:-}"; shift 2 ;;
+    --out-dir) OUT_DIR="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --help|-h)
       echo "Usage: tools/pithos-archiso-build.sh --target-usb <mount|device> [--dry-run]"
@@ -35,14 +37,19 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 command -v mkarchiso >/dev/null || die "mkarchiso is required; build the live image on an Arch or CachyOS host"
-[ -n "$TARGET_USB" ] || die "--target-usb is required"
-MOUNT="$(pithos_usb_resolve_target "$TARGET_USB" || true)"
-[ -n "$MOUNT" ] || die "no mounted PITHOS-PAYLOAD"
-pithos_usb_set_tmpdir "$MOUNT"
-
-WORK="$MOUNT/cache/archiso"
-OUT="$MOUNT/cache/iso"
+if [ -n "$OUT_DIR" ]; then
+  WORK="${TMPDIR:-/tmp}/pithos-archiso"
+  OUT="$OUT_DIR"
+else
+  [ -n "$TARGET_USB" ] || die "--target-usb is required"
+  MOUNT="$(pithos_usb_resolve_target "$TARGET_USB" || true)"
+  [ -n "$MOUNT" ] || die "no mounted PITHOS-PAYLOAD"
+  pithos_usb_set_tmpdir "$MOUNT"
+  WORK="$MOUNT/cache/archiso"
+  OUT="$MOUNT/cache/iso"
+fi
 mkdir -p "$WORK" "$OUT" "$PROFILE/airootfs/usr/local/bin"
 install -m 0755 "$REPO_ROOT/bin/pithos-usb-install" "$PROFILE/airootfs/usr/local/bin/pithos-usb-install"
+chmod 0755 "$PROFILE/airootfs/usr/local/bin/pithos-usb-install-smoke"
 mkarchiso -v -w "$WORK" -o "$OUT" "$PROFILE"
 log "wrote the live ISO under $OUT"

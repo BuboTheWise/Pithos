@@ -12,8 +12,11 @@ setup() {
 @test "archiso profile launches the installer and includes the live packages" {
   [ -f "$REPO/archiso/pithos/profiledef.sh" ]
   [ -f "$REPO/archiso/pithos/packages.x86_64" ]
+  [ -f "$REPO/archiso/pithos/efiboot/loader/entries/01-pithos-linux.conf" ]
   grep -q pithos-usb-install "$REPO/archiso/pithos/airootfs/etc/systemd/system/pithos-usb-install.service"
+  grep -q pithos-usb-install-smoke "$REPO/archiso/pithos/airootfs/etc/systemd/system/pithos-usb-install-smoke.service"
   grep -qx python "$REPO/archiso/pithos/packages.x86_64"
+  grep -qx mkinitcpio-archiso "$REPO/archiso/pithos/packages.x86_64"
   grep -qx pacman "$REPO/archiso/pithos/packages.x86_64"
 }
 

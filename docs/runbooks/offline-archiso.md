@@ -7,10 +7,12 @@ The boot image is an `archiso` profile in `archiso/pithos`. On boot, `pithos-usb
 The live image is built on an Arch or CachyOS host with `mkarchiso`. The work directory and the ISO stay on the stick.
 
 ```fish
-tools/pithos-archiso-build.sh --target-usb /run/media/<user>/PITHOS-PAYLOAD
+tools/pithos-archiso-build.sh --target-usb (findmnt -n -o TARGET -S LABEL=PITHOS-PAYLOAD)
 ```
 
-`--dry-run` checks the profile and writes nothing. This repository's CI does not run `mkarchiso`.
+`--dry-run` checks the profile and writes nothing.
+
+CI builds the ISO in an Arch Linux container and smoke-boots it in QEMU with UEFI firmware. That job checks that the installer service starts and that `pithos-usb-install --json` prints its status. It does not boot a BC-250.
 
 ## Boot installer
 

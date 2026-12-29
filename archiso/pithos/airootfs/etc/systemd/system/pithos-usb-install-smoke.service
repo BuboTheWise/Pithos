@@ -1,0 +1,11 @@
+[Unit]
+Description=Pithos installer boot status on the serial console
+After=pithos-usb-install.service
+Wants=pithos-usb-install.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pithos-usb-install-smoke
+
+[Install]
+WantedBy=multi-user.target

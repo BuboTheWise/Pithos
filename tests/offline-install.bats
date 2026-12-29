@@ -36,41 +36,50 @@ PY
   ssh-keygen -q -t ed25519 -N "" -C community -f "$T/keys/community"
   "$BUILD" --out-dir "$T/payload" --lock "$T/image.lock" --from-local "$T/cache" \
     --pithos-source "$T/pithos" --skip-models --sign-key "$T/keys/community" >/dev/null
+  mkdir -p "$T/stick/repo"
+  mv "$T/payload" "$T/stick/image"
+  printf 'stub package\n' > "$T/stick/repo/fixture.pkg.tar.zst"
+  printf 'pithos-offline repo marker\n' > "$T/stick/repo/pithos-offline.db"
 }
 
 @test "install --offline without --pubkey is refused before any change" {
-  run python3 "$REPO/bin/pithos" install --offline "$T/payload" --dry-run
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --dry-run
   [ "$status" -eq 2 ]
   [[ "$output" == *"--pubkey"* ]]
 }
 
 @test "install --offline refuses a tampered payload before preflight" {
-  python3 - "$T/payload/repos/Melos.bundle" <<'PY'
+  python3 - "$T/stick/image/repos/Melos.bundle" <<'PY'
 import sys
 p = sys.argv[1]
 data = bytearray(open(p, "rb").read())
 data[64] = (data[64] + 1) % 256
 open(p, "wb").write(data)
 PY
-  run python3 "$REPO/bin/pithos" install --offline "$T/payload" --pubkey "$T/keys/community.pub" --dry-run
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run
   [ "$status" -eq 2 ]
   [[ "$output" == *"verification failed"* ]]
   [[ "$output" != *"Phase 1"* ]]
 }
 
 @test "install --offline verifies a signed payload and skips the network check" {
-  run python3 "$REPO/bin/pithos" install --offline "$T/payload" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
-  # skip-preflight returns immediately after the offline verify gate.
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"payload verified"* ]]
+  [[ "$output" == *"pacman repo"* ]]
+}
+
+@test "install --offline accepts a PITHOS-PAYLOAD mount that holds image/" {
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"payload verified"* ]]
 }
 
-@test "install --offline accepts a PITHOS-PAYLOAD mount that holds image/" {
-  mkdir -p "$T/stick"
-  mv "$T/payload" "$T/stick/image"
+@test "install --offline refuses a payload with no local pacman repo" {
+  rm -rf "$T/stick/repo"
   run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
-  [ "$status" -eq 0 ] || { echo "$output"; false; }
-  [[ "$output" == *"payload verified"* ]]
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"local pacman repo"* ]]
 }
 
 @test "offline network check does not call the network" {

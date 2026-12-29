@@ -189,6 +189,10 @@ jobs:
             echo "=== Running Offline Install Tests ==="
             bats "${{ github.workspace }}/tests/offline-install.bats" || exit 1
           fi
+          if [ -f "${{ github.workspace }}/tests/offline-repo.bats" ]; then
+            echo "=== Running Offline Repo Tests ==="
+            bats "${{ github.workspace }}/tests/offline-repo.bats" || exit 1
+          fi
 
       - name: Run acceptance checks
         run: |

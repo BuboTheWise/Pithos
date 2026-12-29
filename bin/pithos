@@ -388,6 +388,12 @@ def _print_effective_config(args):
 
 def _cmd(*args, **kw):
     """Run a command, return (returncode, stdout, stderr)."""
+    if args and args[0] == "pacman" and os.environ.get("PITHOS_OFFLINE") == "1":
+        if "-Syu" in args or "-Sy" in args:
+            return 1, "", "offline install refuses a network pacman sync"
+        conf = os.environ.get("PITHOS_OFFLINE_PACMAN_CONF")
+        if conf and "--config" not in args:
+            args = ("pacman", "--config", conf) + tuple(args[1:])
     r = subprocess.run(args, capture_output=True, text=True, **{k: v for k, v in kw.items()
                       if k not in ("capture_output", "text")})
     return r.returncode, r.stdout or "", r.stderr or ""
@@ -459,6 +465,10 @@ def _run_install(args):
         os.environ["PITHOS_OFFLINE"] = "1"
         os.environ["PITHOS_OFFLINE_PAYLOAD"] = offline_path
         print("[INSTALL] offline: payload verified; network checks skipped")
+        rc = _prepare_offline_pacman(offline_path)
+        if rc != 0:
+            return rc
+        args.no_system_upgrade = True
 
     # Phase 0: preflight — read-only; abort before any system change (#130).
     if getattr(args, "skip_preflight", False):
@@ -1060,6 +1070,12 @@ def _run_phase_four(step_engine, args=None):
         if tag in installed:
             print(f"  [p4] OK: {tag} already present")
             continue
+        if os.environ.get("PITHOS_OFFLINE") == "1":
+            if dry_run:
+                print(f"  [p4] CHANGE: would import missing model {tag} from the USB payload")
+                continue
+            print(f"  [p4] FAIL: offline install will not pull {tag} from the network")
+            return StepResult("models", "FAIL", f"offline model {tag} is missing; import it from the USB payload")
         if dry_run:
             print(f"  [p4] CHANGE: would pull missing model {tag}")
             continue
@@ -2093,6 +2109,60 @@ def run_uninstall(args=None):
 # ======
 # main
 # ======
+
+def _offline_repo_dir(usb_path):
+    """Return the local pacman repo directory for an --offline path."""
+    candidates = [
+        os.path.join(usb_path, "repo"),
+        os.path.join(os.path.dirname(usb_path.rstrip("/")), "repo"),
+        os.path.join(_offline_payload_dir(usb_path), "repo"),
+    ]
+    for path in candidates:
+        if os.path.isdir(path) and (
+            os.path.isfile(os.path.join(path, "pithos-offline.db"))
+            or os.path.isfile(os.path.join(path, "pithos-offline.db.tar.gz"))
+        ):
+            return path
+    return ""
+
+
+def _prepare_offline_pacman(usb_path):
+    """Point pacman at the USB repo only. Fail closed if the repo is missing."""
+    repo = _offline_repo_dir(usb_path)
+    if not repo:
+        print("ERROR: offline install needs a local pacman repo on the stick (run tools/pithos-offline-repo.sh)", file=sys.stderr)
+        return EXIT_PREFLIGHT
+    sums = os.path.join(repo, "SHA256SUMS")
+    if os.path.isfile(sums):
+        rc = subprocess.call(["sha256sum", "-c", "SHA256SUMS"], cwd=repo)
+        if rc != 0:
+            print("ERROR: offline repo SHA256SUMS check failed", file=sys.stderr)
+            return EXIT_PREFLIGHT
+    conf_dir = os.path.join(usb_path, ".pithos-usb")
+    if not os.path.isdir(conf_dir):
+        conf_dir = os.path.join(_offline_payload_dir(usb_path), ".pithos-usb")
+    os.makedirs(conf_dir, exist_ok=True)
+    conf = os.path.join(conf_dir, "pacman-offline.conf")
+    body = (
+        "[options]\n"
+        "Architecture = auto\n"
+        "SigLevel = Never\n"
+        "LocalFileSigLevel = Never\n"
+        "[pithos-offline]\n"
+        "SigLevel = Never\n"
+        f"Server = file://{repo}\n"
+    )
+    tmp = conf + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(body)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, conf)
+    os.environ["PITHOS_OFFLINE_PACMAN_CONF"] = conf
+    os.environ["PITHOS_OFFLINE_REPO"] = repo
+    print(f"[INSTALL] offline: pacman repo {repo}")
+    return EXIT_SUCCESS
+
 
 def _offline_payload_dir(usb_path):
     """Return the signed payload directory for an --offline path."""

@@ -53,6 +53,9 @@ bundle = os.path.join(folder, "hermes-agent.bundle")
 digest = hashlib.sha256(open(bundle, "rb").read()).hexdigest()
 json.dump({"commit": "b0f071ddd9998a78116cf9cadaceb3826ee70388", "sha256": digest}, open(os.path.join(folder, "PIN.json"), "w"))
 PY
+  mkdir -p "$T/wheels" "$T/stick/cache"
+  printf 'fixture wheel\n' > "$T/wheels/fixture-1.0-py3-none-any.whl"
+  bash "$REPO/tools/pithos-offline-wheelhouse.sh" --target-usb "$T/stick" --from-wheels "$T/wheels" >/dev/null
 }
 
 @test "install --offline without --pubkey is refused before any change" {
@@ -86,6 +89,13 @@ PY
   run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"payload verified"* ]]
+}
+
+@test "install --offline refuses a payload with no wheelhouse" {
+  rm -rf "$T/stick/wheelhouse"
+  run python3 "$REPO/bin/pithos" install --offline "$T/stick" --pubkey "$T/keys/community.pub" --dry-run --skip-preflight
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"wheelhouse"* ]]
 }
 
 @test "install --offline refuses a payload with no Hermes bundle" {

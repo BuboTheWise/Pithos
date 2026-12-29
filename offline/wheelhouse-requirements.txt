@@ -1,0 +1,7 @@
+# Baseline Python packages for an offline Pithos install.
+# Versions are resolved at download time and recorded in wheelhouse/WHEELS.json.
+# Kryptos base deps, the memory stack, and packages Hermes needs on the target Python.
+pyyaml
+huggingface_hub
+mempalace
+memchorus

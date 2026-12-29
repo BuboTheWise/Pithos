@@ -128,4 +128,4 @@ sudo python3 bin/pithos install --offline /path/to/PITHOS-PAYLOAD --pubkey /path
 
 ## Remaining spec gaps (honest)
 
-Still not in this pipeline: custom `archiso` live image with `pithos-usb-install`, N.O.M.A.D. `docker save` archives, and wheelhouses. The local pacman repo, the offline install gate, and the pinned Hermes source bundle are in place. See [runbooks/offline-hermes-bundle.md](runbooks/offline-hermes-bundle.md). `hermes --version` still needs the wheelhouse slice. Applying every phase on a blank BC-250 SSD still needs the later slices and a hardware run.
+Still not in this pipeline: custom `archiso` live image with `pithos-usb-install` and N.O.M.A.D. `docker save` archives. The local pacman repo, the offline install gate, the pinned Hermes source bundle, and the stick wheelhouse are in place. See [runbooks/offline-hermes-bundle.md](runbooks/offline-hermes-bundle.md) and [runbooks/offline-wheelhouse.md](runbooks/offline-wheelhouse.md). Applying every phase on a blank BC-250 SSD still needs the later slices and a hardware run.

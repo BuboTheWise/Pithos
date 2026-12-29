@@ -390,12 +390,20 @@ jobs:
           cd hardware/lip-plate
           python3 verify.py export/lip-plate-cut.svg
           python3 verify_split.py export
+          python3 ../check_print_standard.py ..
 
       - name: Rebuild split exports and re-check
         run: |
           cd hardware/lip-plate
           ./build.sh
           python3 verify_split.py export
+          python3 ../check_print_standard.py ..
+
+      - name: Upload print-set bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: lip-plate-printsets
+          path: hardware/lip-plate/stl/printset-*.zip
 
   compose-diff:
     name: N.O.M.A.D. Compose Diff Job (NUP-4)

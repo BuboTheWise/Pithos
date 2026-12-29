@@ -180,6 +180,119 @@ module assembled_quarter() {
     }
 }
 
+// ----- 180 mm set: 7 pieces, each kept within 170 x 170 mm -----
+module keep_x(x0, x1) { translate([x0, -1]) square([x1 - x0, plate_d + 2]); }
+module keep_y(y0, y1) { translate([-1, y0]) square([plate_w + 2, y1 - y0]); }
+
+module s180_front_pockets(xcut) {
+    translate([xcut, front_key_y])
+        bowtie_pocket_2d(key_front_neck, key_front_head, key_front_depth);
+    for (sx = [-1, 1])
+        translate([xcut + sx * front_pin_span, front_key_y])
+            circle(d = pin_hole_d);
+}
+
+module s180_finger_pockets(y_cut, xs) {
+    for (x = xs)
+        translate([x, y_cut]) rotate(90)
+            bowtie_pocket_2d(key_finger_neck, key_finger_head, key_finger_depth);
+    for (x = xs, sy = [-1, 1])
+        translate([x, y_cut + sy * finger_pin_span])
+            circle(d = pin_hole_d);
+}
+
+module s180_blank(x0, x1, y0, y1) {
+    intersection() {
+        slab3d();
+        linear_extrude(plate_t + 0.2) intersection() {
+            keep_x(x0, x1);
+            keep_y(y0, y1);
+        }
+    }
+}
+
+module s180_1() { // front left
+    difference() {
+        s180_blank(-1, s180_x1, -1, s180_y_front);
+        translate([0, 0, -0.05]) linear_extrude(plate_t + 0.1) {
+            s180_front_pockets(s180_x1);
+            s180_finger_pockets(s180_y_front, finger_key_x_left);
+        }
+    }
+}
+module s180_2() { // front middle strip
+    difference() {
+        s180_blank(s180_x1, s180_x2, -1, kb_front_strip);
+        translate([0, 0, -0.05]) linear_extrude(plate_t + 0.1) {
+            s180_front_pockets(s180_x1);
+            s180_front_pockets(s180_x2);
+        }
+    }
+}
+module s180_3() { // front right
+    difference() {
+        s180_blank(s180_x2, plate_w + 1, -1, s180_y_front);
+        translate([0, 0, -0.05]) linear_extrude(plate_t + 0.1) {
+            s180_front_pockets(s180_x2);
+            s180_finger_pockets(s180_y_front, finger_key_x_right);
+        }
+    }
+}
+module s180_4() { // left finger, lower, includes the power button
+    difference() {
+        s180_blank(-1, s180_x1, s180_y_front, s180_y_left);
+        translate([0, 0, -0.05]) linear_extrude(plate_t + 0.1) {
+            s180_finger_pockets(s180_y_front, finger_key_x_left);
+            s180_finger_pockets(s180_y_left, finger_key_x_left);
+        }
+    }
+}
+module s180_5() { // left finger, upper, ports
+    difference() {
+        s180_blank(-1, s180_x1, s180_y_left, plate_d + 1);
+        translate([0, 0, -0.05]) linear_extrude(plate_t + 0.1)
+            s180_finger_pockets(s180_y_left, finger_key_x_left);
+    }
+}
+module s180_6() { // right finger, lower, solid root below fan #1
+    difference() {
+        s180_blank(s180_x2, plate_w + 1, s180_y_front, s180_y_right);
+        translate([0, 0, -0.05]) linear_extrude(plate_t + 0.1) {
+            s180_finger_pockets(s180_y_front, finger_key_x_right);
+            s180_finger_pockets(s180_y_right, finger_key_x_right);
+        }
+    }
+}
+module s180_7() { // right finger, upper, fans and C14
+    difference() {
+        s180_blank(s180_x2, plate_w + 1, s180_y_right, plate_d + 1);
+        translate([0, 0, -0.05]) linear_extrude(plate_t + 0.1)
+            s180_finger_pockets(s180_y_right, finger_key_x_right);
+    }
+}
+
+module assembled_s180() {
+    color("#4a78b5") s180_1();
+    color("#c47b2b") s180_2();
+    color("#3d6a4a") s180_3();
+    color("#6b4c9a") s180_4();
+    color("#3d5a80") s180_5();
+    color("#a15c38") s180_6();
+    color("#7a4e2d") s180_7();
+    color("#e0a100") {
+        translate([s180_x1, front_key_y, 0]) key_front();
+        translate([s180_x2, front_key_y, 0]) key_front();
+        for (x = finger_key_x_left) {
+            translate([x, s180_y_front, 0]) rotate(90) key_finger();
+            translate([x, s180_y_left, 0]) rotate(90) key_finger();
+        }
+        for (x = finger_key_x_right) {
+            translate([x, s180_y_front, 0]) rotate(90) key_finger();
+            translate([x, s180_y_right, 0]) rotate(90) key_finger();
+        }
+    }
+}
+
 if (split_x < key_front_depth + 8 || split_x > plate_w - key_front_depth - 8)
     echo("NOTE: split_x is too close to a plate edge for the front key");
 if (split_y < 20 || split_y > open_y + 0.01)

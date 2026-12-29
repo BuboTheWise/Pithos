@@ -1,4 +1,6 @@
-# Pithos lip plate (fit-test v0.12)
+# Pithos lip plate (fit-test v0.13)
+
+**Accessibility is a priority.** Print the [180 mm set](stl/180mm/) unless you choose a larger bed on purpose. The chooser is [../PRINT-GUIDE.md](../PRINT-GUIDE.md).
 
 A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. [nyacom](https://github.com/nyacom)'s [BC-250 case](../../third_party/nyacom-bc250-case/) stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, an **IEC C14 inlet hole** and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
@@ -109,6 +111,8 @@ The plate is the same in every mode: the keyboard slot, ports, fans and inlet do
 | [`export/lip-plate-split-left.stl`](export/lip-plate-split-left.stl), [`-right.stl`](export/lip-plate-split-right.stl) | Two-piece print. Cut at `split_x` through the front strip. |
 | [`export/lip-plate-quarter-1.stl`](export/lip-plate-quarter-1.stl) … [`quarter-4.stl`](export/lip-plate-quarter-4.stl) | Four-piece print. 1 front-left, 2 front-right, 3 left finger (ports and switch), 4 right finger (fans and C14). |
 | [`export/lip-plate-key-front.stl`](export/lip-plate-key-front.stl), [`lip-plate-key-finger.stl`](export/lip-plate-key-finger.stl) | Bowtie keys. Print one front key, and four finger keys for the quartered plate. |
+| [`export/lip-plate-s180-1.stl`](export/lip-plate-s180-1.stl) … [`s180-7.stl`](export/lip-plate-s180-7.stl) | 180 mm set. Seven pieces, each at most 170 x 170 mm. The same files are grouped in [`stl/180mm/`](stl/180mm/). |
+| [`stl/180mm/`](stl/180mm/), [`stl/256mm/`](stl/256mm/), [`stl/300mm/`](stl/300mm/), [`stl/one-piece/`](stl/one-piece/) | Bed-size folders. Each folder has the pieces and keys for that choice. |
 | [`export/preview-split-*.png`](export/preview-split-left.png), [`export/preview-quarter-*.png`](export/preview-quarter-1.png) | Split halves, quarters, and assembled joints. |
 | [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | **Single-layer through-cut profile**, 1:1 in mm: outline, U-notch, merged opening, ports, screw holes, switch, fans, C14 inlet. 19 closed contours, no islands. For laser, CNC, waterjet, or a paper template. |
 | [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets (keystone relief and nut traps), 1:1 in mm. Only for printing or a two-layer stack. |

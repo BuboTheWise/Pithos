@@ -179,6 +179,10 @@ jobs:
             echo "=== Running Direct-to-USB Tests ==="
             bats "${{ github.workspace }}/tests/offline-usb-direct.bats" || exit 1
           fi
+          if [ -f "${{ github.workspace }}/tests/offline-install.bats" ]; then
+            echo "=== Running Offline Install Tests ==="
+            bats "${{ github.workspace }}/tests/offline-install.bats" || exit 1
+          fi
 
       - name: Run acceptance checks
         run: |

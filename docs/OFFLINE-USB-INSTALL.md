@@ -116,6 +116,16 @@ These items need the real SanDisk stick and a BC-250. CI covers loop-image prepa
 4. Boot the BC-250 from the stick [UNVERIFIED until a hardware report].
 5. Air-gapped restore from `PITHOS-PAYLOAD/image`.
 
+## Offline install gate
+
+After the OS is on disk, the air-gapped install starts with payload verification:
+
+```fish
+sudo python3 bin/pithos install --offline /path/to/PITHOS-PAYLOAD --pubkey /path/to/trusted.pub --dry-run
+```
+
+`--offline` verifies the signed payload first and skips the online reachability check. A missing signature, bad hash, or missing `--pubkey` exits 2 before any system change. Full phases 0–8 from the local pacman repo, Hermes bundle, wheelhouses and docker archives are the next M5 slices.
+
 ## Remaining spec gaps (honest)
 
-Still not in this pipeline: custom `archiso` live image with `pithos-usb-install`, local pacman repo, Hermes AppImage bundle, N.O.M.A.D. `docker save` archives, wheelhouses, and `pithos install --offline` phases 0–8. Those stay M5 follow-ups. What this guide covers is direct-to-stick prepare/fetch/build/verify, the `pithos usb` TUI and agent steps, and air-gapped restore of the signed payload.
+Still not in this pipeline: custom `archiso` live image with `pithos-usb-install`, local pacman repo, Hermes AppImage bundle, N.O.M.A.D. `docker save` archives, wheelhouses, and the apply half of `pithos install --offline` phases 0–8. What this guide covers is direct-to-stick prepare/fetch/build/verify, the `pithos usb` TUI and agent steps, air-gapped restore of the signed payload, and the fail-closed `--offline` verify gate.

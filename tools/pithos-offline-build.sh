@@ -539,6 +539,8 @@ cp "$LOCK_ABS" "$PAYLOAD/offline/image.lock"
 # ---------------------------------------------------------------- models
 MODELS_INCLUDED=false
 MODELS_TSV="$STAGE/models.tsv"; : > "$MODELS_TSV"
+PLAN_READ="$STAGE/plan.read"
+cp "$PLAN" "$PLAN_READ"
 while IFS=$'\t' read -r kind a b c d e f; do
   [ "$kind" = model ] || continue
   if [ "$d" != yes ]; then
@@ -547,6 +549,8 @@ while IFS=$'\t' read -r kind a b c d e f; do
   fi
   [ "$BUILDER_MODE" = from-local ] || die "model $a: online model download is not implemented yet; build with --skip-models or --from-local"
   mdir="$FROM_LOCAL/models/$a"
+  # PLAN is only read here; the loop below also reads it and never writes it.
+  # shellcheck disable=SC2094
   dest_root="$(awk -F'\t' -v id="$a" '$1 == "destination" && $2 == id {print $3}' "$PLAN")"
   if [ ! -d "$mdir" ]; then
     if [ -z "$dest_root" ] || [ ! -d "$FROM_LOCAL/$dest_root" ]; then
@@ -572,7 +576,7 @@ while IFS=$'\t' read -r kind a b c d e f; do
   printf '%s\t%s\tincluded\n' "$a" "$b" >> "$MODELS_TSV"
   MODELS_INCLUDED=true
   log "included model $a (SHA-256 verified)"
-done < "$PLAN"
+done < "$PLAN_READ"
 
 # ---------------------------------------------------------------- offline runtime
 cat > "$PAYLOAD/offline/opsis-offline.env" <<'ENV'

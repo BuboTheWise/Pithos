@@ -168,7 +168,9 @@ read_power() { # -> watts on stdout; empty on failure (never fails under set -e)
     mW) v="$(awk '{printf "%.3f", $1/1000}' "$POWER_FILE" 2>/dev/null || true)" ;;
     uW) v="$(awk '{printf "%.3f", $1/1000000}' "$POWER_FILE" 2>/dev/null || true)" ;;
   esac
-  [[ -n "$v" ]] && awk -v w="$v" 'BEGIN{ if (w+0 >= 0) print w }' || true
+  if [[ -n "$v" ]]; then
+    awk -v w="$v" 'BEGIN{ if (w+0 >= 0) print w }' || true
+  fi
 }
 read_temp() { # amdgpu edge °C, empty if unavailable
   local d; d="$(first_match '/sys/class/drm/card*/device/hwmon/hwmon*')"
@@ -274,7 +276,7 @@ cmd_state() {
   [[ -n "$active_units" ]] || active_units='[]'
   local dev; dev="$(first_match '/sys/class/drm/card*/device')"
   local sclk
-  sclk="$(cat "$dev/pp_dpm_sclk" 2>/dev/null | head -n1 || true)"
+  sclk="$(head -n1 "$dev/pp_dpm_sclk" 2>/dev/null || true)"
   local cmdline
   cmdline="$(tr ' ' '\n' < /proc/cmdline 2>/dev/null | jq -R . | jq -s -c .)" || true
   [[ -n "$cmdline" ]] || cmdline='[]'

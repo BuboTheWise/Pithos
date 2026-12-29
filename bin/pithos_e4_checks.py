@@ -218,6 +218,7 @@ def run_e4_check(args=None):
     reachable, status, payload = remote_status()
     
     if not reachable:
+        print("[E4] SKIP admin not reachable (no N.O.M.A.D.)")
         return EXIT_SUCCESS
     
     converged = _is_converged(payload)
@@ -225,6 +226,9 @@ def run_e4_check(args=None):
     qdrant_present = docker_has_container("nomad_qdrant")
     
     if converged and not ollama_present:
+        print("[E4] OK configured+connected, no nomad_ollama"
+              + (", nomad_qdrant present" if qdrant_present
+                 else " (WARN: nomad_qdrant not yet visible)"))
         return EXIT_SUCCESS
     
     reasons = []
@@ -237,6 +241,7 @@ def run_e4_check(args=None):
     
     fail_msg = "[E4] FAIL " + "; ".join(reasons) + \
         " -- run `pithos e4 --apply` or use the manual Management-UI step"
+    print(fail_msg, file=sys.stderr)
     return EXIT_LOCKED if not converged else EXIT_SUCCESS
 
 

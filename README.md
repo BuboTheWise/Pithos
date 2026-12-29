@@ -101,7 +101,7 @@ After the OS is on disk, the offline install starts by checking the signed paylo
 sudo python3 bin/pithos install --offline /path/to/PITHOS-PAYLOAD --pubkey /path/to/trusted.pub --dry-run
 ```
 
-A missing key, a bad signature or a changed file exits with code 2 before anything on the system changes. **This gate only verifies.** Applying install phases 0–8 offline, the local pacman repo, the Hermes bundle, Python wheelhouses, Docker image archives and the bootable custom archiso are still in progress. Booting a BC-250 from the stick is **[UNVERIFIED]** until a hardware report.
+A missing key, a bad signature or a changed file exits with code 2 before anything on the system changes. After verification, `--offline` requires the stick-local pacman repo ([runbook](docs/runbooks/offline-pacman-repo.md)) and points pacman only at it. **The offline install is not complete.** Applying every install phase offline on a blank BC-250 SSD, the Hermes bundle, Python wheelhouses, Docker image archives and the bootable custom archiso are still in progress. Booting a BC-250 from the stick is **[UNVERIFIED]** until a hardware report.
 
 ## 4. Models
 

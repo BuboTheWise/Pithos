@@ -27,6 +27,10 @@
 //        "cut"    : 2D through-cut outline for DXF/SVG (laser, CNC, printing a template)
 //        "relief" : 2D outline of the rear pockets (keystone relief, nut traps; second layer)
 //        "backer" : 2D profile of the BACKER sheet of a two-layer stack (cut profile with the pockets as through holes)
+//        "split-left" / "split-right" : two-piece print, cut at split_x through the thin front strip
+//        "quarter-1" .. "quarter-4"   : four-piece print (front-left, front-right, left finger, right finger)
+//        "key-front" / "key-finger"   : bowtie keys for those joints
+//        "assembled-split" / "assembled-quarter" : preview assemblies (not print exports)
 view = "3d";
 
 // =====================================================================================
@@ -267,7 +271,23 @@ access_r = 8;                // corner radius
 kb_rails = false;
 rail_h = 6;                  // ESTIMATE
 rail_t = 2.5;                // ESTIMATE
-rail_clr = 1.0;              // ESTIMATE: gap between keyboard and rail
+rail_clr = 1.0;              // ESTIMATE
+
+// ---------- Split prints (v0.12). One-piece view="3d" ignores these. ----------
+// The left and right wings meet only on the 8 mm front strip, so a two-piece cut goes through that strip.
+// A four-piece cut also separates the two rear fingers at the U-notch floor, where each finger is 47.6 mm wide.
+split_x = plate_w / 2;       // X of the front-strip cut (default: plate centre, 219.075)
+split_y = open_y - 10;       // Y of the finger cut (default 107.475). 10 mm below the notch floor so the finger-key pockets clear the power-button hole.
+print_tol = 0.20;            // ESTIMATE: clearance added to key pockets and pin holes, per the printed fit
+pin_d = 1.75;                // alignment pin: 1.75 mm filament. Hole is pin_d + print_tol
+key_front_neck = 3.0;        // bowtie neck at the cut, front-strip joint (strip is 8 mm)
+key_front_head = 5.2;        // bowtie head, front-strip joint
+key_front_depth = 3.2;       // how far the bowtie reaches into each half, along X
+key_finger_neck = 8.0;       // bowtie neck, finger joint (strip is 47.6 mm)
+key_finger_head = 13.0;      // bowtie head, finger joint
+key_finger_depth = 6.0;      // how far the bowtie reaches into each piece, along Y
+finger_key_inset = 12.0;     // first finger-key centre, measured in from the outer plate edge along the 47.6 mm strip
+finger_key_pitch = 22.0;     // spacing of the two finger keys along the strip: gap between keyboard and rail
 
 // ====================== geometry ======================
 module rrect(w, h, r) {
@@ -421,10 +441,22 @@ module slab3d() {
     // note: with relief on, the keystone openings still pass through the top ledge.
 }
 
+include <lip-plate-split.scad>
+
 if (view == "3d") slab3d();
 else if (view == "cut") kerf_comp() cut_profile();
 else if (view == "relief") kerf_comp() relief_profile(force = true);
 else if (view == "backer") kerf_comp() difference() { cut_profile(); relief_profile(force = true); }
+else if (view == "split-left") split_left();
+else if (view == "split-right") split_right();
+else if (view == "quarter-1") quarter_1();
+else if (view == "quarter-2") quarter_2();
+else if (view == "quarter-3") quarter_3();
+else if (view == "quarter-4") quarter_4();
+else if (view == "key-front") key_front();
+else if (view == "key-finger") key_finger();
+else if (view == "assembled-split") assembled_split();
+else if (view == "assembled-quarter") assembled_quarter();
 
 // ---------- checks (printed to the console) ----------
 if (!keystone_relief && plate_t > ks_ledge + 0.3)

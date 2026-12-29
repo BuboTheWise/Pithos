@@ -1,4 +1,4 @@
-# Pithos lip plate (fit-test v0.11)
+# Pithos lip plate (fit-test v0.12)
 
 A flat 1/8 in plate, 3D printed or cut from sheet, that sits on the inner lip of the Koah 18x14x7 case. [nyacom](https://github.com/nyacom)'s [BC-250 case](../../third_party/nyacom-bc250-case/) stands in an **open U-shaped notch** along the hinge edge, the ports and power button are in the upper-left strip, an **IEC C14 inlet hole** and **two fan openings** are on the right, and the keyboard rests at the front. This version is for checking fit. The same file builds the printed version and the flat cut version (see [Fabrication](#fabrication)).
 
@@ -21,6 +21,18 @@ That gives a Pithos box three ways to run:
 Which cables to use depends on the ports of the laptop or board and of the monitor. Running the monitor from a laptop over a single cable is **not verified here**.
 
 The plate is the same in every mode: the keyboard slot, ports, fans and inlet do not change.
+
+## What changed in v0.12
+
+- **Split prints for smaller beds.** The one-piece STL is unchanged. Two extra print sets come from the same source:
+  - **Two halves**, cut at `split_x` (default plate centre) through the thin 8 mm front strip. That strip is the only place the left and right wings meet.
+  - **Four quarters**, same front-strip cut plus a second cut at `split_y` (default `open_y - 10` = 107.475 mm). The hinge side is an open U, so there is no rear strip to cut. The second cut sits 10 mm below the notch floor, where each side is still a wide ledge, and it keeps the finger-key pockets clear of the power-button hole.
+- **Joint:** a flush bowtie (butterfly) key dropped in from the top, plus 1.75 mm filament pins through the key wings. `print_tol` defaults to 0.20 mm and is added to the pockets and pin holes. The plate is 3.175 mm thick, so M3 heat-set inserts do not fit. A male dovetail on the part would make a half wider than 219 mm; the separate keys keep every piece inside the original outline. The joints sit on the front strip and on the side ledges. They do not cut the lid-facing outline, the magnet positions on the lid, the keystone pockets, or the port and fan holes.
+- **Bed fit, from the exported bounding boxes:**
+  - One piece: 438.150 x 295.275 mm. Needs a bed of about 440 x 300 mm.
+  - Each half: 219.075 x 295.275 mm. Fits a 300 mm bed. Does **not** fit 180, 220, or 256 mm beds, because the plate is 295.275 mm deep.
+  - Quarters 1 and 2 (front): 219.075 x 107.475 mm. Quarters 3 and 4 (fingers): 79.375 x 187.800 mm. The set fits a 220 mm bed with almost no spare room (219.075 mm). A 256 mm bed is the comfortable choice. A 180 mm or 120 mm bed cannot take these four pieces: half of 438.15 mm is already 219.075 mm.
+- `build.sh` and the Makefile export the split STLs, the keys, the preview PNGs, and run `verify_split.py` (manifold + bounding box + bed fit).
 
 ## What changed in v0.11
 
@@ -92,13 +104,19 @@ The plate is the same in every mode: the keyboard slot, ports, fans and inlet do
 | File | What it is |
 |---|---|
 | [`lip-plate.scad`](lip-plate.scad) | Parametric OpenSCAD source. All dimensions are named parameters at the top. |
+| [`lip-plate-split.scad`](lip-plate-split.scad) | Split, quarter, key, and assembly geometry. Included by `lip-plate.scad`. Unused by the one-piece `view="3d"` export. |
 | [`export/lip-plate.stl`](export/lip-plate.stl) | The slab with the rear pockets (keystone relief and nut traps). For printing. |
+| [`export/lip-plate-split-left.stl`](export/lip-plate-split-left.stl), [`-right.stl`](export/lip-plate-split-right.stl) | Two-piece print. Cut at `split_x` through the front strip. |
+| [`export/lip-plate-quarter-1.stl`](export/lip-plate-quarter-1.stl) … [`quarter-4.stl`](export/lip-plate-quarter-4.stl) | Four-piece print. 1 front-left, 2 front-right, 3 left finger (ports and switch), 4 right finger (fans and C14). |
+| [`export/lip-plate-key-front.stl`](export/lip-plate-key-front.stl), [`lip-plate-key-finger.stl`](export/lip-plate-key-finger.stl) | Bowtie keys. Print one front key, and four finger keys for the quartered plate. |
+| [`export/preview-split-*.png`](export/preview-split-left.png), [`export/preview-quarter-*.png`](export/preview-quarter-1.png) | Split halves, quarters, and assembled joints. |
 | [`export/lip-plate-cut.dxf`](export/lip-plate-cut.dxf), [`.svg`](export/lip-plate-cut.svg) | **Single-layer through-cut profile**, 1:1 in mm: outline, U-notch, merged opening, ports, screw holes, switch, fans, C14 inlet. 19 closed contours, no islands. For laser, CNC, waterjet, or a paper template. |
 | [`export/lip-plate-keystone-relief.svg`](export/lip-plate-keystone-relief.svg) | Outline of the rear pockets (keystone relief and nut traps), 1:1 in mm. Only for printing or a two-layer stack. |
 | [`export/lip-plate-backer.dxf`](export/lip-plate-backer.dxf), [`.svg`](export/lip-plate-backer.svg) | Backer sheet for a two-layer stack: the cut profile with the pockets cut through. |
 | [`export/preview.png`](export/preview.png) | Labelled top view. |
-| [`preview.py`](preview.py), [`build.sh`](build.sh) | `build.sh` rebuilds everything in `export/`. `preview.py` draws the preview from the exported SVG and the `.scad` parameters. |
+| [`preview.py`](preview.py), [`preview_split.py`](preview_split.py), [`build.sh`](build.sh), [`Makefile`](Makefile) | `build.sh` (or `make`) rebuilds everything in `export/`. `preview.py` draws the one-piece preview. `preview_split.py` renders the split PNGs. |
 | [`verify.py`](verify.py) | Run by `build.sh`: checks that the cut SVG has both fan openings and all eight fan screw holes, that the keyboard slot exists with the right size and position, , that the slot and the access hole are one merged opening, that the 8 mm front strip is intact along the whole slot, and that the plate is one connected piece at the expected positions. |
+| [`verify_split.py`](verify_split.py) | Run by `build.sh`: checks that every print STL is watertight, matches the documented bounding box, and reports fit on 120 / 180 / 220 / 256 / 300 mm beds. |
 | [`render-3d.scad`](render-3d.scad) | Render helper only (not an export): adds red FAN 1 / FAN 2 rings and labels and a green keyboard-slot outline and label for the 3D picture. |
 | [`export/render-3d-v11.png`](export/render-3d-v11.png) | Labelled 3D view with FAN 1 / FAN 2 rings, keyboard-slot outline, and C14 inlet. |
 
@@ -212,6 +230,7 @@ Nothing overlaps. The tight spots, so you can decide:
 | Access hole (merged) | `access_hole`, `merge_access_riser`, `access_w`, `access_y`, `access_r` (`access_d` only when not merged) | true, true, 240, **28**, 8 |
 | Keyboard storage slot | `kb_slot_enable`, `kb_slot_w`, `kb_slot_l`, `kb_slot_x`, `kb_slot_y`, `kb_slot_r` | true, 12.7, 298.45, `plate_w / 2` (219.075, the slot centre), `kb_front_strip + kb_slot_w / 2` = 14.35 (the slot centre, derived; a number overrides), 2 |
 | Slot front strip and merge (v0.10) | `kb_front_strip`, `kb_merge_web` | 8, true. `kb_merge_web = false` keeps the web and uses `access_y` (28) |
+| Split prints (v0.12) | `split_x`, `split_y`, `print_tol`, `pin_d`, `key_front_*`, `key_finger_*`, `finger_key_inset`, `finger_key_pitch` | `plate_w/2`, `open_y-10`, 0.20, 1.75, front key 3.0 / 5.2 / 3.2, finger key 8 / 13 / 6, 12, 22 |
 
 Fan sizes: 40 mm = 32 mm pitch, 60 = 50, 80 = 71.5, 92 = 82.5, 120 = 105. Fan #1 is at (`fan_x`, `fan_y0`) and fan #2 at (`fan2_x`, `fan2_y`); override `fan2_y` with a number to move it. The script prints a warning if a fan opening is within `min_web` of the plate edges, the other fan, the C14 inlet or the case corner arc, if a fan crosses the notch floor, or if a frame corner would hit the arc.
 
@@ -347,8 +366,10 @@ Needs OpenSCAD 2021.01 or later, plus Python 3 with matplotlib for the preview.
 ```fish
 cd hardware/lip-plate
 ./build.sh                                   # rebuilds everything in export/
+make                                         # same as ./build.sh
 # or one file at a time, for example the Ethernet panel option:
 openscad -o /tmp/lip-plate.stl -D 'view="3d"' -D 'eth_style="panel"' lip-plate.scad
+openscad -o /tmp/lip-plate-split-left.stl -D 'view="split-left"' lip-plate.scad
 ```
 
 The SVG is in millimetres, 1:1. Its page size is rounded up to whole millimetres. The DXF is in millimetres.
@@ -372,12 +393,39 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 
 ### 3D print
 
-- **Material:** PETG or ASA. PLA softens in a hot car.
-- **Size:** the plate is 438 x 295 mm, which **does not fit a 350 mm bed**. You need a bed of about 440 x 300 mm or more, or the plate has to be split into two or three pieces and joined (the script has no split option yet).
-- **Orientation:** flat, **upside down** (the top face on the bed). The keystone ledges become the first layers, and the rear pockets and nut traps open upward, so nothing needs supports or bridging.
-- **Settings:** 0.2 mm layers, 4 walls, 15 to 25% infill (at 3.175 mm thick the plate is nearly all walls). Use a brim, and print in an enclosure for ASA. A flat 440 mm part warps.
-- **Fit:** printers run 0.2 to 0.4 mm large on holes. `cut_clr` (0.1) is the extra clearance for every opening. Adjust it after the first test piece. Relief pockets and nut traps stay on (`keystone_relief`, `nut_traps`).
+- **Material:** PETG or ASA. PLA softens in a hot car and inside a closed case. ASA wants an enclosure.
+- **Which print to choose:**
+  - **One piece** if the bed is about 440 x 300 mm or larger. Strongest, no joint.
+  - **Two halves** if the bed is at least 300 x 220 mm. Each half is 219.075 x 295.275 mm. A 256 mm bed is still too short in Y.
+  - **Four quarters** if the bed is 220 x 220 mm or 256 x 256 mm. Prefer 256 mm: the front quarters are 219.075 mm wide, so a 220 mm bed has under 1 mm spare and no room for a brim. A 180 mm bed (Prusa Mini, A1 mini) and a 120 mm bed cannot print these quarters.
+- **Size of the one-piece plate:** 438 x 295 mm, which **does not fit a 350 mm bed**.
+- **Orientation:** flat, **upside down** (the top face on the bed). The keystone ledges become the first layers, and the rear pockets and nut traps open upward, so nothing needs supports or bridging. Print the keys flat as well. Pin holes and bowtie pockets go right through, so they need no supports.
+- **Settings:** 0.2 mm layers, 4 walls, 15 to 25% infill (at 3.175 mm thick the plate is nearly all walls). Use a brim on beds that have room, and print in an enclosure for ASA. A flat 440 mm part warps. Turn on elephant-foot compensation (about 0.1 to 0.2 mm) so the first layer does not grow past the lip. On a 220 mm bed, skip the brim for the front quarters.
+- **Fit:** printers run 0.2 to 0.4 mm large on holes. `cut_clr` (0.1) is the extra clearance for every opening. `print_tol` (0.20) is the extra clearance on the split-joint pockets and pin holes. Adjust both after the first test piece. Relief pockets and nut traps stay on (`keystone_relief`, `nut_traps`).
 - Optional keyboard rails: `kb_rails = true`.
+
+### Split-plate assembly
+
+Pins are short lengths of 1.75 mm filament. Glue is thin CA or epoxy. Dry-fit before any glue.
+
+**Two halves**
+
+1. Print `lip-plate-split-left.stl`, `lip-plate-split-right.stl`, and one `lip-plate-key-front.stl`.
+2. Deburr the cut faces. Set both halves on a flat sheet, front strips touching.
+3. Drop the front key into the bowtie pocket from the top. It should sit flush. If it binds, sand the key, or raise `print_tol` and reprint the key.
+4. Push a filament pin through each key hole. The pins should pass through the key and the plate.
+5. Lift the joint, wick CA or epoxy into the seam and the key, reassemble, and clamp until cured. Keep glue off the top face that meets the lid.
+6. Check that the assembled plate is still 438.15 x 295.275 mm and still drops into the case lip.
+
+**Four quarters**
+
+1. Print quarters 1 to 4, one front key, and four finger keys.
+2. Join quarter 1 to quarter 3 with two finger keys and four pins. Repeat with quarters 2 and 4. These joints are the wider ones; do them first.
+3. Join the two L-shaped halves at the front strip with the front key, same as the two-half procedure.
+4. Glue only after every key and pin dry-fits. Cure with the plate flat.
+5. The assembled outline, ports, fans, C14 hole, and keyboard opening match the one-piece plate.
+
+A splice plate under the front strip is optional and usually a poor fit: that strip sits on the case lip, so anything glued under it can stop the plate seating. Prefer the bowtie, the pins, and glue. After assembly, the 8 mm front strip is still the weak span; a metal brace under the front edge helps if it clears the lip.
 
 ### Laser or CNC cut (wood, acrylic, aluminum, steel)
 
@@ -405,7 +453,7 @@ All figures here are **ESTIMATE**s until you have tried them on your machine.
 6. **Ethernet: keystone or the Maixbomr panel cable?** The default is a keystone.
 7. **Arctic header rating.** What current can the Arctic fan's header supply? About 0.43 A max is on the chain (ESTIMATE 1 A header).
 8. **Daisy-chain connector:** is it a 3 or 4-pin connector? Does the tach signal need to be cut?
-9. **How will it be made, and on what printer or machine?** The plate does not fit a 350 mm bed. Say if you want a split into two or three pieces, and your kerf and bit size for a cut version.
+9. **How will it be made, and on what printer or machine?** The one-piece plate does not fit a 350 mm bed. Split and quarter STLs are in `export/`. Halves need a 300 mm bed. Quarters need 220 mm and are happier on 256 mm. Kerf and bit size still matter for a cut version.
 10. **Case corner radius and wall inset (upper right).** What is the inside radius of the case wall corner, and how far is the inner wall from the plate edge? The defaults (12 and 3, `case_corner_r`, `case_wall_inset`) are guesses. With an inset of 3 the 38 mm opening is only 1.8 mm from the wall. If the wall is closer to the plate edge, fan #2 (and fan #1) may need to move left, but the 47.6 mm strip leaves no room to move a 40 mm fan sideways.
 11. **Keyboard slot fit:** what is the real keyboard thickness where it passes through the plate (about 0.5 in below its top edge), which edge goes down, and is there 4.5 to 4.7 in of free depth below the plate inside the case? Is 12.7 mm enough, or should the slot be 13.2 mm?
 12. **What does "keyed to 1 inch for 11 7/8" mean?** The owner first said the slot must be "keyed" to 1 inch for 11 7/8 in for the keyboard riser / battery, then said the overall length stays 11.75 in (298.45 mm), then scribbled out the web between the slot and the access hole (see the v0.9 render) and said "if you remove that with the right measurements it should work". v0.10 does that: the merged opening IS the key, 1 in or more deep behind the slot. Open: (a) is 11 7/8 in (301.6 mm) a length, a typo or a rough number? (b) must the wide part behind the slot be limited to about 1 in deep (Y 20.7 to 46.1), rather than the whole 240 mm wide access hole? (c) is the keyboard's riser / battery bump at one end only (a keyed slot, wider at one end)? A separate variant with a 1 in wide, 100 mm long keyed end exists in the working files, not in this release.

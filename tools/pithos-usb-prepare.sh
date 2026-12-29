@@ -227,6 +227,21 @@ mount_payload() {
   fi
 }
 
+wait_for_partition() {
+  local part="$1" attempt=0 size
+  while [ "$attempt" -lt 20 ]; do
+    attempt=$((attempt + 1))
+    if [ -b "$part" ]; then
+      size="$(blockdev --getsize64 "$part" 2>/dev/null || sudo blockdev --getsize64 "$part" 2>/dev/null || echo 0)"
+      if [ "${size:-0}" -gt 0 ]; then
+        return 0
+      fi
+    fi
+    sleep 0.25
+  done
+  return 1
+}
+
 partition_target() {
   local dev="$1"
   if [ "$(id -u)" -ne 0 ] && [ -z "$IMAGE_FILE" ]; then
@@ -248,15 +263,24 @@ EOF
   fi
   "${runner[@]}" blockdev --rereadpt "$dev" 2>/dev/null || true
   "${runner[@]}" partx -u "$dev" 2>/dev/null || true
-  sleep 1
-  local iso_part payload_part
-  if [ -b "${dev}p1" ]; then
-    iso_part="${dev}p1"
-    payload_part="${dev}p2"
-  else
-    iso_part="${dev}1"
-    payload_part="${dev}2"
-  fi
+  local iso_part="" payload_part="" attempt=0
+  while [ "$attempt" -lt 20 ]; do
+    attempt=$((attempt + 1))
+    if [ -b "${dev}p1" ] && [ -b "${dev}p2" ]; then
+      iso_part="${dev}p1"
+      payload_part="${dev}p2"
+      break
+    fi
+    if [ -b "${dev}1" ] && [ -b "${dev}2" ]; then
+      iso_part="${dev}1"
+      payload_part="${dev}2"
+      break
+    fi
+    sleep 0.25
+  done
+  [ -n "$iso_part" ] || die "partitions did not appear on $dev"
+  wait_for_partition "$iso_part" || die "partition $iso_part did not become ready"
+  wait_for_partition "$payload_part" || die "partition $payload_part did not become ready"
   "${runner[@]}" mkfs.ext4 -q -F -L "$PITHOS_ISO_LABEL" "$iso_part"
   "${runner[@]}" mkfs.ext4 -q -F -L "$PITHOS_USB_LABEL" "$payload_part"
   ISO_PART="$iso_part"

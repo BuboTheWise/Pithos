@@ -65,9 +65,16 @@ DEST="$MOUNT/wheelhouse"
 mkdir -p "$DEST" "$MOUNT/cache/wheels"
 
 if [ -f "$DEST/SHA256SUMS" ] && (cd "$DEST" && sha256sum -c SHA256SUMS >/dev/null); then
+  missing=0
+  if [ -z "$FROM_WHEELS" ] && ! ls "$DEST"/memchorus-*.whl >/dev/null 2>&1; then
+    log "wheelhouse checksums match, but the MemChorus wheel is missing; rebuilding"
+    missing=1
+  fi
   if [ -z "$FROM_WHEELS" ] && [ -f "$MOUNT/hermes/hermes-agent.bundle" ] && ! ls "$DEST"/hermes_agent-*.whl >/dev/null 2>&1; then
     log "wheelhouse checksums match, but the Hermes wheel is missing; rebuilding"
-  else
+    missing=1
+  fi
+  if [ "$missing" -eq 0 ]; then
     log "wheelhouse already present and checksums match"
     exit 0
   fi
@@ -92,6 +99,62 @@ pip_download() {
     "$@"
 }
 
+# Write Linux/CPython requirements from a wheel's METADATA.
+# $1 wheel, $2 output file, $3 optional extra name to include.
+wheel_target_reqs() {
+  python3 - "$1" "$2" "$PYTHON_VERSION" "${3:-}" <<'PY'
+import sys, zipfile
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    from pip._vendor.packaging.requirements import Requirement
+
+wheel, dest, pyver, extra = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+archive = zipfile.ZipFile(wheel)
+meta_name = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
+meta = archive.read(meta_name).decode()
+env = {
+    "python_version": pyver,
+    "python_full_version": pyver + ".0",
+    "sys_platform": "linux",
+    "platform_machine": "x86_64",
+    "platform_system": "Linux",
+    "platform_python_implementation": "CPython",
+    "implementation_name": "cpython",
+    "platform_release": "cachyos",
+    "os_name": "posix",
+    "extra": extra,
+}
+out = []
+for line in meta.splitlines():
+    if not line.startswith("Requires-Dist:"):
+        continue
+    spec = line.split(":", 1)[1].strip()
+    if "git+" in spec or "https://" in spec:
+        continue
+    req = Requirement(spec)
+    if req.marker is not None and not req.marker.evaluate(env):
+        continue
+    # Drop the marker; pip download is already aimed at the target Python.
+    req.marker = None
+    out.append(str(req))
+open(dest, "w", encoding="utf-8").write("\n".join(out) + ("\n" if out else ""))
+PY
+}
+
+lock_field() {
+  python3 - "$REPO_ROOT/offline/image.lock" "$1" "$2" <<'PY'
+import json, sys
+lock = json.load(open(sys.argv[1]))
+for repo in lock["repos"]:
+    if repo["name"] == sys.argv[2]:
+        print(repo[sys.argv[3]])
+        break
+else:
+    raise SystemExit("missing lock entry: " + sys.argv[2])
+PY
+}
+
 if [ -n "$FROM_WHEELS" ]; then
   [ -d "$FROM_WHEELS" ] || die "--from-wheels is not a directory: $FROM_WHEELS"
   found=0
@@ -104,6 +167,24 @@ if [ -n "$FROM_WHEELS" ]; then
 else
   command -v python3 >/dev/null || die "python3 is required"
   pip_download -r "$REQ"
+
+  mc_url="$(lock_field MemChorus url)"
+  mc_commit="$(lock_field MemChorus commit)"
+  mc_src="$MOUNT/cache/wheels/memchorus-src"
+  rm -rf "$mc_src"
+  if [ -f "$MOUNT/repos/MemChorus.bundle" ]; then
+    git clone --quiet "$MOUNT/repos/MemChorus.bundle" "$mc_src"
+  else
+    git clone --quiet "$mc_url" "$mc_src"
+  fi
+  git -C "$mc_src" checkout --quiet "$mc_commit"
+  python3 -m pip wheel --disable-pip-version-check --no-deps -w "$STAGE" "$mc_src"
+  mc_wheel="$(find "$STAGE" -maxdepth 1 -name 'memchorus-*.whl' | head -n1)"
+  [ -n "$mc_wheel" ] || die "MemChorus wheel was not built"
+  mc_reqs="$MOUNT/cache/wheels/memchorus-linux-reqs.txt"
+  wheel_target_reqs "$mc_wheel" "$mc_reqs" mcp
+  pip_download -r "$mc_reqs"
+
   if [ -f "$MOUNT/hermes/hermes-agent.bundle" ] && [ -f "$MOUNT/hermes/PIN.json" ]; then
     commit="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$MOUNT/hermes/PIN.json")"
     src="$MOUNT/cache/wheels/hermes-src"
@@ -114,27 +195,7 @@ else
     hermes_wheel="$(find "$STAGE" -maxdepth 1 -name 'hermes_agent-*.whl' | head -n1)"
     [ -n "$hermes_wheel" ] || die "Hermes wheel was not built"
     reqs="$MOUNT/cache/wheels/hermes-linux-reqs.txt"
-    python3 - "$hermes_wheel" "$reqs" <<'PY'
-import sys, zipfile
-wheel, dest = sys.argv[1], sys.argv[2]
-meta = zipfile.ZipFile(wheel).read(next(n for n in zipfile.ZipFile(wheel).namelist() if n.endswith(".dist-info/METADATA"))).decode()
-out = []
-for line in meta.splitlines():
-    if not line.startswith("Requires-Dist:"):
-        continue
-    spec = line.split(":", 1)[1].strip()
-    marker = spec.split(";", 1)[1] if ";" in spec else ""
-    if "extra ==" in marker or "extra==" in marker:
-        continue
-    if "git+" in spec or "https://" in spec:
-        continue
-    if 'sys_platform == "win32"' in marker and "linux" not in marker and "darwin" not in marker:
-        continue
-    if "android" in marker and "linux" not in marker and 'sys_platform != "android"' not in marker:
-        continue
-    out.append(spec.split(";", 1)[0].strip())
-open(dest, "w", encoding="utf-8").write("\n".join(out) + "\n")
-PY
+    wheel_target_reqs "$hermes_wheel" "$reqs"
     pip_download -r "$reqs"
   fi
 fi

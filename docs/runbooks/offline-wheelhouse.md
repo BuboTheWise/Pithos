@@ -8,7 +8,7 @@ Python wheels for the offline install are downloaded onto the stick, not onto th
 tools/pithos-offline-wheelhouse.sh --target-usb /run/media/<user>/PITHOS-PAYLOAD
 ```
 
-The default requirements are `offline/wheelhouse-requirements.txt`: PyYAML, huggingface_hub, mempalace, and MemChorus. Wheels are downloaded for CPython 3.14 and x86_64, which is the CachyOS system Python. When `hermes/hermes-agent.bundle` is already on the stick, the pinned Hermes wheel and its Linux dependency wheels are added too. Hermes does not support a normal wheel build, so the stick build sets `HERMES_NIX_BUILD=1`. `SHA256SUMS` and `WHEELS.json` record the result. A second run is a no-op when the checksums still match and the Hermes wheel is present.
+The default requirements are `offline/wheelhouse-requirements.txt`: PyYAML, huggingface_hub, and mempalace. MemChorus is not published on PyPI, so the script builds that wheel from the commit pinned in `offline/image.lock` (or from `repos/MemChorus.bundle` when that bundle is already on the stick) and downloads its `mcp` extra. Wheels are downloaded for CPython 3.14 and x86_64, which is the CachyOS system Python. When `hermes/hermes-agent.bundle` is already on the stick, the pinned Hermes wheel and its Linux dependency wheels are added too. Hermes does not support a normal wheel build, so the stick build sets `HERMES_NIX_BUILD=1`. Dependency markers are evaluated for Linux x86_64 and the target Python, so Windows-only packages stay out of the wheelhouse. `SHA256SUMS` and `WHEELS.json` record the result. A second run is a no-op when the checksums still match and the MemChorus and Hermes wheels are present.
 
 `--from-wheels <dir>` copies wheels that were already downloaded. CI uses that path.
 

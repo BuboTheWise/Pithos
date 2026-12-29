@@ -49,6 +49,10 @@ PY
   [[ "$output" == *"already pinned"* ]]
 }
 
+teardown() {
+  sudo rm -rf "$T"
+}
+
 @test "offline phase 7 restores the bundle and leaves an existing checkout untouched" {
   bash "$TOOL" --target-usb "$T/stick" --from-source "$T/src" --lock "$T/lock.json" >/dev/null
   mkdir -p "$T/home/.local/bin" "$T/root"
@@ -74,10 +78,12 @@ PY
   src="$T/hermes-src"
   git clone --quiet https://github.com/NousResearch/hermes-agent.git "$src"
   git -C "$src" checkout --quiet b0f071ddd9998a78116cf9cadaceb3826ee70388
-  mkdir -p "$T/wheels" "$T/home" "$T/root"
-  HERMES_NIX_BUILD=1 python3 -m pip wheel --disable-pip-version-check --no-deps -w "$T/wheels" "$src" >/dev/null
-  bash "$REPO/tools/pithos-offline-wheelhouse.sh" --target-usb "$T/stick" --from-wheels "$T/wheels" >/dev/null
+  mkdir -p "$T/home" "$T/root"
   bash "$TOOL" --target-usb "$T/stick" --from-source "$src" --lock "$REPO/offline/image.lock" >/dev/null
+  run bash "$REPO/tools/pithos-offline-wheelhouse.sh" --target-usb "$T/stick"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  ls "$T/stick/wheelhouse"/openai-*.whl >/dev/null
+  ls "$T/stick/wheelhouse"/hermes_agent-*.whl >/dev/null
   run sudo unshare -n env PITHOS_OFFLINE=1 PITHOS_OFFLINE_PAYLOAD="$T/stick" \
     PITHOS_OFFLINE_WHEELHOUSE="$T/stick/wheelhouse" PITHOS_HOME="$T/home" \
     PITHOS_HERMES_RUNNER="" PITHOS_ROOT="$T/root" \
@@ -86,5 +92,5 @@ PY
   run sudo unshare -n "$T/home/.local/bin/hermes" --version
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"Hermes"* ]]
-  sudo chown -R "$(id -u):$(id -g)" "$T/home"
+  sudo chown -R "$(id -u):$(id -g)" "$T"
 }

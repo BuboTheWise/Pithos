@@ -27,7 +27,7 @@ You do not have to wait for a finished Pithos box to make progress across the ro
 | Track | Actionable right now (VMs, containers, or workstation GPU) | Gates on a real BC-250 Pithos box |
 |---|---|---|
 | **M1–M3 (Core install & models)** | Installer unit/Bats tests, compose validation, `Polygraph` scoring on the abliterated ~9B model | Real `pithos install` pass on CachyOS (Limine/GRUB, `gfx1013` GTT/TTM ~15.1 GiB, 700 mV governor, `ollama-vulkan` benchmarks) |
-| **Companions (`Melos`, `Opsis`, `Kryptos`, `Pinax`)** | Full end-to-end audio/video/crypto workflows on workstation GPUs (`nvidia-24g` / `amd-rocm-24g`) and CLI/CI tests | On-device BC-250 `bc250-16g` VRAM handoff and speed verification |
+| **Companions (`Melos`, `Opsis`, `Kryptos`, `Pinax`)** | Full end-to-end audio/video/crypto workflows on workstation GPUs (`nvidia-24g` / `amd-rocm-24g`) and CLI/CI tests | On-device BC-250 `bc250-16g` rendering (ROCm is unusable on stock `gfx1013`; a Vulkan trial decides the engine), VRAM handoff and speed verification |
 | **M5 (Signed offline image & CVE gate)** | Lockfile (`offline/image.lock`), SHA-256 verification, `minisign`/`ssh-keygen` manifest signing, and `osv-scanner`/`pip-audit`/`trivy` CVE gate in CI or VMs | Bare-metal air-gapped Room Test booting from the signed USB stick |
 | **M7 (Core Reticulum & captive portal)** | Multi-node Reticulum `AutoInterface` peering, signed service-announce directory, and RFC 8910 captive-portal landing page tested across 2–3 Linux VMs | Real dumb-switch multi-box mesh test + USB-C travel router and LoRa (`RNode`) field test |
 | **M8 (Hardened OS & defensive AI)** | Firewall zone templates, container sandboxing, Kali-style audit module packaging, and defensive-AI log/IDS triage rules tested in VMs | Live threat-simulation pass on actual Pithos hardware without exceeding the 16 GB memory budget |
@@ -48,7 +48,7 @@ Deferred specifications live in [docs/specs/](specs/):
 
 ### Future empowerment modules
 
-- **Optional local video creation (`Opsis`)** (companion repo [BuboTheWise/Opsis](https://github.com/BuboTheWise/Opsis), opt-in online via `tools/opsis-install.sh`, pre-bundled `bc250-16g` `Wan 2.2 TI2V-5B` baseline on M5 offline images).
+- **Optional local video creation (`Opsis`)** (companion repo [BuboTheWise/Opsis](https://github.com/BuboTheWise/Opsis), opt-in online via `tools/opsis-install.sh`, pre-bundled `bc250-16g` `Wan 2.2 TI2V-5B` baseline on M5 offline images). Planned: a Vulkan engine on BC-250 if the hardware trial passes, ROCm 10 for discrete AMD and ComfyUI for Intel ([Opsis hardware spec](https://github.com/BuboTheWise/Opsis/blob/main/docs/specs/amd-intel-support.md)).
 
 - **Optional local music creation** (deferred, post-M1; [BACKLOG](BACKLOG.md) item 57). Being able to create music is also empowering, so once the standalone local music-creation tooling is mature it will be rolled directly into Pithos as an opt-in feature module (`pithos install --with-music`) alongside local AI and offline knowledge. It stays off by default and does not block M1 (#126, #115). Optional music-creation model checkpoints can ride on the swappable `PITHOS-MODELS` partition of the offline USB ([OFFLINE-USB-IMAGE-SPEC](specs/OFFLINE-USB-IMAGE-SPEC.md) §2.2).
 

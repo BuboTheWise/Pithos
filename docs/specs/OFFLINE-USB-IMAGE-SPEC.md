@@ -18,11 +18,11 @@ Pre-bundled at build time:
 |---|---|---|
 | [`BuboTheWise/Kryptos`](https://github.com/BuboTheWise/Kryptos) | Repo bundle, base wheelhouse (`pyyaml`, `huggingface_hub`; no PyTorch/ML extra on BC-250 nodes), Hermes skill if the repo ships one | Model archives it manages |
 | [`BuboTheWise/Melos`](https://github.com/BuboTheWise/Melos) | Repo bundle, offline wheelhouse, Hermes skill / plugin | Its packaged starter Sonic Profile library; music model checkpoints only as an optional pack |
-| [`BuboTheWise/Opsis`](https://github.com/BuboTheWise/Opsis) | Repo bundle, pinned [WanGP](https://github.com/deepbeepmeep/Wan2GP) checkout, offline wheelhouse for the `bc250-16g` ROCm profile (plus optional discrete GPU profiles), Hermes skill | Apache 2.0 **Wan 2.2 TI2V-5B** for `bc250-16g`; optional A14B FP8 / S2V packs for 24 GB+ GPUs; cached persona bundles (§6.1.1) |
+| [`BuboTheWise/Opsis`](https://github.com/BuboTheWise/Opsis) | Repo bundle, pinned [WanGP](https://github.com/deepbeepmeep/Wan2GP) checkout, offline wheelhouse for the `bc250-16g` ROCm profile (plus optional discrete GPU profiles), Hermes skill. Planned: Vulkan engine instead of WanGP and ROCm on BC-250 (§6.1.2) | Apache 2.0 **Wan 2.2 TI2V-5B** for `bc250-16g`; optional A14B FP8 / S2V packs for 24 GB+ GPUs; cached persona bundles (§6.1.1) |
 | [`BuboTheWise/Pinax`](https://github.com/BuboTheWise/Pinax) | Repo bundle (specs and firmware), Hermes skill if the repo ships one | Firmware images it ships |
 | [`BuboTheWise/Polygraph`](https://github.com/BuboTheWise/Polygraph) | Repo bundle, offline wheelhouse for its `requirements.txt`, Hermes skill | Its fixtures and validation data |
 
-Baseline models: the **abliterated ~9B Ollama model** is the default baseline LLM on the offline image, archived with its `SHA256SUMS` and `Modelfile` (via `kryptos install-gguf` conventions) and imported into Ollama during the offline install. The exact abliterated ~9B build and tag are pinned in `manifest.json` at build time. `Wan 2.2 TI2V-5B` is the baseline video model for Opsis on `bc250-16g`.
+Baseline models: the **abliterated ~9B Ollama model** is the default baseline LLM on the offline image, archived with its `SHA256SUMS` and `Modelfile` (via `kryptos install-gguf` conventions) and imported into Ollama during the offline install. The exact abliterated ~9B build and tag are pinned in `manifest.json` at build time. `Wan 2.2 TI2V-5B` is the baseline video model for Opsis on `bc250-16g` (planned: its FastWan distillate with FLUX.2 Klein 4B for stills, §6.1.2).
 
 Build-time pre-bootstrap means the pipeline does the networked work in advance: clone and pin each repo at a recorded commit, resolve and download each wheelhouse for the target Python and GPU profile, collect each companion's Hermes skill, and fetch and hash the baseline weights. The offline install then only copies, installs from local files (`pip --no-index --find-links`), imports models, and places skills in the Hermes skills directory (`~/.hermes/skills/`), never inside `~/.hermes/hermes-agent`. Each companion is smoke-checked offline after install (for example `opsis doctor --json`, `kryptos --help`, `ollama ps`).
 
@@ -106,7 +106,7 @@ Default human entrypoint: `pithos usb` from a clone. Agent entrypoint: `pithos u
 - *(A 32 GB stick remains viable as a minimal models-only fallback with no Kiwix ZIMs and only the starter 9B + embedder pack.)*
 - `PITHOS-MODELS` can be rewritten independently (copy other models or ZIM files onto it) without rebuilding the boot image. The installer finds partitions **by label**, never by device name.
 - Optional music-creation model checkpoints for the planned opt-in local music-creation feature module ([BACKLOG](../BACKLOG.md) item 57, deferred until the standalone tooling matures) can ride on the swappable `PITHOS-MODELS` partition, for example on 128 GB USB sticks, without bloating the default 64 GB image.
-- The **Opsis video payload** (§6.1.1) follows the core philosophy above: the `bc250-16g` baseline (Opsis, pinned WanGP, ROCm wheelhouse, Wan 2.2 TI2V-5B, persona bundles) is pre-bundled for air-gapped installs. Its optional heavier 24 GB+ packs (A14B FP8 / S2V) ride on the swappable `PITHOS-MODELS` partition, or on a separate creative USB, so small sticks stay lightweight.
+- The **Opsis video payload** (§6.1.1) follows the core philosophy above: the `bc250-16g` baseline (Opsis, pinned WanGP, ROCm wheelhouse, Wan 2.2 TI2V-5B, persona bundles) is pre-bundled for air-gapped installs. Its optional heavier 24 GB+ packs (A14B FP8 / S2V) ride on the swappable `PITHOS-MODELS` partition, or on a separate creative USB, so small sticks stay lightweight. §6.1.2 describes the planned Vulkan baseline.
 
 ---
 
@@ -207,6 +207,8 @@ sudo pithos install --offline <usb-path> [OPTIONS]
 
 #### 6.1.1 Opsis video payload (pre-bundled baseline, tiered extras)
 
+> The ROCm and WanGP baseline here cannot render on a stock BC-250. See §6.1.2 for the planned Vulkan replacement.
+
 For the upcoming Pithos image-build pipeline, completely offline (air-gapped) installation of [`BuboTheWise/Opsis`](https://github.com/BuboTheWise/Opsis), the local AI video production companion, requires pre-bundling Opsis together with its engine, wheels, weights and personas. Following the core philosophy above, the **BC-250 baseline is pre-bundled** so air-gapped builds include video generation out of the box. The payload is **tiered** so small sticks can stay lightweight: the heavier 24 GB+ packs are optional extras. Each item is recorded in `manifest.json` with size, sha256 and license:
 
 | Tier | Contents | Target |
@@ -227,6 +229,22 @@ For the upcoming Pithos image-build pipeline, completely offline (air-gapped) in
 ```
 
 Offline install of the Opsis payload: clone Opsis from `repos/Opsis.bundle`, place the WanGP checkout from `opsis/wangp.bundle` where Opsis bootstrap expects it (`engines/Wan2GP`), install from `opsis/wheelhouse/` with `pip --no-index --find-links`, copy `opsis/models/` into the Opsis `models/` directory, and copy `opsis/personas/` into the Opsis persona cache (`~/.cache/opsis/personas/`). Then run `./bootstrap.sh --skip-models` (plus `--profile bc250-16g` on a BC-250 if autodetection is not wanted) with no network. Only Apache 2.0 models listed in Opsis `pins.json` are bundled. Persona bundles are included only when their license allows redistribution. Every file under `opsis/` is listed in `SHA256SUMS` and covered by its signature. `manifest.json` records `opsis_payload` (`bc250` baseline by default; `gpu24` with the 24 GB+ add-on; `none` only on minimal sticks), the Opsis and WanGP commits, the wheel profile(s), and the model and persona lists. Sizes of the Wan 2.2 weights are **[UNVERIFIED]** here; measure them at build time and record them in `manifest.json`.
+
+#### 6.1.2 Opsis Vulkan baseline for BC-250 (planned, gated)
+
+Status: **[UNVERIFIED]**. Stock ROCm PyTorch has no `gfx1013` kernels, so the ROCm and WanGP baseline in §6.1.1 cannot render on a stock BC-250 today ([BC250-HARDWARE-REFERENCE](../hardware/BC250-HARDWARE-REFERENCE.md)). The [Opsis hardware spec](https://github.com/BuboTheWise/Opsis/blob/main/docs/specs/amd-intel-support.md) defines a Vulkan replacement and a hardware trial with a `go` or `no-go` verdict. §6.1.1 stays in force until the `sdcpp` backend has shipped in Opsis. After that, this section replaces the BC-250 tier of §6.1.1.
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| OV-1 | The `bc250` tier carries the pinned stable-diffusion.cpp Linux Vulkan release (MIT) instead of WanGP, PyTorch and ROCm wheels. `offline/image.lock` records its 40-character commit and the SHA-256 of the release zip. | The lockfile has both values; the `bc250` plan lists no Wan2GP repo and no PyTorch wheels. |
+| OV-2 | The tier carries the six Apache-2.0 weight files pinned under `sdcpp` in Opsis `pins.json`: FastWan 2.2 TI2V-5B Q6_K, umT5-XXL Q4_K_M, Wan 2.2 VAE, FLUX.2 Klein 4B Q4_0, Qwen3-4B Q4_K_M and FLUX.2 VAE (about 14.5 GB). The WanGP INT8 and Qwen-Image checkpoints leave this tier. | Every file's SHA-256 matches Opsis `pins.json` and is in `SHA256SUMS`. |
+| OV-3 | `tools/opsis-install.sh --offline-payload` restores the engine to `engines/sdcpp/` and the weights to `models/sdcpp/`, and writes `profile: bc250-16g`, `render_backend: sdcpp`, `sdcpp_dir` and `sdcpp_models` to the Opsis config. | With no network, `opsis doctor --json` reports `bc250-16g` and a passing `gpu_compute` check. |
+| OV-4 | The `opsis-offline` launcher needs no WanGP or Hugging Face settings for this tier. | `opsis-offline produce shots.json --test 1 --json` renders one shot with no `--backend` flag and no network. |
+| OV-5 | The 24 GB+ add-on keeps WanGP, its CUDA or ROCm wheelhouse and its checkpoints, and adds the WanGP copies of TI2V-5B, umT5-XXL and the VAE that left the baseline. | The `full` plan still contains every file WanGP needs for `ti2v_2_2`, `i2v_2_2` and `t2v_2_2`. |
+| OV-6 | Rendering uses the Vulkan driver Pithos already installs. No patched kernel, BIOS change or unlock (D14). Ollama models are unloaded before each render. | `ollama ps` is empty during a render. |
+| OV-7 | If the verdict is `no-go`, this section is void. The builder keeps §6.1.1, and its help text states that the `bc250` tier cannot render on a stock BC-250. | `--help` or the build log carries that statement. |
+
+A16 is read with `--backend sdcpp` for payloads built under this section.
 
 **Local overlay repos.** A builder can drop their own or private repos into an optional local overlay directory on their own USB stick (for example `repos.local/` with a `repos.local.conf`), used only by that builder's offline install. Local overlay repos are **never** included in the public hosted ISO or payload, and the public build pipeline refuses to package a `repos.local.conf` or `repos.local/`.
 
@@ -265,7 +283,7 @@ Both must succeed with no network interfaces besides loopback. Any step that tri
 - Produces: the hybrid ISO, `PITHOS-PAYLOAD` contents, the default `PITHOS-MODELS` starter pack, `manifest.json`, `SHA256SUMS`, and a build log listing every input with its hash.
 - Reproducible target: two builds from the same inputs give identical hashes (fixed timestamps, sorted file lists). Record any unavoidable nondeterminism.
 - OPSEC scan of all outputs (no personal names, usernames, home paths, hostnames).
-- Companion pre-bootstrap (core philosophy above; to be written with the pipeline): pulls and pre-bootstraps all bundled BuboTheWise companions (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`) with their offline wheelhouses, Hermes skills and baseline weights, including the abliterated ~9B Ollama model as the default baseline LLM. For Opsis this includes the pinned WanGP checkout, the `bc250-16g` ROCm wheelhouse, Wan 2.2 TI2V-5B and cached persona bundles (§6.1.1).
+- Companion pre-bootstrap (core philosophy above; to be written with the pipeline): pulls and pre-bootstraps all bundled BuboTheWise companions (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`) with their offline wheelhouses, Hermes skills and baseline weights, including the abliterated ~9B Ollama model as the default baseline LLM. For Opsis this includes the pinned WanGP checkout, the `bc250-16g` ROCm wheelhouse, Wan 2.2 TI2V-5B and cached persona bundles (§6.1.1), or the Vulkan set in §6.1.2 once it ships.
 - Optional `--opsis-payload bc250|gpu24|none` (default `bc250`): selects the Opsis tier; `gpu24` adds the discrete GPU wheelhouses and the A14B FP8 / S2V packs, and `none` builds a minimal stick without Opsis.
 
 ### 7.2 Signing
@@ -367,7 +385,7 @@ Setup: reference BC-250, blank 128 GB SSD, the USB drive, **Ethernet cable unplu
 | A13 | Idempotent | Second `sudo pithos install --offline <usb-path>` ends with `0 changed` |
 | A14 | Disk | `df -h /` matches the §2.1 budget within reason; ≥ 60 GB free |
 | A15 | Models partition | Swapping `PITHOS-MODELS` for one with a different model set installs that set |
-| A16 | Opsis baseline (builds with the Opsis payload) | With no network, `opsis doctor --json` reports the expected profile (`bc250-16g` on a BC-250), and `opsis produce shots.json --test 1 --backend wangp-cli --json` renders one shot from the bundled TI2V-5B weights |
+| A16 | Opsis baseline (builds with the Opsis payload) | With no network, `opsis doctor --json` reports the expected profile (`bc250-16g` on a BC-250), and `opsis produce shots.json --test 1 --backend wangp-cli --json` renders one shot from the bundled TI2V-5B weights. Payloads built under §6.1.2 use `--backend sdcpp` |
 | A17 | Companion baseline | With no network, every bundled companion (`Kryptos`, `Melos`, `Opsis`, `Pinax`, `Polygraph`) is present at its recorded commit, its Hermes skill is in `~/.hermes/skills/`, and its offline smoke check passes; `ollama list` shows the abliterated ~9B baseline LLM recorded in `manifest.json` |
 | A18 | Anti-poisoning: tamper abort | On a copy of the stick, flip one byte in turn in a bundled script, a wheel, a model file, `manifest.json` and the manifest signature. In every case both `sudo pithos-usb-install` and `sudo pithos install --offline <usb-path>` stop with exit 2 **before executing any bundled script, extracting any wheelhouse or loading any model**, and before touching the SSD. Removing the signature entirely is refused the same way. Repeat with an official release and with a community build (using `--pubkey <builder.pub>`); both behave identically |
 | A19 | Community builds are first-class | A community build signed with the builder's own key installs successfully with `--pubkey <builder.pub>` and passes the same checks as an official release. The same community build without `--pubkey` (checked against the default `BuboTheWise` key) is refused with exit 2; an official release checked with an unrelated `--pubkey` is refused with exit 2. No run proceeds unsigned or falls back to another key |

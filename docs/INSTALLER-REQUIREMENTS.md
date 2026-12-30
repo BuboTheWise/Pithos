@@ -255,6 +255,17 @@ N.O.M.A.D.'s updater sidecar is dropped (nomad/README), so this section **is** N
 | TGL-3 | Headless **with a server model**: stop the N.O.M.A.D. stack (`docker compose stop` plus the runtime `nomad_*` containers) and unload `nomic-embed-text`, then warm the server model. `gui` starts N.O.M.A.D. again. `--keep-nomad` overrides with a WARN. Headless without a server model leaves N.O.M.A.D. running. | After `toggle headless` with the 35B set: no running `nomad_*` containers, and the 35B at 100% GPU. After `toggle gui`: the containers are up and NOM-5 status is connected. |
 | UNI-1 | `pithos uninstall` reverses the manifest and keeps packages. | After uninstall, `pithos check` shows Pithos-specific checks as FAIL/SKIP, the bootloader file matches the backup (or has the Pithos tokens removed), and a second uninstall reports 0 changed. |
 
+### REQ-OPS: Opsis companion (outside iteration 1)
+
+These bind the opt-in `tools/opsis-install.sh` and the offline payload. `pithos install` still never installs Opsis. Details are in the [Opsis hardware spec](https://github.com/BuboTheWise/Opsis/blob/main/docs/specs/amd-intel-support.md).
+
+| ID | Requirement | AC |
+|---|---|---|
+| OPS-1 | Opsis on a BC-250 must not need ROCm, a patched kernel or an unlock (D14) to install. Rendering, if offered, uses the installed Vulkan driver. | `tools/opsis-install.sh` exits 0 on a stock BC-250. |
+| OPS-2 | The Vulkan engine becomes the BC-250 default only after the Opsis trial records `go` (an 81-frame 832x480 clip in at most 1800 s that passes QA). Otherwise the board installs as `cpu-orchestrator`. | `opsis doctor --json` matches the recorded verdict. |
+| OPS-3 | A render stays inside the memory freed by unloading Ollama (8.7 GiB ceiling, REQ-NOM). Opsis caps the engine at 8 GiB. | No OOM kill and no N.O.M.A.D. restart during one render in GUI mode. |
+| OPS-4 | On non-BC-250 hosts the same command lets Opsis pick CUDA, ROCm 10 or Intel XPU. | `--dry-run` on each host class names the matching profile. |
+
 ## 5. Non-functional requirements
 
 | ID | Requirement |
@@ -333,3 +344,4 @@ Critical path: A1 → A2 → A3 → B3 → D1 → E2 → F1 → H, then the hard
 - **Governor and GPU resets:** community docs report that a GPU crash while the governor is running can leave a black screen that needs a hard reboot. It's rare at stock clocks; GOV-6 watches for ring timeouts. Headless Pithos boxes can still be reached over ssh.
 - **Unpinned updates** can break things. That is D1 by design. Mitigations: `pithos check` after every update, and the pacman-cache rollback note in CLI-SPEC §7 (for example llama.cpp issue 33369 on Vulkan).
 - **Ollama MTP drafting on Vulkan/gfx1013** is untested. It only matters if a `-mtp` model tag is adopted (MODELS.md).
+- **Opsis video on BC-250** is unproven. Stock ROCm lacks `gfx1013`, and community reports call Vulkan video very slow. The video weights (about 9.2 GB) exceed the Ollama ceiling, so the engine relies on its own memory fitting. The trial in the [Opsis hardware spec](https://github.com/BuboTheWise/Opsis/blob/main/docs/specs/amd-intel-support.md) decides it.

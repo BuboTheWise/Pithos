@@ -246,6 +246,16 @@ Status: **[UNVERIFIED]**. Stock ROCm PyTorch has no `gfx1013` kernels, so the RO
 
 A16 is read with `--backend sdcpp` for payloads built under this section.
 
+#### 6.1.3 Melos Vulkan baseline for BC-250 (planned)
+
+Status: **[UNVERIFIED]**. Stock ROCm PyTorch has no `gfx1013` kernels, so Melos on a BC-250 uses Vulkan via `acestep.cpp` (MIT) and MIT GGUF weights instead of ROCm PyTorch ([Melos engine spec](https://github.com/BuboTheWise/Melos/blob/main/docs/specs/engine-install.md)).
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| MV-1 | The `bc250` Melos optional pack carries the pinned `ServeurpersoCom/acestep.cpp` repo bundle (with submodules) or prebuilt Vulkan binaries (`ace-lm`, `ace-synth`) and the four MIT GGUF weights from `Serveurperso/ACE-Step-1.5-GGUF` (about 5.6 GB), with SHA-256 entries in `offline/image.lock` and `SHA256SUMS`. | Every file hash matches Melos `src/melos/pins.json`. |
+| MV-2 | `tools/pithos-offline-bootstrap.sh` prints `melos bootstrap --from-media $TARGET --vulkan` for the `bc250` profile (never `--rocm`). | Grep of `tools/pithos-offline-bootstrap.sh` shows `--vulkan` on the BC-250 hint line. |
+| MV-3 | The safetensors ACE-Step 1.5 weights remain available for discrete CUDA/ROCm workstation packs without bloating the default 64 GB BC-250 stick. | Default 64 GB image size is unchanged when Melos is not selected. |
+
 **Local overlay repos.** A builder can drop their own or private repos into an optional local overlay directory on their own USB stick (for example `repos.local/` with a `repos.local.conf`), used only by that builder's offline install. Local overlay repos are **never** included in the public hosted ISO or payload, and the public build pipeline refuses to package a `repos.local.conf` or `repos.local/`.
 
 `manifest.json` (schema version 1) records: `schema`, `pithos_version`, `built_at`, `hermes_bundle` (`appimage` | `wheelhouse`) and its version, the package list with versions, image archives, the model list (name, size, sha256, license file), and the kernel params snapshot. It holds **no secrets** and no personal paths or hostnames.

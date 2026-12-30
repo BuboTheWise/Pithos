@@ -250,11 +250,14 @@ A16 is read with `--backend sdcpp` for payloads built under this section.
 
 Status: **[UNVERIFIED]**. Stock ROCm PyTorch has no `gfx1013` kernels, so Melos on a BC-250 uses Vulkan via `acestep.cpp` (MIT) and MIT GGUF weights instead of ROCm PyTorch ([Melos engine spec](https://github.com/BuboTheWise/Melos/blob/main/docs/specs/engine-install.md)).
 
+Scope limit: an offline source build of `acestep.cpp` is not planned. It needs the `ggml` submodule, which a plain `git bundle` of the superproject does not carry, plus cmake, a C++ compiler, `glslc` and Vulkan headers. `git bundle` also cannot be checked out by Melos's directory copy. Until a prebuilt Linux Vulkan binary set is published and pinned by SHA-256, the `bc250` payload carries only the GGUF weights, and the engine itself must be built once while online with `melos bootstrap --vulkan`.
+
 | ID | Requirement | Acceptance |
 |---|---|---|
-| MV-1 | The `bc250` Melos optional pack carries the pinned `ServeurpersoCom/acestep.cpp` repo bundle (with submodules) or prebuilt Vulkan binaries (`ace-lm`, `ace-synth`) and the four MIT GGUF weights from `Serveurperso/ACE-Step-1.5-GGUF` (about 5.6 GB), with SHA-256 entries in `offline/image.lock` and `SHA256SUMS`. | Every file hash matches Melos `src/melos/pins.json`. |
-| MV-2 | `tools/pithos-offline-bootstrap.sh` prints `melos bootstrap --from-media $TARGET --vulkan` for the `bc250` profile (never `--rocm`). | Grep of `tools/pithos-offline-bootstrap.sh` shows `--vulkan` on the BC-250 hint line. |
-| MV-3 | The safetensors ACE-Step 1.5 weights remain available for discrete CUDA/ROCm workstation packs without bloating the default 64 GB BC-250 stick. | Default 64 GB image size is unchanged when Melos is not selected. |
+| MV-1 | The `bc250` Melos pack carries the four MIT GGUF weights from `Serveurperso/ACE-Step-1.5-GGUF` (about 5.6 GB) under `melos/checkpoints/gguf/`, each with `bytes` and SHA-256 in `offline/image.lock` and `SHA256SUMS`, matching Melos `docs/specs/engine-pins.json`. | Every file hash matches Melos `docs/specs/engine-pins.json`. |
+| MV-2 | `tools/pithos-offline-bootstrap.sh` prints `melos bootstrap --from-media $TARGET --vulkan` for the `bc250` profile (never `--rocm`), followed by a line saying the acestep.cpp engine must already be built by an online `melos bootstrap --vulkan`. | Grep of `tools/pithos-offline-bootstrap.sh` shows `--vulkan` on the BC-250 hint line. |
+| MV-3 | The safetensors ACE-Step 1.5 weights stay in the lock for discrete CUDA/ROCm hosts. Default images are unchanged in size when Melos is not selected. | Default 64 GB image size is unchanged when Melos is not selected. |
+| MV-4 | `tools/pithos-offline-build.sh` accepts destination `melos/checkpoints` for the GGUF entries. A later prebuilt engine binary set is a separate change. | The builder stages the four GGUF files. |
 
 **Local overlay repos.** A builder can drop their own or private repos into an optional local overlay directory on their own USB stick (for example `repos.local/` with a `repos.local.conf`), used only by that builder's offline install. Local overlay repos are **never** included in the public hosted ISO or payload, and the public build pipeline refuses to package a `repos.local.conf` or `repos.local/`.
 

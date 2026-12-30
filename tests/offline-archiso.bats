@@ -47,3 +47,10 @@ setup() {
   run python3 "$INSTALL" verify --pubkey "$T/missing.pub" --json
   [ "$status" -eq 2 ]
 }
+
+@test "collect-logs writes onto the payload" {
+  mkdir -p "$T/payload"
+  run env PITHOS_OFFLINE_PAYLOAD="$T/payload" python3 "$INSTALL" collect-logs --json
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  ls "$T/payload/logs"/install-*.txt
+}

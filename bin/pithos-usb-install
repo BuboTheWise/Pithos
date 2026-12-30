@@ -19,7 +19,7 @@ EXIT_OK = 0
 EXIT_USAGE = 1
 EXIT_REFUSED = 2
 
-STEPS = ("status", "devices", "verify", "plan", "install")
+STEPS = ("status", "devices", "verify", "plan", "install", "collect-logs")
 
 
 def emit(payload, as_json):
@@ -177,6 +177,29 @@ def cmd_plan(args):
     return result("plan", True, message, "pithos-usb-install plan --disk %s" % args.disk, "pithos-usb-install install --disk %s --yes --pubkey <key.pub> --json" % args.disk)
 
 
+def cmd_collect_logs(args):
+    mount = find_payload()
+    if not mount:
+        return result("collect-logs", False, "PITHOS-PAYLOAD is not mounted", "pithos-usb-install status", "pithos-usb-install status --json", EXIT_REFUSED)
+    dest = Path(mount) / "logs"
+    dest.mkdir(parents=True, exist_ok=True)
+    stamp = __import__("time").strftime("%Y%m%dT%H%M%SZ", __import__("time").gmtime())
+    out = dest / ("install-%s.txt" % stamp)
+    chunks = []
+    for cmd in (
+        ["journalctl", "-b", "--no-pager"],
+        ["lsblk", "-o", "NAME,SIZE,TYPE,TRAN,MODEL,MOUNTPOINT"],
+        ["dmesg", "--ctime"],
+    ):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True)
+            chunks.append("$ %s\n%s%s" % (" ".join(cmd), proc.stdout, proc.stderr))
+        except FileNotFoundError:
+            chunks.append("$ %s\nmissing\n" % " ".join(cmd))
+    out.write_text("\n".join(chunks), encoding="utf-8")
+    return result("collect-logs", True, "wrote %s" % out, "pithos-usb-install collect-logs", "pithos-usb-install status --json", path=str(out))
+
+
 def cmd_install(args):
     if not args.disk or not args.yes:
         return result(
@@ -317,6 +340,7 @@ def main(argv=None):
         "verify": cmd_verify,
         "plan": cmd_plan,
         "install": cmd_install,
+        "collect-logs": cmd_collect_logs,
     }
     return emit(handlers[args.step](args), args.json)
 

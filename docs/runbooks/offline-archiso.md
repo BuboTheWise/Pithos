@@ -20,8 +20,10 @@ CI builds the ISO in an Arch Linux container and smoke-boots it in QEMU with UEF
 sudo pithos-usb-install
 ```
 
-Agents use the same steps with `--json`: `status`, `devices`, `verify`, `plan`, and `install`. `install` requires `--disk` and `--yes`. The target disk is never chosen automatically. The USB that holds `PITHOS-PAYLOAD` is hidden from the disk list.
+Agents use the same steps with `--json`: `status`, `devices`, `verify`, `plan`, `install`, and `collect-logs`. `install` requires `--disk` and `--yes`. The target disk is never chosen automatically. The USB that holds `PITHOS-PAYLOAD` is hidden from the disk list.
 
 `--dry-run` verifies the payload and prints the plan. It does not partition a disk.
+
+If the install fails, run `sudo pithos-usb-install collect-logs` before leaving the live session.
 
 Booting a BC-250 from this image is [UNVERIFIED].

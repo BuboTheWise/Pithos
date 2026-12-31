@@ -150,6 +150,36 @@ class B5SwapApplyTests(unittest.TestCase):
         self.assertEqual(len(fake.dd_calls), 1, "dd must still run after a chattr failure")
         self.assertIn("swapon", fake.order, "the swapfile must still be activated")
 
+    def test_fstab_entry_is_well_formed(self):
+        """The fstab line the installer writes must be parseable: 6 fields,
+        path in col1, type 'swap', options, dump=0, pass=0 — not a glued blob.
+
+        The original line was `none\t<file>swapdefaults0 0`, so the substring
+        check (check_swap_is_enabled_in_fstab) passed but the entry was
+        malformed and `swapon -a` would not find the swapfile.
+        """
+        fake = FakeRun(start_active=False, chattr_rc=0)
+        tmp = Path(tempfile.mkdtemp(prefix="b5-swap-"))
+        m_open = mock.mock_open()
+        with mock.patch.object(b5, "Path", lambda p: tmp), \
+             mock.patch("builtins.open", m_open), \
+             mock.patch("subprocess.run", fake):
+            rc = b5.run_b5_apply()
+        self.assertEqual(rc, 0)
+        writes = [c.args[0] for c in m_open.return_value.write.call_args_list]
+        entry = next(w for w in writes if "swap" in w)
+        fields = entry.split()
+        # NOTE: Path is patched to a tempdir in this test, so col1 is the tempdir
+        # swapfile path, not "/swap/swapfile" — assert the structure, not the
+        # literal path.
+        self.assertEqual(len(fields), 6, f"fstab entry must have 6 fields, got {entry!r}")
+        self.assertTrue(fields[0].endswith("swapfile"), f"col1 must be the swapfile path, got {entry!r}")
+        self.assertEqual(fields[1], "none", f"col2 must be 'none', got {entry!r}")
+        self.assertEqual(fields[2], "swap", f"col3 must be type 'swap', got {entry!r}")
+        self.assertEqual(fields[3], "defaults", f"col4 must be 'defaults', got {entry!r}")
+        self.assertEqual(fields[4:6], ["0", "0"], f"col5/6 must be dump/pass 0 0, got {entry!r}")
+        self.assertNotIn("swapfileswap", entry, "fields must be separated, not glued")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

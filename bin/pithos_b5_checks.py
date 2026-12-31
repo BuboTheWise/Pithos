@@ -189,7 +189,14 @@ def run_b5_apply(args=None):
     # Add to fstab for persistence  
     try:
         tab_char = "\t"
-        entry = f"none{tab_char}{swap_file}swapdefaults0 0\n"
+        # Canonical swapfile fstab entry — every field tab-separated:
+        #   <file>  none  swap  defaults  0  0
+        # (col1=path, col2=mountpoint, col3=type, col4=options, col5=dump,
+        #  col6=pass). The previous line glued the fields together
+        # ("/swap/swapfileswapdefaults0"), so the substring check passed but the
+        # entry was malformed and `swapon -a` would not find the swapfile.
+        entry = (f"{swap_file}{tab_char}none{tab_char}swap"
+                 f"{tab_char}defaults{tab_char}0{tab_char}0\n")
         with open("/etc/fstab", "a") as f:
             f.write(entry)
         print("OK: Added swap entry to /etc/fstab")

@@ -69,7 +69,7 @@ The heatsink and backplate holes around the APU are **not** listed as parts in t
 | Super I/O | **Nuvoton NCT6686D**, UIO1. Handles fans, sensors and the button LEDs (Linux sees chip ID `0xd441`). | [CAD] [DOC] |
 | NIC | **Realtek RTL8111H-CG**, U30, PCIe x1, 1 GbE | [CAD] |
 | M.2 lane switch | NXP **CBTL04083B**, M2U2: a PCIe Gen3 2:1 mux that switches the M.2 slot between PCIe and SATA | [CAD] |
-| BIOS flash | 16 MiB SPI, SOP-8, BIOS_A1. The CAD lists Macronix MX25L12872F; a photographed board has a Winbond 25Q128JV. The footprint includes a socket outline (BIOS_S_A1). | [CAD] [DOC]: the part varies by build |
+| BIOS flash | 16 MiB SPI, SOP-8, BIOS_A1. The CAD lists Macronix MX25L12872F; a photographed board has a Winbond 25Q128JV. The footprint includes a socket outline (BIOS_S_A1). See [BC-250 BIOS Flashing](BC250-BIOS-FLASHING.md) for the full procedure. | [CAD] [DOC]: the part varies by build |
 | Super I/O flash | 512 KiB SPI, SIO1_R. The CAD lists MX25V4035F; docs report MX25L4006E. | [CAD] [DOC] |
 
 ## 4. Power delivery

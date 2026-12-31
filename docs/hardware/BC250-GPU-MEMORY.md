@@ -28,7 +28,7 @@ The 512 MB setting is a **minimum** VRAM allocation, not the GPU's maximum. It l
 
 Stock BIOS images often hide the VRAM / UMA controls. Two facts are established:
 
-1. **The Chipset / GFX / UMA screens are unlocked by the community P3.00 Chipset Menu image**, `BC250_3.00_CHIPSETMENU.ROM` (SHA256 `48fbe5d366e6a56e2fdffdca848426216ba1f083610dab63db89d2f4e6c940b5`; always check the hash before flashing). That image is the community standard for unlocked chipset menus, the GFX UMA UI, and related NBIO options. Follow the [BC-250 flashing guide](https://elektricm.github.io/amd-bc250-docs/bios/flashing/) and have a SPI-programmer recovery path before you write anything. After a flash, **clear CMOS** (pull the CR2032 for at least 60 seconds, or use the clear jumper, then restore it) or the new settings often will not stick.
+1. **The Chipset / GFX / UMA screens are unlocked by the community P3.00 Chipset Menu image**, `BC250_3.00_CHIPSETMENU.ROM` (SHA256 `48fbe5d366e6a56e2fdffdca848426216ba1f083610dab63db89d2f4e6c940b5`; always check the hash before flashing). That image is the community standard for unlocked chipset menus, the GFX UMA UI, and related NBIO options. Follow the [BC-250 BIOS Flashing Procedure](BC250-BIOS-FLASHING.md) (self-contained, with the full keystroke sequence and the flashing kit hosted in this repo) and have a SPI-programmer recovery path before you write anything. After a flash, **clear CMOS** (pull the CR2032 for at least 60 seconds, or use the clear jumper, then restore it) or the new settings often will not stick.
 2. **On that image, the size option is not visible until two earlier settings are applied**, then saved or confirmed in the same menu. Community notes cited by the [VRAM guide](https://elektricm.github.io/amd-bc250-docs/bios/vram/) place the size control under **Chipset → GFX Configuration**. Set them in this order:
 
    1. **Integrated Graphics Controller** = **Forced**
@@ -235,5 +235,6 @@ If you still see `4194304` in a checklist, in `/etc/default/grub`, in `/etc/defa
 - [HARDWARE.md](../HARDWARE.md) — board overview and safety
 - [ARCHITECTURE.md](../ARCHITECTURE.md) — how these parameters fit the BC-250 enablement layer
 - [INSTALL.md](../INSTALL.md) — install guide (CachyOS primary, Debian/Ubuntu untested appendix)
-- [VRAM Configuration](https://elektricm.github.io/amd-bc250-docs/bios/vram/) and [BIOS flashing](https://elektricm.github.io/amd-bc250-docs/bios/flashing/) in the community BC-250 docs
+- [BC-250 BIOS Flashing Procedure](BC250-BIOS-FLASHING.md) — self-contained flashing guide with the full keystroke sequence and the kit hosted in this repo
+- [VRAM Configuration](https://elektricm.github.io/amd-bc250-docs/bios/vram/) and [BIOS flashing](https://elektricm.github.io/amd-bc250-docs/bios/flashing/) in the community BC-250 docs (supplementary)
 - [CachyOS boot-manager configuration](https://wiki.cachyos.org/configuration/boot_manager_configuration/)

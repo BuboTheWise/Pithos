@@ -133,8 +133,25 @@ def run_b5_apply(args=None):
     # If not active, create the swapfile
     try:
         print(f"Creating swapfile of {swap_size_bytes // (1024*1024)} MiB...")
-        
-        # Use dd for better btrfs compatibility.
+
+        # Btrfs: a swapfile must be nodatacow, or the kernel rejects it at swapon
+        # (observed: exit 255 on a Btrfs box — mkswap succeeded, swapon failed).
+        # chattr +C sets nodatacow; it is a no-op on non-Btrfs, so it is safe to
+        # apply unconditionally. It MUST be set on the empty file BEFORE any data
+        # blocks are allocated, so start from a clean file (this path is only
+        # reached when the swapfile is NOT already active).
+        subprocess.run(["rm", "-f", str(swap_file)], check=True, capture_output=True)
+        subprocess.run(["touch", str(swap_file)], check=True, capture_output=True)
+        chattr = subprocess.run(
+            ["chattr", "+C", str(swap_file)], capture_output=True, text=True
+        )
+        if chattr.returncode != 0:
+            # Non-Btrfs filesystems may not support +C; they don't need it (only
+            # Btrfs enforces CoW on swapfiles), so warn and continue.
+            print(f"[B5] WARNING: chattr +C on {swap_file}: {chattr.stderr.strip()}")
+        else:
+            print(f"OK: swapfile set to nodatacow (chattr +C)")
+
         # /dev/zero is infinite, so dd MUST be bounded by an explicit count or it
         # writes until the filesystem is full (observed: a 231 TB target would be
         # filled, not the intended 16 GiB). count = 16 GiB / 1 MiB = 16384,
@@ -144,13 +161,13 @@ def run_b5_apply(args=None):
             "dd", "if=/dev/zero", f"of={swap_file}",
             "bs=1M", f"count={count_blocks}", "status=progress"
         ], check=True, capture_output=True)
-        
+
         # Set secure permissions
         subprocess.run(["chmod", "600", str(swap_file)], check=True, capture_output=True)
-        
+
         # Initialize as swap space
         subprocess.run(["mkswap", str(swap_file)], check=True, capture_output=True)
-        
+
         print(f"OK: Swapfile created at {swap_file}")
     except Exception as e:
         print(f"[B5] ERROR creating swapfile: {e}")

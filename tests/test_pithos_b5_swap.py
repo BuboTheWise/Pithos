@@ -43,16 +43,29 @@ class FakeRun:
 
     ``active`` mirrors what ``swapon --show`` reports. Activating
     (``swapon <file>``) flips it to True so the post-create verification passes.
+    ``order`` records every command name in invocation order (to assert
+    sequence, e.g. that chattr +C precedes dd). ``chattr_calls`` keeps the full
+    chattr argument lists. ``chattr_rc`` controls chattr's returncode so a
+    non-Btrfs box (unsupported +C) can be modelled.
     """
 
-    def __init__(self, start_active: bool):
+    def __init__(self, start_active: bool, chattr_rc: int = 0):
         self.active = start_active
         self.dd_calls = []
+        self.chattr_calls = []
+        self.order = []
+        self.chattr_rc = chattr_rc
 
     def __call__(self, args, **kw):
         cmd = args[0] if args else ""
+        self.order.append(cmd)
         if cmd == "dd":
             self.dd_calls.append(args)
+        elif cmd == "chattr":
+            self.chattr_calls.append(args)
+            return types.SimpleNamespace(
+                stdout="", stderr="Operation not supported on this filesystem",
+                returncode=self.chattr_rc)
         elif cmd == "swapon":
             if "--show" in args:
                 out = "/swap/swapfile\n" if self.active else ""
@@ -95,6 +108,47 @@ class B5SwapApplyTests(unittest.TestCase):
             rc = b5.run_b5_apply()
         self.assertEqual(rc, 0)
         self.assertEqual(fake.dd_calls, [], "already-active swapfile must not be re-created")
+
+    def test_chattr_nodatacow_precedes_dd(self):
+        """Fresh box (Btrfs): chattr +C must run BEFORE dd allocates any blocks.
+
+        On Btrfs a CoW swapfile is rejected by the kernel at swapon (exit 255 —
+        mkswap succeeds, swapon fails). nodatacow must be set on the empty file
+        before dd writes 16 GiB, so the order is load-bearing: chattr precedes dd.
+        """
+        fake = FakeRun(start_active=False, chattr_rc=0)
+        tmp = Path(tempfile.mkdtemp(prefix="b5-swap-"))
+        p_path, p_open = _patched_env(tmp)
+        with p_path, p_open, mock.patch("subprocess.run", fake):
+            rc = b5.run_b5_apply()
+        self.assertEqual(rc, 0)
+        self.assertIn("chattr", fake.order, "chattr +C must be called on a fresh box")
+        self.assertIn("dd", fake.order)
+        self.assertLess(
+            fake.order.index("chattr"), fake.order.index("dd"),
+            f"chattr +C must precede dd so the file is nodatacow before blocks "
+            f"are allocated; order was {fake.order}")
+        self.assertEqual(len(fake.chattr_calls), 1, "chattr must be called exactly once")
+        c = fake.chattr_calls[0]
+        self.assertIn("+C", c, f"chattr must set nodatacow (+C), got: {c}")
+        self.assertTrue(
+            any("swapfile" in str(x) for x in c[1:]),
+            f"chattr must target the swapfile, got: {c}")
+
+    def test_chattr_failure_is_nonfatal_on_non_btrfs(self):
+        """A box whose filesystem doesn't support +C must still complete.
+
+        +C is irrelevant on non-Btrfs (they don't CoW swapfiles), so a chattr
+        failure must warn and continue — never abort the 16 GiB swapfile.
+        """
+        fake = FakeRun(start_active=False, chattr_rc=1)
+        tmp = Path(tempfile.mkdtemp(prefix="b5-swap-"))
+        p_path, p_open = _patched_env(tmp)
+        with p_path, p_open, mock.patch("subprocess.run", fake):
+            rc = b5.run_b5_apply()
+        self.assertEqual(rc, 0, "chattr failure on a non-Btrfs box must not abort the install")
+        self.assertEqual(len(fake.dd_calls), 1, "dd must still run after a chattr failure")
+        self.assertIn("swapon", fake.order, "the swapfile must still be activated")
 
 
 if __name__ == "__main__":

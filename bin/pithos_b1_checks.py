@@ -38,18 +38,29 @@ def check_gpu() -> tuple[bool, str]:
     """
     PRE-2: Verify BC-250 GPU (gfx1013/Cyan Skillfish).
 
-    Record PCI ID from lspci -nn.
-    On reference box: PASS if gfx1013/amdgpu found.
+    Record PCI ID from lspci -nnk (kernel-driver binding exposed via -k).
+    On reference box: PASS if the amdgpu driver or the gfx1013 / Cyan Skillfish
+    APU is found.
     On VM/other hardware: warn but continue.
     
     Returns (is_ok, gpu_info_string)
     """
     try:
-        result = subprocess.run(["lspci", "-nn"], capture_output=True, text=True, timeout=5)
+        # -k exposes the kernel-driver binding ("Kernel driver in use: amdgpu"),
+        # which is how the BC-250 reports when its APU name is not literally
+        # "Radeon" ("Cyan Skillfish [BC-250]") — fixes the false-negative on the
+        # reference box (issue #181).
+        result = subprocess.run(["lspci", "-nnk"], capture_output=True, text=True, timeout=5)
         gpu_output = result.stdout
+        gpu_lower = gpu_output.lower()
 
-        # Look for AMD GPUs (which includes BC-250/Cyan Skillfish gfx1013)
-        has_amd_gpu = "amdgpu" in gpu_output.lower() or "Radeon" in gpu_output or "gfx1013" in gpu_output
+        # AMD / reference-APU markers, matched case-insensitively. The BC-250
+        # codename is matched directly so a bound-or-unbound BC-250 is recognised
+        # even if the driver line is absent.
+        has_amd_gpu = any(
+            marker in gpu_lower
+            for marker in ("amdgpu", "radeon", "gfx1013", "cyan skillfish")
+        )
 
         if has_amd_gpu:
             # Extract PCI ID from output

@@ -4,6 +4,7 @@ import datetime
 
 
 STATE_DIR = "/var/lib/pithos"  # Default persistent state directory (IDEM-1)
+STATE_JSON = STATE_DIR + "/state.json"  # Persistent state file (c2 imports this; e6 defines the same path)
 
 
 class StepResult:

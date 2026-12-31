@@ -134,10 +134,15 @@ def run_b5_apply(args=None):
     try:
         print(f"Creating swapfile of {swap_size_bytes // (1024*1024)} MiB...")
         
-        # Use dd for better btrfs compatibility  
+        # Use dd for better btrfs compatibility.
+        # /dev/zero is infinite, so dd MUST be bounded by an explicit count or it
+        # writes until the filesystem is full (observed: a 231 TB target would be
+        # filled, not the intended 16 GiB). count = 16 GiB / 1 MiB = 16384,
+        # derived from the same swap_size_bytes constant so it can't drift.
+        count_blocks = swap_size_bytes // (1024 * 1024)  # == 16384 with bs=1M
         subprocess.run([
-            "dd", "if=/dev/zero", f"of={swap_file}", 
-            "bs=1M", "status=progress"
+            "dd", "if=/dev/zero", f"of={swap_file}",
+            "bs=1M", f"count={count_blocks}", "status=progress"
         ], check=True, capture_output=True)
         
         # Set secure permissions

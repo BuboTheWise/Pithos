@@ -2,7 +2,7 @@
 
 This is the command interface for the `pithos` tool. The numbered requirements, acceptance criteria, scope, and build order are in [INSTALLER-REQUIREMENTS.md](INSTALLER-REQUIREMENTS.md). Where the two disagree, **INSTALLER-REQUIREMENTS.md wins** and this file gets fixed.
 
-Spec version **0.2.0** (2026-11-30). It replaces 0.1.0. A table of what changed and why is at the end.
+Spec version **0.3.0** (2027-01-01). It replaces 0.2.0. Tables of what changed and why are at the end (0.1.0 → 0.2.0 and 0.2.0 → 0.3.0).
 
 Shell examples use **fish**.
 
@@ -20,6 +20,7 @@ One entry point, `pithos`, installed to `/usr/local/bin/pithos`, with subcommand
 | `pithos toggle` | **1** | Switch between **GUI** (desktop) and **headless** (no display manager, maximum free memory) |
 | `pithos uninstall` | **1** | Remove what `pithos install` added |
 | `pithos mode` | M2 | Desktop/server/cluster boot modes (design only, see §6) |
+| `pithos tui` | M3 | Textual TUI on the MitOS standard: drive phases, toggles and checks from one screen (see §8) |
 | `pithos archive` | M5 | Model provenance archive (see MODELS.md) |
 
 Every subcommand supports `-h/--help`. `pithos install`, `pithos uninstall` and `pithos toggle` must run as root (`sudo`). `pithos check` runs as any user, and some checks report `SKIP` without root.
@@ -113,12 +114,12 @@ The phases always run in this order. Each one ends with its own verify step. A p
   4. root runs `pacman -U --needed --noconfirm` on the result.
   - A rebuild happens only when the AUR version (or, for `-git` packages, the upstream commit) is newer. `pithos update` is the update path.
   - Helpers aren't used for Pithos's builds, because `paru`/`yay` call `sudo` themselves and would prompt.
-- Kernel parameters: `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. These live in **one** file, `/usr/local/share/pithos/params.env`, which the installer, `pithos check` and the (M2) boot-entry generator all read.
-  - **Limine (preferred):** edit `KERNEL_CMDLINE[default]` **and** every per-kernel `KERNEL_CMDLINE["..."]` line in `/etc/default/limine`, then run `limine-mkinitcpio`.
-  - **GRUB (supported):** edit `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run `grub-mkconfig -o /boot/grub/grub.cfg`.
-  - **systemd-boot (best effort):** edit `LINUX_OPTIONS` in `/etc/sdboot-manage.conf`, then run `sdboot-manage gen`.
+- Kernel parameters (dot form, the only form that goes on the kernel command line): `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. These live in **one** file, `/etc/params.env` (shipped from the repo's `etc/params.env`, uppercase keys such as `TTM_PAGES_LIMIT=3959290`), which the installer, `pithos check` and the (M2) boot-entry generator all read.
+  - **Limine (happy path, the supported default):** the durable source of the kernel command line is `/etc/default/limine`. Pithos appends the three tokens to the default entry — `KERNEL_CMDLINE[default]+="ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466"` — checking first, so an existing token is replaced in place and never duplicated — and then rebuilds with `limine-mkinitcpio`. A per-kernel `KERNEL_CMDLINE["..."]` override line shadows the default, so when one is present it carries the same tokens; `pithos check bootloader` names any that don't. `/boot/limine/cmdline.txt` is generated from `/etc/default/limine`; it is never edited directly.
+  - **GRUB (secondary):** edit `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run `grub-mkconfig -o /boot/grub/grub.cfg`.
+  - **systemd-boot (secondary, best effort):** edit `LINUX_OPTIONS` in `/etc/sdboot-manage.conf`, then run `sdboot-manage gen`.
   - Edits are token-aware. An existing `ttm.pages_limit=`, `ttm.page_pool_size=` or `amdgpu.gttsize=` token is **replaced**, never duplicated. Every other token (root, `rd.luks.*`, resume, `quiet`, ...) stays byte-for-byte.
-- `/etc/modprobe.d/ttm-gpu-memory.conf` and `/etc/tmpfiles.d/gpu-ttm-memory.conf` get the same values.
+- `/etc/modprobe.d/ttm.conf` and `/etc/tmpfiles.d/pithos-ttm.conf` get the same values (shipped from the repo's `etc/modprobe.d/ttm.conf` and `etc/tmpfiles.d/pithos-ttm.conf`).
 - Swap: if there is at least 16 GiB of **disk-backed** swap (partition or file), do nothing. Otherwise create a 16 GiB swapfile. On btrfs (the CachyOS default) use `btrfs filesystem mkswapfile` in a `/swap` subvolume; otherwise `fallocate`. CachyOS's zram stays as it is.
 - Groups: `--user` and `ollama` are added to `render` and `video`.
 - **Reboot boundary:** if the live `/proc/cmdline` lacks the params, or the running kernel's modules directory is gone after the upgrade, set `reboot_required`, finish phases 2-5 (they don't depend on the new params), skip the GPU-dependent verify steps in phase 3, and exit **3**.
@@ -466,7 +467,26 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 
 ---
 
-## 8. Changes from 0.1.0
+## 8. `pithos tui` (M3, MitOS standard)
+
+The TUI is a **Textual**-based presentation layer over the existing B-phase engine — it drives the same phases, checks and toggles that `pithos install`, `pithos check` and `pithos toggle` already implement. It adds no install logic of its own: the Bash engine and its exit codes remain the single source of truth, and the TUI is a front end to it, not a second implementation.
+
+The interface follows the **MitOS** standard ([BuboTheWise/Mitos](https://github.com/BuboTheWise/Mitos)): the unified TUI contract every long-running tool inherits — numbered steps, one next action, and a way home. Pithos subclasses `MitosApp` the way a base class is inherited; app code stays in this repo. Prior TUI work in the family: [Melos](https://github.com/BuboTheWise/Melos) (music-production companion, TUI + web) and [Opsis](https://github.com/BuboTheWise/Opsis) (video-production companion, TUI).
+
+The TUI must drive:
+
+- **Selective phase runs** — choose which phases to run, in phase order, with the same per-phase contract as `pithos install`.
+- **Option toggles** — the same flags as the CLI, including AUR access, which is **opt-in, off by default** (`--enable-aur` / `PITHOS_AUR=yes`); the TUI never flips AUR on by itself.
+- **Individual check re-runs** — any single `pithos check` check can be re-run from the TUI, with the same exit semantics as the CLI.
+- **Live convergence status** — streaming phase progress and per-check pass/fail/SKIP state as the engine runs, ending in the same converged / not-converged verdict the CLI reports.
+
+Iteration 1 ships the CLI. The TUI is M3+ design, bound by REQ-TUI in INSTALLER-REQUIREMENTS.md.
+
+---
+
+## 9. Changes
+
+### 0.1.0 → 0.2.0 (2026-11-30)
 
 | 0.1.0 | 0.2.0 | Why |
 |---|---|---|
@@ -492,3 +512,12 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 | No state, log, lock, rollback or uninstall | §2.1, §5 | Idempotency has to be testable |
 | Swap check needs `/swapfile` | any disk-backed swap ≥ 16 GiB; btrfs-aware | INSTALL creates a swap partition; CachyOS defaults to btrfs |
 | Example output: RX 6700 XT, wrong totals | BC-250, sums must add up | Accuracy |
+
+### 0.2.0 → 0.3.0 (2027-01-01)
+
+| 0.2.0 | 0.3.0 | Why |
+|---|---|---|
+| params.env at `/usr/local/share/pithos/params.env` | `/etc/params.env` (shipped from the repo's `etc/params.env`) | Spec now states the real deployed path the code reads |
+| B4 files `ttm-gpu-memory.conf` / `gpu-ttm-memory.conf` | `/etc/modprobe.d/ttm.conf` + `/etc/tmpfiles.d/pithos-ttm.conf` | Spec now matches the shipped file names |
+| Limine: "edit default **and** every per-kernel line" | Happy path: `KERNEL_CMDLINE[default]+="…"` (dot form, check first) then `limine-mkinitcpio`; GRUB + systemd-boot are secondary | Limine is the reference board; `/boot/limine/cmdline.txt` is generated, not a source of truth |
+| no TUI | §8 `pithos tui` (Textual, MitOS standard): selective phases, option toggles (AUR opt-in, off by default), check re-runs, live convergence status (M3+) | One screen, one next action, a way home |

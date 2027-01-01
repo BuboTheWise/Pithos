@@ -43,6 +43,7 @@ Running it gets the box to "Ollama on Vulkan at 100% GPU with the default model 
 
 **Not in iteration 1 (backlog):**
 - `pithos mode` with boot entries and cluster (M2/M4)
+- MitOS TUI on `pithos tui` (M3) — the Textual presentation layer over the B-phase engine: selective phase runs, option toggles (AUR opt-in, off by default), individual check re-runs, live convergence status (REQ-TUI)
 - N.O.M.A.D. Vulkan container upstream (M3)
 - Offline install and image (M5)
 - Debian automation beyond best effort (M6)
@@ -91,10 +92,10 @@ Each requirement has acceptance criteria (AC) that can be checked on the referen
 | ID | Requirement | AC |
 |---|---|---|
 | SYS-1 | Full upgrade plus `--needed` repo packages. AUR packages go through REQ-AUR only. | `pacman -Qi` shows every listed package. No `makepkg` runs as root. |
-| SYS-2 | Kernel params come from the single file `params.env`: `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. | After the reboot, `/proc/cmdline` contains exactly one of each token. |
-| SYS-3 | Limine: edit `KERNEL_CMDLINE[default]` and every per-kernel `KERNEL_CMDLINE["..."]`, then run `limine-mkinitcpio`. | On the Limine board, a line with old values (for example `4194304`) gets replaced, other tokens (root, `rd.luks.*`) are byte-identical, and the params survive a kernel update. |
-| SYS-4 | GRUB: edit `GRUB_CMDLINE_LINUX_DEFAULT`, then run `grub-mkconfig`. | Same as SYS-3, on the GRUB reference box. |
-| SYS-5 | systemd-boot: best effort (`sdboot-manage`). | Unit test only (fixture file). No hardware AC. |
+| SYS-2 | Kernel params come from the single file `/etc/params.env` (shipped from the repo's `etc/params.env`): `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. | After the reboot, `/proc/cmdline` contains exactly one of each token. |
+| SYS-3 | Limine happy path: append the tokens to the default entry in `/etc/default/limine` — `KERNEL_CMDLINE[default]+="ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466"` (check first; an existing token is replaced, never duplicated) — then run `limine-mkinitcpio`. A per-kernel `KERNEL_CMDLINE["..."]` override, when present, carries the same tokens because it shadows the default. `/boot/limine/cmdline.txt` is generated from `/etc/default/limine`, never edited directly. | On the Limine board, a line with old values (for example `4194304`) gets replaced, other tokens (root, `rd.luks.*`) are byte-identical, and the params survive a kernel update. |
+| SYS-4 | GRUB (secondary): edit `GRUB_CMDLINE_LINUX_DEFAULT`, then run `grub-mkconfig`. | Same as SYS-3, on the GRUB reference box. |
+| SYS-5 | systemd-boot (secondary, best effort): `sdboot-manage`. | Unit test only (fixture file). No hardware AC. |
 | SYS-6 | TTM modprobe and tmpfiles files hold the same values. | `/sys/module/ttm/parameters/pages_limit` = 3959290, and `mem_info_gtt_total` ≈ 15466 MiB. |
 | SYS-7 | Swap: ≥ 16 GiB disk-backed. Create a btrfs-aware swapfile only if short. | It accepts an existing 16 GiB partition (no change). On a btrfs root with no swap, it creates `/swap/swapfile` and the swapfile is active after the reboot. |
 | SYS-8 | Groups `render` and `video` for `--user` and `ollama`. | `id -nG` shows them. |
@@ -257,6 +258,18 @@ N.O.M.A.D.'s updater sidecar is dropped (nomad/README), so this section **is** N
 | TGL-2 | `--persist` sets the default target. | The target survives a reboot. |
 | TGL-3 | Headless **with a server model**: stop the N.O.M.A.D. stack (`docker compose stop` plus the runtime `nomad_*` containers) and unload `nomic-embed-text`, then warm the server model. `gui` starts N.O.M.A.D. again. `--keep-nomad` overrides with a WARN. Headless without a server model leaves N.O.M.A.D. running. | After `toggle headless` with the 35B set: no running `nomad_*` containers, and the 35B at 100% GPU. After `toggle gui`: the containers are up and NOM-5 status is connected. |
 | UNI-1 | `pithos uninstall` reverses the manifest and keeps packages. | After uninstall, `pithos check` shows Pithos-specific checks as FAIL/SKIP, the bootloader file matches the backup (or has the Pithos tokens removed), and a second uninstall reports 0 changed. |
+
+### REQ-TUI: MitOS TUI (M3, outside iteration 1)
+
+The TUI is a **Textual**-based presentation layer over the existing B-phase engine, on the [MitOS standard](https://github.com/BuboTheWise/Mitos) — numbered steps, one next action, a way home; Pithos subclasses `MitosApp` and the app code stays in this repo. Prior TUI work in the family: [Melos](https://github.com/BuboTheWise/Melos) and [Opsis](https://github.com/BuboTheWise/Opsis). The Bash engine and its exit codes remain the single source of truth; the TUI is a front end to it, not a second install implementation. It drives selective phase runs, option toggles (AUR is **opt-in, off by default** — `--enable-aur`), individual check re-runs, and live convergence status (CLI-SPEC §8).
+
+| ID | Requirement | AC |
+|---|---|---|
+| TUI-1 | **Selective phase runs.** Offer the `pithos install` phases (any subset, in phase order) with the same per-phase contract — exit codes, reboot boundary, failure isolation. | Selecting a subset runs exactly that subset, and the exit code and log match the equivalent `pithos install` invocation. |
+| TUI-2 | **Option toggles.** Expose the CLI option flags from the TUI, including AUR access. AUR is **opt-in, off by default** (`--enable-aur` / `PITHOS_AUR=yes`), and the TUI never flips AUR on by itself. | With AUR off (the default), the REQ-AUR phases SKIP exactly as `pithos install` without `--enable-aur`; toggling AUR on runs them. |
+| TUI-3 | **Individual check re-runs.** Re-run any single `pithos check` check from the TUI, with the same exit semantics as the CLI. | Re-running one check updates only that check and the overall verdict, and the exit code matches `pithos check` for that item. |
+| TUI-4 | **Live convergence status.** Stream phase progress and per-check pass/fail/SKIP as the engine runs, ending in the same converged / not-converged verdict the CLI reports. | Each phase/check reflects as it completes, and the final verdict equals the CLI's exit code. |
+| TUI-5 | **A way home.** Always offer a path back to a stable state (exit, resume, or report) per the MitOS contract, without losing engine state. | From any TUI screen the user can return to the last stable verdict or exit cleanly with state preserved. |
 
 ### REQ-OPS: Opsis companion (outside iteration 1)
 

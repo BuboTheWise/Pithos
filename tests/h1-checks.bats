@@ -60,21 +60,33 @@ case "$1" in
   -nG)
     if [ -n "$FAKE_GROUPS_NO_RENDER" ]; then echo "$2"; else echo "$2 render video"; fi ;;
   -u)
-    if [ "$2" = "pithos-aur" ] && [ -z "$FAKE_AUR_NOUSER" ]; then
+    if [ "$2" = "pithos" ] && [ -z "$FAKE_AUR_NOUSER" ]; then
       echo 1001
     else
       echo "id: '$2': no such user" >&2
       exit 9
     fi ;;
   *)
-    if [ "$1" = "pithos-aur" ] && [ -n "$FAKE_AUR_NOUSER" ]; then
+    if [ "$1" = "pithos" ] && [ -n "$FAKE_AUR_NOUSER" ]; then
       echo "id: '$1': no such user" >&2
       exit 9
     else
-      echo "uid=1001(pithos-aur) gid=1001(pithos-aur) groups=1001(pithos-aur),998(render),997(video) shell=/sbin/nologin"
+      echo "uid=1001(pithos) gid=1001(pithos) groups=1001(pithos),998(render),997(video) shell=/sbin/nologin"
     fi ;;
 esac
 EOF
+  cat > "$F/bin/getent" <<'EOF'
+#!/bin/sh
+if [ "$1" = "passwd" ] && [ "$2" = "pithos" ]; then
+  if [ -n "$FAKE_AUR_NOUSER" ]; then
+    exit 2
+  fi
+  echo "pithos:x:1001:1001::/var/lib/pithos/aur:/usr/bin/nologin"
+  exit 0
+fi
+exit 2
+EOF
+chmod +x "$F/bin/getent"
   cat > "$F/bin/journalctl" <<'EOF'
 #!/bin/sh
 if [ -n "$FAKE_JOURNAL_NOVULKAN" ]; then
@@ -298,6 +310,9 @@ h1_env() {
   export PITHOS_IDLE_FILE="$F/etc/idle"
   export PITHOS_OLLAMA_API="http://localhost:11434"
   export PITHOS_NOMAD_API="http://localhost:8080"
+  # B7 resolves the AUR build user from PITHOS_AUR_BUILD_USER first; the fake
+  # id/getent below only know "pithos", so pin it for host-independence.
+  export PITHOS_AUR_BUILD_USER=pithos
   # Force the deterministic headless branch of mem-budget GUI detection so a host's
   # DISPLAY/WAYLAND_DISPLAY never leaks into the battery (suite must be host-independent).
   export DISPLAY= WAYLAND_DISPLAY=
@@ -608,7 +623,7 @@ assert d['exit_code'] == 0
   assert_break "$output" cpu-power WARN
 }
 
-@test "H1: break aur (no pithos-aur user) -> exactly aur non-PASS, exit by status" {
+@test "H1: break aur (no resolvable build user) -> exactly aur non-PASS, exit by status" {
   h1_env
   export FAKE_AUR_NOUSER=1
   run_check ""
@@ -623,7 +638,7 @@ assert d['exit_code'] == 0
   assert_break "$output" nomad-updates WARN
 }
 
-@test "H1: break aur (no pithos-aur user) -> exactly aur non-PASS, exit 1" {
+@test "H1: break aur (no resolvable build user) -> exactly aur non-PASS, exit 1" {
   h1_env
   export FAKE_AUR_NOUSER=1
   run_check ""

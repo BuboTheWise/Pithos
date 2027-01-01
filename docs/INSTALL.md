@@ -459,7 +459,7 @@ sudo pithos uninstall              # actually remove Pithos ownership
 
 ### What it removes
 
-- **AUR build user.** The `pithos-aur` system user and `/var/lib/pithos/aur` (the built packages and the helper itself stay installed).
+- **AUR build directory.** The AUR build tree under the invoking user's home and any legacy `/var/lib/pithos/aur` (the built packages and the helper itself stay installed; no user is removed, since the installer never creates one).
 - **Ollama drop-in.** `/etc/systemd/system/ollama.service.d/10-pithos.conf`, the warm-up unit (`pithos-ollama-warm.service`), and the params file (`/usr/local/share/pithos/params.env`).
 - **Bootloader edits.** Token-aware removal of the three kernel parameters from Limine, GRUB, or systemd-boot. If the backed-up file differs, only the Pithos tokens are stripped; otherwise the original file is restored.
 - **Initramfs.** The `acpi_override` hook token (and `SSDT-*.aml` tables) from `/etc/initcpio/acpi_override`, followed by a rebuild (`limine-mkinitcpio` or `mkinitcpio -P`). Sets `reboot_required` — exit code **3**.

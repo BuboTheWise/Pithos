@@ -119,22 +119,35 @@ def get_config_hash(path):
 def install_governor():
     """Install cyan-skillfish-governor-smu via AUR (REQ-AUR, GOV-1)."""
     try:
-        from pithos_b7_checks import get_pithos_aur_home, create_pithos_aur_user
+        from pithos_b7_checks import get_aur_build_user
         
-        if not get_pithos_aur_home():
-            print("[C1] Creating pithos-aur user first...")
-            create_pithos_aur_user()
+        build_user = get_aur_build_user()
+        if not build_user:
+            print("[C1] WARNING: no non-root AUR build user resolvable — run via sudo so "
+                  "SUDO_USER is set (or set PITHOS_AUR_BUILD_USER)")
         
-        # Install via paru/yay as the helper (GOV-1)
-        aur_helper = shutil.which("paru") or shutil.which("yay") or "paru"
-        print(f"[C1] Installing cyan-skillfish-governor-smu with {aur_helper}...")
+        # Install via paru/yay (GOV-1)
+        aur_helper = shutil.which("paru") or shutil.which("yay") or None
+        if not aur_helper:
+            print("[C1] WARNING: no AUR helper found (paru/yay) — run B7 first or install one")
         
-        subprocess.run(
-            [shutil.which(aur_helper), "-S", "--needed", "--noconfirm",
+        helper_bin = shutil.which(aur_helper) if aur_helper else None
+        if not helper_bin:
+            return False
+        print(f"[C1] Installing cyan-skillfish-governor-smu with {helper_bin}...")
+        
+        result = subprocess.run(
+            [helper_bin, "-S", "--needed", "--noconfirm",
              "cyan-skillfish-governor-smu"],
             check=False,
-            capture_output=True
+            capture_output=True,
+            text=True
         )
+        if result.returncode != 0:
+            tail = (result.stderr or result.stdout or "").strip().splitlines()
+            print(f"[C1] WARNING: governor install failed (rc={result.returncode}): "
+                  + (tail[-1] if tail else "no output"))
+            return False
         
         return True
     except Exception as e:
@@ -315,11 +328,11 @@ def run_c1_check(args=None):
     print("\n[GOV-1] Checking governor service and frequency...")
     
     try:
-        from pithos_b7_checks import get_pithos_aur_home
+        from pithos_b7_checks import get_aur_build_user
         
-        if not get_pithos_aur_home():
-            print("[C1] GOV-1 SKIP: pithos-aur user missing - run pithos install first")
-            results.append({"id": "governor", "status": "SKIP", "message": "pithos-aur user or governor not installed"})
+        if not get_aur_build_user():
+            print("[C1] GOV-1 SKIP: no non-root AUR build user resolvable — run pithos install (via sudo) first")
+            results.append({"id": "governor", "status": "SKIP", "message": "AUR build user or governor not installed"})
             return 0 if not any(r["status"] == "FAIL" for r in results) else 4
         
         result = subprocess.run(

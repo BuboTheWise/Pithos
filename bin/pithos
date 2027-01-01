@@ -1623,14 +1623,20 @@ def run_uninstall(args=None):
     _require_root()
 
     # ------------------------------------------------------------------
-    # PHASE A4 — pithos-aur build user + /var/lib/pithos/aur
+    # PHASE A4 — AUR build dirs: <invoking-user home>/.cache/pithos/aur
+    # (no dedicated user is ever created, so nothing to userdel) + legacy
+    # /var/lib/pithos/aur
     # ------------------------------------------------------------------
-    has_aur_user = False
-    try:
-        rc, _stdout, _stderr = _cmd("getent", "passwd", "pithos-aur")
-        has_aur_user = rc == 0
-    except OSError:
-        pass
+    aur_dirs = []
+    if user:
+        try:
+            rc, _stdout, _stderr = _cmd("getent", "passwd", user)
+            if rc == 0:
+                _home = _stdout.strip().rsplit(":", 1)[0].split(":", 5)[5]
+                aur_dirs.append(f"{_home}/.cache/pithos/aur")
+        except OSError:
+            pass
+    aur_dirs.append("/var/lib/pithos/aur")  # legacy build location
 
     # ------------------------------------------------------------------
     # PHASE B3 — bootloader / fstab / modprobe restoration
@@ -1688,10 +1694,9 @@ def run_uninstall(args=None):
     # ====== PLAN PHASE: scan what exists / needs changing ======
     plan = []  # list of (label, item_description) tuples
 
-    if has_aur_user:
-        plan.append(("A4", "remove pithos-aur user"))
-    if os.path.isdir("/var/lib/pithos/aur"):
-        plan.append(("A4", "remove /var/lib/pithos/aur directory"))
+    for aur_dir in aur_dirs:
+        if os.path.isdir(aur_dir):
+            plan.append(("A4", f"remove {aur_dir} (AUR build dir)"))
 
     for cfg in all_boot_cfgs:
         bak = cfg + ".pithos.bak"
@@ -1802,20 +1807,13 @@ def run_uninstall(args=None):
     # ====== EXECUTE PHASE ======
     changed = 0
 
-    # --- A4: user + aur dir --------------------------------------------
-    if has_aur_user:
-        print("[A4] Removing pithos-aur user ...", end=" ")
-        rc, _, err = _cmd("userdel", "-r", "pithos-aur")
-        if rc == 0:
-            print("done")
-            changed += 1
-        else:
-            print(f"WARNING: failed (rc={rc}): {err.strip()}")
-
-    if os.path.isdir("/var/lib/pithos/aur"):
-        print("[A4] Removing /var/lib/pithos/aur ...", end=" ")
+    # --- A4: AUR build dirs (invoking user's home + legacy) -------------
+    for aur_dir in aur_dirs:
+        if not os.path.isdir(aur_dir):
+            continue
+        print(f"[A4] Removing {aur_dir} ...", end=" ")
         try:
-            shutil.rmtree("/var/lib/pithos/aur")
+            shutil.rmtree(aur_dir)
             print("done")
             changed += 1
         except OSError as e:

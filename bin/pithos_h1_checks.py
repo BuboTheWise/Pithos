@@ -63,7 +63,7 @@ CHECKS = [
     ("gpu-thermal", "temp < 85 C and sclk reported"),
     ("cpu-power", "scaling_driver + 8 P-states + C2 idle (3 SSDTs)"),
     ("nomad-updates", "last N.O.M.A.D. update healthy; reports hold status"),
-    ("aur", "pithos-aur user, no sudo, helper present, packages installed"),
+    ("aur", "build user resolvable (invoking user, non-root), helper present, packages installed"),
     ("data-drive", "data path mounted+writable; <data-dir>/ollama + /nomad"),
 ]
 

@@ -56,7 +56,7 @@ sudo pithos install [OPTIONS]
 | `--no-system-upgrade` | `PITHOS_SYSTEM_UPGRADE=no` | upgrade | Skip `pacman -Syu`. Package installs can then fail on a stale database. |
 | `--no-governor` | `PITHOS_GOVERNOR=no` | install | Skip the BC-250 GPU governor (§2.7). The GPU then stays at 1500 MHz. |
 | `--no-acpi-fix` | `PITHOS_ACPI_FIX=no` | install | Skip the BC-250 CPU C/P-state ACPI tables (GOV-7, §2.7). By default they're added to the initramfs, which needs one reboot. |
-| `--aur-build-user <name>` | `PITHOS_AUR_BUILD_USER` | `pithos-aur` | Unprivileged user that runs `makepkg` (REQ-AUR). Never root. |
+| `--aur-build-user <name>` | `PITHOS_AUR_BUILD_USER` | `pithos` | Unprivileged user that runs `makepkg` (REQ-AUR). Never root. |
 | `--aur-helper <paru\|yay\|none>` | `PITHOS_AUR_HELPER` | auto | Which helper to make sure exists for the user. `none` skips it; Pithos's own builds don't need it. |
 | `--with-sensors` | `PITHOS_SENSORS=yes` | off | Install `nct6687d-dkms-git` and blacklist `nct6683`. |
 | `--reboot` | — | off | Reboot automatically at the reboot boundary, then exit 3. |
@@ -105,10 +105,10 @@ The phases always run in this order. Each one ends with its own verify step. A p
 
 **Phase 1: System**
 - `pacman -Syu --needed --noconfirm` plus base packages: `vulkan-radeon`, `vulkan-tools`, `ufw`, `docker`, `docker-compose`, `jq`, `curl`, `git`, and `base-devel`.
-- **AUR access** (REQ-AUR): CachyOS no longer preinstalls an AUR helper (installer 26.06). Detect `paru`/`yay`. If neither is there, `pacman -S --needed --noconfirm paru` from the `cachyos` repo; on plain Arch, bootstrap `paru-bin` from the AUR. Create the build user `pithos-aur` (system user, no sudo, nologin). Pithos's own AUR packages are installed with `aur_install <pkg>`:
-  1. clone or pull the AUR repo as `pithos-aur`;
+- **AUR access** (REQ-AUR): CachyOS no longer preinstalls an AUR helper (installer 26.06). Detect `paru`/`yay`. If neither is there, `pacman -S --needed --noconfirm paru` from the `cachyos` repo; on plain Arch, bootstrap `paru-bin` from the AUR. No dedicated user is created: AUR builds run as the logged-in user who invoked the installer (`$SUDO_USER`; overridable with `PITHOS_AUR_BUILD_USER`, e.g. for the offline OS builder's chosen account); root is always refused. Pithos's own AUR packages are installed with `aur_install <pkg>`:
+  1. clone or pull the AUR repo as the build user;
   2. root installs the repo deps from `.SRCINFO` (`--asdeps`), and an AUR-only dependency is a FAIL;
-  3. `pithos-aur` runs `makepkg --cleanbuild --noconfirm --nodeps`, which verifies checksums. Pithos never passes `--skipchecksums`, `--skipinteg` or `--skippgpcheck`, and refuses `SKIP` sums on non-VCS sources;
+  3. the build user runs `makepkg --cleanbuild --noconfirm --nodeps`, which verifies checksums. Pithos never passes `--skipchecksums`, `--skipinteg` or `--skippgpcheck`, and refuses `SKIP` sums on non-VCS sources;
   4. root runs `pacman -U --needed --noconfirm` on the result.
   - A rebuild happens only when the AUR version (or, for `-git` packages, the upstream commit) is newer. `pithos update` is the update path.
   - Helpers aren't used for Pithos's builds, because `paru`/`yay` call `sudo` themselves and would prompt.
@@ -375,7 +375,7 @@ Read-only. Each check prints `[PASS]`, `[FAIL]`, `[WARN]` or `[SKIP]`, plus a on
 | 20 | `gpu-thermal` | GPU edge temp < 85 °C and `sclk` reported (hwmon `temp1_input`, `pp_dpm_sclk`) | WARN, with the "cooling first, then lower `frequency-range.max`" hint |
 | 21 | `cpu-power` | `scaling_driver` is present, 8 P-states (800000-3200000), C2 in idle states, three SSDT tables loaded (or the BIOS provides them) | WARN (SKIP with `--no-acpi-fix`) |
 | 22 | `nomad-updates` | the last N.O.M.A.D. update was healthy; reports hold status and whether upstream's compose has changed since the shipped copy | WARN on `nomad-upstream-changed`, a failed last update, or hold left on for over 30 days |
-| 23 | `aur` | build user `pithos-aur` exists with no sudo; helper recorded in state is present; each Pithos AUR package is installed and not older than the AUR | WARN (newer version on AUR: "run `pithos update`"); FAIL if a Pithos AUR package is missing |
+| 23 | `aur` | a non-root build user is resolvable (`$SUDO_USER` or `PITHOS_AUR_BUILD_USER`); helper recorded in state is present; each Pithos AUR package is installed and not older than the AUR | WARN (newer version on AUR: "run `pithos update`"); FAIL if a Pithos AUR package is missing |
 | 24 | `data-drive` | The configured data path is mounted and writable: `<data-dir>/ollama` and `<data-dir>/nomad` when `--data-dir` is set, otherwise the OS-disk model directory and `/opt/project-nomad/storage`. The line reports the mount source. | FAIL if the path is missing, not mounted, or not writable. WARN `data-drive-unused` when an extra non-OS disk or an existing mount such as `/data` was detected and `--data-dir` was not set. |
 
 Example output on the reference box: GPU `AMD BC-250 (RADV GFX1013)`. Example output must never show a different GPU or a made-up version number.
@@ -419,7 +419,7 @@ sudo pithos toggle headless --keep-nomad   # with a server model: don't stop N.O
 sudo pithos uninstall [--dry-run] [--purge-models] [--purge-nomad] [--purge-hermes]
 ```
 
-Removes everything in the manifest: the `pithos-aur` user and `/var/lib/pithos/aur` (AUR-built packages and the helper stay installed), the drop-in, the warm-up unit, the `acpi_override` hook token and the Pithos-installed SSDT tables (followed by an initramfs rebuild), Pithos ufw rules and the `DOCKER-USER` block, `/usr/local/share/pithos`, and `/etc/pithos`. Restores the backed-up bootloader, fstab and modprobe files, or, if those were edited since, removes just the Pithos tokens. Packages stay installed. Models, N.O.M.A.D. data and the Hermes profile are removed only with the matching `--purge-*` flag. Running it twice reports `0 changed` the second time. Exit codes are the same as for install.
+Removes everything in the manifest: the AUR build directories (under the invoking user's home and the legacy `/var/lib/pithos/aur`; no user is removed, since the installer never creates one — AUR-built packages and the helper stay installed), the drop-in, the warm-up unit, the `acpi_override` hook token and the Pithos-installed SSDT tables (followed by an initramfs rebuild), Pithos ufw rules and the `DOCKER-USER` block, `/usr/local/share/pithos`, and `/etc/pithos`. Restores the backed-up bootloader, fstab and modprobe files, or, if those were edited since, removes just the Pithos tokens. Packages stay installed. Models, N.O.M.A.D. data and the Hermes profile are removed only with the matching `--purge-*` flag. Running it twice reports `0 changed` the second time. Exit codes are the same as for install.
 
 ---
 
@@ -480,7 +480,7 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 | Remote-Ollama URL typed in the UI (LAN IP) | Scripted via N.O.M.A.D.'s API with `host.docker.internal:11434` | Unattended; `nomad_ollama` never created; survives DHCP |
 | N.O.M.A.D. updates by its own updater sidecar | `pithos update` (REQ-NUP): pull, MySQL dump gate, recreate only what changed, app updates through the admin API, one rollback generation, `--nomad-hold` | One update path; recoverable migrations |
 | Governor: install, plus 700 mV guard only | Shipped default config, kept if edited; conflicting governors disabled; thermal check; ACPI fix default on with `--no-acpi-fix` (§2.7) | D14 |
-| `paru` assumed present; AUR builds "as `--user`" via `paru -S` | REQ-AUR: helper detect/bootstrap; `pithos-aur` build user; `makepkg` with checksums + `pacman -U` as root | CachyOS dropped preinstalled paru; helpers prompt for sudo |
+| `paru` assumed present; AUR builds "as `--user`" via `paru -S` | REQ-AUR: helper detect/bootstrap; builds as the invoking non-root user (no dedicated account); `makepkg` with checksums + `pacman -U` as root | CachyOS dropped preinstalled paru; helpers prompt for sudo |
 | `nomad.service` as `User=ollama` | none; Docker restart policy | The ollama user can't drive Docker; upstream already sets restart |
 | fstab `UUID=___` placeholder | `--content-disk` mounts an existing filesystem, or WARN. `--data-dir` uses a path the operator already mounted. The installer never formats a drive. | A placeholder can break boot |
 | Hermes `config.json` at a hard-coded home path | Hermes installed, then configured with `hermes config set` as `$SUDO_USER` | Hermes uses `config.yaml`; OPSEC |

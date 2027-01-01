@@ -124,6 +124,9 @@ def parse_args():
                            help="Mount a content disk via fstab entry (UUID-based)")
     p_install.add_argument("--no-hermes", action="store_true",
                            help="Skip the Hermes install phase (PITHOS_HERMES=no)")
+    p_install.add_argument("--enable-aur", dest="enable_aur", action="store_true",
+                           help="Enable AUR phases (B7 helper install + C1 AUR packages). "
+                                "Opt-in: AUR is disabled by default (PITHOS_AUR=yes)")
     p_install.add_argument("--user", type=str, default=None,
                            help="Target user for the Hermes phase (default: $SUDO_USER)")
     p_install.add_argument("--hermes-profile", dest="hermes_profile", type=str, default=None, metavar="NAME",
@@ -360,6 +363,8 @@ def _effective_config(args):
         overrides.append(("PITHOS_CONTENT_DISK", str(args.content_disk)))
     if getattr(args, "no_hermes", False):
         overrides.append(("PITHOS_HERMES", "no"))
+    if getattr(args, "enable_aur", False):
+        overrides.append(("PITHOS_AUR", "yes"))
     if getattr(args, "hermes_profile", None):
         overrides.append(("PITHOS_HERMES_PROFILE", str(args.hermes_profile)))
     if getattr(args, "user", None):
@@ -414,6 +419,15 @@ def _file_lines(path):
 
 # Import pithos_lib for step engine and logging utilities
 import pithos_lib as lib
+
+
+def _aur_enabled():
+    """AUR is an opt-in community feature: disabled by default.
+
+    ``--enable-aur`` (or PITHOS_AUR=yes/1/true) turns the AUR phases on.
+    See pithos_lib.aur_enabled().
+    """
+    return lib.aur_enabled()
 
 def _run_install(args):
     """Install Pithos configuration (idempotent).
@@ -783,6 +797,11 @@ def _run_phase_oneb(step_engine, args=None):
     )
     for label, mod_name in _PHASE_ONEB_STEPS:
         try:
+            if mod_name == "pithos_b7_checks" and not _aur_enabled():
+                # AUR is opt-in (default off): SKIP without failing the install.
+                result = StepResult(label, "SKIP", "AUR disabled by default (--enable-aur / PITHOS_AUR=yes to enable)")
+                print(f"  [{label}] {result.status}: {result.message}")
+                continue
             rc = _invoke_phase_oneb_step(mod_name, ns, dry_run)
         except Exception as exc:
             result = StepResult(label, "FAIL", f"{mod_name} raised {type(exc).__name__}: {exc}")
@@ -816,6 +835,9 @@ def _run_phase_two(step_engine, args=None):
     # Step 2a: BC-250 governor (CLI-SPEC §2.2, REQ-GOV). --no-governor → SKIP.
     if getattr(args, "no_governor", False):
         print("  [c1] SKIP: --no-governor")
+    elif not _aur_enabled():
+        # The governor ships via the AUR; AUR is opt-in and off by default.
+        print("  [c1] SKIP: AUR disabled by default (--enable-aur / PITHOS_AUR=yes to enable)")
     else:
         try:
             import pithos_c1_checks as _c1

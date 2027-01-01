@@ -76,7 +76,7 @@ class TestNoUseradd(unittest.TestCase):
     def test_ensure_is_idempotent(self):
         clean_env()
         os.environ["PITHOS_AUR_BUILD_USER"] = "pithos"
-        with mock.patch.object(p7, "get_aur_build_home", return_value="/home/pithos"), \
+        with mock.patch.object(p7, "get_aur_build_home", return_value="/opt/aurhome"), \
              mock.patch("os.makedirs") as makedirs, \
              mock.patch("os.chmod"):
             self.assertTrue(p7.ensure_aur_build_user())
@@ -96,9 +96,9 @@ class TestBuildDirLocation(unittest.TestCase):
     def test_under_invoking_user_home(self):
         clean_env()
         os.environ["PITHOS_AUR_BUILD_USER"] = "operator"
-        with mock.patch.object(p7, "get_aur_build_home", return_value="/home/operator"):
+        with mock.patch.object(p7, "get_aur_build_home", return_value="/opt/aurhome"):
             d = p7.get_aur_build_dir("operator")
-        self.assertEqual(d, "/home/operator/.cache/pithos/aur")
+        self.assertEqual(d, "/opt/aurhome/.cache/pithos/aur")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,8 @@ import shutil
 import subprocess
 from datetime import datetime, timezone
 
+import pithos_lib
+
 
 AUR_LOG_DIR = "/var/log/pithos/aur"
 
@@ -67,6 +69,24 @@ def get_aur_build_dir(user):
     return f"{home}/.cache/pithos/aur"
 
 
+def get_aur_runner(build_user):
+    """Command prefix that runs an AUR build as the build user (AUR-3).
+
+    AUR helpers (paru/yay) and makepkg refuse to run as UID 0, so when the
+    installer is running as root and a non-root build user resolves, wrap the
+    build command with ``runuser -u <user> --`` (falling back to ``sudo -u
+    <user>``). This mirrors pithos_g1_checks._runner_prefix. When already
+    unprivileged, or when no build user resolves, returns ``[]`` (direct exec)
+    so the caller can simply do ``runner + [helper, ...]``.
+    """
+    if os.geteuid() == 0 and build_user:
+        if shutil.which("runuser"):
+            return ["runuser", "-u", build_user, "--"]
+        if shutil.which("sudo"):
+            return ["sudo", "-u", build_user]
+    return []
+
+
 def detect_aur_helper():
     """Detect which AUR helper is available (AUR-1)."""
     for name in ["paru", "yay"]:
@@ -100,6 +120,7 @@ def install_paru_helper():
         env = {**os.environ, "HOME": build_home, "USER": build_user, "LOGNAME": build_user}
     else:
         env = dict(os.environ)
+    runner = get_aur_runner(build_user)
 
     if has_cachyos_repo():
         # Install from CachyOS repo
@@ -117,18 +138,18 @@ def install_paru_helper():
         aur_repo_name = "pithos-paru-bin"
         repo_path = f"{build_dir}/{aur_repo_name}"
 
-        # Clone as the build user (no sudo)
+        # Clone as the build user (AUR-2: never create a user; build as the invoking user)
         subprocess.run(
-            ["git", "clone", "--depth=1", "https://aur.archlinux.org/paru-bin.git", repo_path],
+            runner + ["git", "clone", "--depth=1", "https://aur.archlinux.org/paru-bin.git", repo_path],
             env=env,
             capture_output=True,
             check=False
         )
 
-        # Build and install as the build user with --cleanbuild (AUR-1 + AUR-3)
+        # Build as the build user with --cleanbuild (AUR-1 + AUR-3: no makepkg as UID 0)
         try:
             subprocess.run(
-                ["makepkg", "--cleanbuild", "--noconfirm", "--nodeps"],
+                runner + ["makepkg", "--cleanbuild", "--noconfirm", "--nodeps"],
                 cwd=repo_path,
                 env=env,
                 check=False,
@@ -222,9 +243,10 @@ def run_aur_install(arch_pkg, pkg_info, checksums=None):
             }
 
     # Normal install flow (AUR-3)
+    runner = get_aur_runner(build_user)  # AUR-2/3: makepkg never runs as root
     result = {
         "makepkg_result": subprocess.run(
-            ["makepkg", "--cleanbuild", "--noconfirm", "--nodeps"],
+            runner + ["makepkg", "--cleanbuild", "--noconfirm", "--nodeps"],
             capture_output=True,
             text=True,
             check=False,
@@ -275,6 +297,12 @@ def run_aur_install(arch_pkg, pkg_info, checksums=None):
 
 def run_aur_check():
     """Verify AUR state - compare installed version to AUR HEAD (AUR-6)."""
+    if not pithos_lib.aur_enabled():
+        return {
+            "step": "aur",
+            "status": "SKIP",
+            "message": "AUR is opt-in and not enabled (--enable-aur / PITHOS_AUR=yes to enable)"
+        }
     try:
         from pithos_lib import StepEngine  # STATE_DIR removed from pithos_lib (#129); unused here
 
@@ -388,6 +416,9 @@ def run_dry_run(args):
 
 def run_apply(args):
     """Apply B7 configuration."""
+    if not pithos_lib.aur_enabled():
+        print("Pithos Phase B7: AUR access — SKIP (AUR is opt-in; --enable-aur / PITHOS_AUR=yes to enable)")
+        return 0
     print("Pithos Phase B7: AUR access setup")
 
     # Verify the invoking user is usable as the build user (AUR-2)
@@ -467,6 +498,7 @@ __all__ = [
     'get_aur_build_user',
     'get_aur_build_home',
     'get_aur_build_dir',
+    'get_aur_runner',
     'detect_aur_helper',
     'has_cachyos_repo',
     'install_paru_helper',

@@ -38,6 +38,7 @@ This is the primary install path for Pithos. It automates every phase from prefl
 | `--user <name>` | `$SUDO_USER` | Desktop/Hermes user |
 | `--gui` / `--headless` | keep current | Default boot target |
 | `--no-governor` | install | Skip GPU governor (§2.7) |
+| `--enable-aur` | off | Enable AUR access (community repo, opt-in): AUR helper + AUR packages like the GPU governor. A default install SKIPs all AUR phases |
 | `--no-acpi-fix` | install | Skip ACPI fix |
 | `--with-sensors` | off | Install `nct6687d-dkms-git` |
 | `--reboot` | off | Reboot automatically |
@@ -69,8 +70,8 @@ See [CLI-SPEC §2](CLI-SPEC.md#2-pithos-install) for the full contract.
 | Phase | What |
 |---|---|
 | 0 | Preflight (platform, hardware, bootloader, disk, network, firewall) |
-| 1 | System: `pacman -Syu`, kernel params (ttm, gttsize), AUR access, swap, groups |
-| 2 | GPU governor (`cyan-skillfish-governor-smu`), ACPI fix |
+| 1 | System: `pacman -Syu`, kernel parameters (ttm, gttsize), AUR access (opt-in, `--enable-aur`), swap, groups |
+| 2 | GPU governor (`cyan-skillfish-governor-smu`, requires AUR), ACPI fix |
 | 3 | Ollama Vulkan + drop-in + warm-up |
 | 4 | Models (pull) |
 | 5 | Project N.O.M.A.D. (compose, secrets, remote-Ollama, updates) |
@@ -78,7 +79,7 @@ See [CLI-SPEC §2](CLI-SPEC.md#2-pithos-install) for the full contract.
 | 7 | Hermes (install, profile config, verify) |
 | 8 | Summary (print what changed, WARNs, next steps) |
 
-Skip individual phases with `--no-governor` / `--no-acpi-fix` / `--no-nomad` / `--no-hermes`.
+Skip individual phases with `--no-governor` / `--no-acpi-fix` / `--no-nomad` / `--no-hermes`. The AUR (governor, sensors, and any AUR packages) is a community repo and **opt-in**: a default install SKIPs it; pass `--enable-aur` to include it.
 
 ---
 
@@ -205,7 +206,7 @@ ollama pull hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ2_M
 
 ### Manual GPU governor and ACPI fix (optional override)
 
-`pithos install` installs the GPU governor and ACPI fix by default. Manual steps follow for those who want to set them by hand (opt out of the installer's automated steps with `--no-governor` / `--no-acpi-fix`).
+`pithos install` installs the GPU governor and ACPI fix **when AUR is enabled** (`--enable-aur`; the governor is AUR-only and AUR access is off by default). Manual steps follow for those who want to set them by hand (opt out of the installer's automated steps with `--no-governor` / `--no-acpi-fix`).
 
 **GPU governor.** Without one the GPU sits at a fixed 1500 MHz. `cyan-skillfish-governor-smu` idles it at 1000 MHz and ramps it to 1850 MHz under load. It throttles at 85 °C, recovers at 75 °C, and needs no kernel patch. It's in the AUR only.
 
@@ -325,7 +326,7 @@ The manual steps are:
 [Fred78290/nct6687d](https://github.com/Fred78290/nct6687d) via DKMS, with `nct6683` blacklisted. No VRAM or VRM sensors — check the backplate temperature by touch or with an IR thermometer.
 
 ```sh
-# CachyOS: from AUR (or `pithos install --with-sensors`)
+# CachyOS: from AUR (or `pithos install --enable-aur --with-sensors`)
 paru -S nct6687d-dkms-git
 
 # Arch manual: git clone + makepkg

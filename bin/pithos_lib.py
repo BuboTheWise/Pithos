@@ -63,6 +63,19 @@ EXIT_LOCKED = 149
 EXIT_PLATFORM_ERROR = 5
 
 
+def aur_enabled():
+    """AUR is an opt-in community feature (CLI-SPEC §2.2, AUR).
+
+    Disabled by default so a stock install never touches the AUR. Enabled only
+    when the user explicitly opts in via ``--enable-aur`` (which sets
+    PITHOS_AUR=yes) or by exporting PITHOS_AUR themselves (yes/1/true).
+
+    Returns True when AUR phases (B7 helper install, C1 AUR packages) should
+    run; False (the default) when they should be SKIPPED without failing.
+    """
+    return os.environ.get("PITHOS_AUR", "").strip().lower() in ("yes", "1", "true")
+
+
 def collect_logs(step_engine):
     """Collect and write logs to <log_dir>/install-<ts>.log.
 

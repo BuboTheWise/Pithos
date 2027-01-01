@@ -626,6 +626,7 @@ assert d['exit_code'] == 0
 @test "H1: break aur (no resolvable build user) -> exactly aur non-PASS, exit by status" {
   h1_env
   export FAKE_AUR_NOUSER=1
+  export PITHOS_AUR=yes   # AUR is opt-in; enable it so this slice actually runs (not SKIP)
   run_check ""
 }
 
@@ -641,6 +642,7 @@ assert d['exit_code'] == 0
 @test "H1: break aur (no resolvable build user) -> exactly aur non-PASS, exit 1" {
   h1_env
   export FAKE_AUR_NOUSER=1
+  export PITHOS_AUR=yes   # AUR is opt-in; enable it so this slice actually runs (not SKIP)
   run_check ""
   [ "$status" -eq 1 ]
 
@@ -675,8 +677,8 @@ assert d['exit_code'] == 0
   h1_env
   run_check "--no-nomad --no-governor --no-hermes --no-acpi-fix"
   [ "$status" -eq 0 ] || { echo "exit=$status"; echo "$output"; return 1; }
-  # Slices skipped: governor, nomad, nomad-ollama, nomad-updates, hermes, cpu-power
-  echo "$output" | grep -qE "^Summary: 18 pass, 0 fail, 0 warn, 6 skip \(total 24\)"
+  # Slices skipped: governor, nomad, nomad-ollama, nomad-updates, hermes, cpu-power, aur (opt-in, off by default)
+  echo "$output" | grep -qE "^Summary: 17 pass, 0 fail, 0 warn, 7 skip \(total 24\)"
   [ "$(nonpass_count "$output")" = "0" ]
   [ "$(echo "$output" | grep -cE "^\s*#?\s*\[[^]]+\] SKIP ")" -ge 6 ]
 }

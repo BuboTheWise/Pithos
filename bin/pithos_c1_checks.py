@@ -17,6 +17,8 @@ import shutil
 import subprocess
 from datetime import datetime, timezone
 
+import pithos_lib
+
 
 # Configuration constants
 STATE_DIR = "/var/lib/pithos"
@@ -118,8 +120,11 @@ def get_config_hash(path):
 
 def install_governor():
     """Install cyan-skillfish-governor-smu via AUR (REQ-AUR, GOV-1)."""
+    if not pithos_lib.aur_enabled():
+        print("[C1] SKIP: AUR is opt-in and not enabled (--enable-aur / PITHOS_AUR=yes to enable)")
+        return True
     try:
-        from pithos_b7_checks import get_aur_build_user
+        from pithos_b7_checks import get_aur_build_user, get_aur_runner
         
         build_user = get_aur_build_user()
         if not build_user:
@@ -136,8 +141,9 @@ def install_governor():
             return False
         print(f"[C1] Installing cyan-skillfish-governor-smu with {helper_bin}...")
         
+        runner = get_aur_runner(build_user)  # AUR-2/3: helper build never runs as root
         result = subprocess.run(
-            [helper_bin, "-S", "--needed", "--noconfirm",
+            runner + [helper_bin, "-S", "--needed", "--noconfirm",
              "cyan-skillfish-governor-smu"],
             check=False,
             capture_output=True,

@@ -91,11 +91,11 @@ Each requirement has acceptance criteria (AC) that can be checked on the referen
 | ID | Requirement | AC |
 |---|---|---|
 | SYS-1 | Full upgrade plus `--needed` repo packages. AUR packages go through REQ-AUR only. | `pacman -Qi` shows every listed package. No `makepkg` runs as root. |
-| SYS-2 | Kernel params come from the single file `params.env`: `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. | After the reboot, `/proc/cmdline` contains exactly one of each token. |
-| SYS-3 | Limine: edit `KERNEL_CMDLINE[default]` and every per-kernel `KERNEL_CMDLINE["..."]`, then run `limine-mkinitcpio`. | On the Limine board, a line with old values (for example `4194304`) gets replaced, other tokens (root, `rd.luks.*`) are byte-identical, and the params survive a kernel update. |
+| SYS-2 | Kernel params come from the single file `params.env` (deployed at `/etc/params.env`): `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. | After the reboot, `/proc/cmdline` contains exactly one of each dot-form token. |
+| SYS-3 | **Limine is the happy path.** Edit the durable file `/etc/default/limine` (not the generated `/boot/limine/cmdline.txt`): append the **dot-form** tokens via `KERNEL_CMDLINE[default]+=" ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466"` (check-before-append), and fix any per-kernel `KERNEL_CMDLINE["..."]` line the same way, then run `limine-mkinitcpio`. Tokens are dot-form lowercase — UPPERCASE `TTM_PAGES_LIMIT`-style keys are not valid kernel params. GRUB (SYS-4) and systemd-boot (SYS-5) are **secondary** paths. | On the Limine board, the tokens land in `/etc/default/limine`'s `KERNEL_CMDLINE[default]`, a line with old values (for example `4194304`) gets replaced, other tokens (root, `rd.luks.*`) are byte-identical, and the params survive a kernel update (re-run `limine-mkinitcpio`). |
 | SYS-4 | GRUB: edit `GRUB_CMDLINE_LINUX_DEFAULT`, then run `grub-mkconfig`. | Same as SYS-3, on the GRUB reference box. |
 | SYS-5 | systemd-boot: best effort (`sdboot-manage`). | Unit test only (fixture file). No hardware AC. |
-| SYS-6 | TTM modprobe and tmpfiles files hold the same values. | `/sys/module/ttm/parameters/pages_limit` = 3959290, and `mem_info_gtt_total` ≈ 15466 MiB. |
+| SYS-6 | TTM modprobe and tmpfiles drop-ins hold the same values, in `/etc/modprobe.d/ttm.conf` and `/etc/tmpfiles.d/pithos-ttm.conf` (the correct names — not the legacy `ttm-gpu-memory.conf` / `gpu-ttm-memory.conf`). | `/sys/module/ttm/parameters/pages_limit` = 3959290, and `mem_info_gtt_total` ≈ 15466 MiB. `pithos check` verifies exactly those two file names. |
 | SYS-7 | Swap: ≥ 16 GiB disk-backed. Create a btrfs-aware swapfile only if short. | It accepts an existing 16 GiB partition (no change). On a btrfs root with no swap, it creates `/swap/swapfile` and the swapfile is active after the reboot. |
 | SYS-8 | Groups `render` and `video` for `--user` and `ollama`. | `id -nG` shows them. |
 
@@ -257,6 +257,18 @@ N.O.M.A.D.'s updater sidecar is dropped (nomad/README), so this section **is** N
 | TGL-2 | `--persist` sets the default target. | The target survives a reboot. |
 | TGL-3 | Headless **with a server model**: stop the N.O.M.A.D. stack (`docker compose stop` plus the runtime `nomad_*` containers) and unload `nomic-embed-text`, then warm the server model. `gui` starts N.O.M.A.D. again. `--keep-nomad` overrides with a WARN. Headless without a server model leaves N.O.M.A.D. running. | After `toggle headless` with the 35B set: no running `nomad_*` containers, and the 35B at 100% GPU. After `toggle gui`: the containers are up and NOM-5 status is connected. |
 | UNI-1 | `pithos uninstall` reverses the manifest and keeps packages. | After uninstall, `pithos check` shows Pithos-specific checks as FAIL/SKIP, the bootloader file matches the backup (or has the Pithos tokens removed), and a second uninstall reports 0 changed. |
+
+### REQ-TUI: TUI (MitOS presentation layer, outside iteration 1)
+
+The TUI is a **presentation layer over the existing B-phase engine**, not a second installer. It subclasses the [Mitos](https://github.com/BuboTheWise/Mitos) contract (`MitosApp`) — the inherited TUI thread shared with [Melos](https://github.com/BuboTheWise/Melos) and [Opsis](https://github.com/BuboTheWise/Opsis) as prior TUI work — and renders with **Textual** (Mitos's optional UI extra; the baseline renderer is stdlib curses). It drives the same engine the CLI drives and adds no logic of its own. Design detail: [CLI-SPEC.md](CLI-SPEC.md) §8.
+
+| ID | Requirement | AC |
+|---|---|---|
+| TUI-1 | **Presentation only.** The TUI calls the existing B-phase engine (CLI §2.2 phases, §3 checks) and reuses its exit codes, lock, `--dry-run` (exit 10) and OPSEC; it does not re-implement convergence or token editing. | With the engine stubbed, the TUI's actions produce the identical phase/check calls and exit codes as the CLI; no second token editor or `params.env` parser exists. |
+| TUI-2 | **Selective phase runs.** The TUI lets the operator pick which phases run, mapping to the existing flags/phases (CLI §2.2), instead of an all-or-nothing `pithos install`. | Selecting {system, ollama} runs exactly those phases and reports the others as skipped, identical to the matching CLI invocation. |
+| TUI-3 | **Option toggles.** The TUI toggles install options live; **AUR is opt-in, off by default** and its toggle maps to `--enable-aur` / `PITHOS_AUR=yes`. `--with-sensors`, `--serve-lan`, `--no-governor`, `--no-acpi-fix` toggle the same way. | Toggling AUR on then installing matches `pithos install --enable-aur`; with it off (default) the AUR phase SKIPs, matching a stock install. |
+| TUI-4 | **Individual check re-runs.** Any single one of the 24 checks (CLI §3) can be run alone from the TUI, through the same check code path as `pithos check`. | Running `gpu-memory` alone from the TUI returns the same result/exit code as `pithos check gpu-memory` on a converged box. |
+| TUI-5 | **Live convergence status.** The TUI streams per-phase `OK/CHANGE/SKIP/WARN/FAIL` and the exit code / `REBOOT` state as they happen, always showing the one next action (Mitos contract). | On a fresh box, the TUI shows the `REBOOT` next-action after phase 1 and the final exit 0 after the post-reboot re-run, with no re-implementation of the convergence loop. |
 
 ### REQ-OPS: Opsis companion (outside iteration 1)
 

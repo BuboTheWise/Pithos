@@ -113,12 +113,12 @@ The phases always run in this order. Each one ends with its own verify step. A p
   4. root runs `pacman -U --needed --noconfirm` on the result.
   - A rebuild happens only when the AUR version (or, for `-git` packages, the upstream commit) is newer. `pithos update` is the update path.
   - Helpers aren't used for Pithos's builds, because `paru`/`yay` call `sudo` themselves and would prompt.
-- Kernel parameters: `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466`. These live in **one** file, `/usr/local/share/pithos/params.env`, which the installer, `pithos check` and the (M2) boot-entry generator all read.
-  - **Limine (preferred):** edit `KERNEL_CMDLINE[default]` **and** every per-kernel `KERNEL_CMDLINE["..."]` line in `/etc/default/limine`, then run `limine-mkinitcpio`.
-  - **GRUB (supported):** edit `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, then run `grub-mkconfig -o /boot/grub/grub.cfg`.
-  - **systemd-boot (best effort):** edit `LINUX_OPTIONS` in `/etc/sdboot-manage.conf`, then run `sdboot-manage gen`.
+- Kernel parameters: `ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466` (dot-form tokens — these are the kernel-param names on the command line, not env vars). They live in **one** file, `/etc/params.env` (the repo ships it at `etc/params.env`; the installer deploys it to `/etc/params.env`), which the installer, `pithos check` and the (M2) boot-entry generator all read.
+  - **Limine — the happy path (primary).** The live BC-250 layout is Limine. Edit the durable file `/etc/default/limine` — never the generated `/boot/limine/cmdline.txt`: append the three **dot-form** tokens with `KERNEL_CMDLINE[default]+=" ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466"` (check-before-append, so a re-run never duplicates; also fix any existing per-kernel `KERNEL_CMDLINE["..."]` line the same way so it can't override the default), then run `limine-mkinitcpio`. The tokens are **dot-form lowercase** — `ttm.pages_limit`, `ttm.page_pool_size`, `amdgpu.gttsize`; UPPERCASE `TTM_PAGES_LIMIT`-style keys are not valid kernel params.
+  - **GRUB — secondary.** Edit `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub` with the same dot-form tokens, then run `grub-mkconfig -o /boot/grub/grub.cfg`.
+  - **systemd-boot — secondary, best effort.** Edit `LINUX_OPTIONS` in `/etc/sdboot-manage.conf`, then run `sdboot-manage gen`.
   - Edits are token-aware. An existing `ttm.pages_limit=`, `ttm.page_pool_size=` or `amdgpu.gttsize=` token is **replaced**, never duplicated. Every other token (root, `rd.luks.*`, resume, `quiet`, ...) stays byte-for-byte.
-- `/etc/modprobe.d/ttm-gpu-memory.conf` and `/etc/tmpfiles.d/gpu-ttm-memory.conf` get the same values.
+- The same values go into the TTM modprobe + tmpfiles drop-ins: `/etc/modprobe.d/ttm.conf` and `/etc/tmpfiles.d/pithos-ttm.conf` (the repo ships them at `etc/modprobe.d/ttm.conf` and `etc/tmpfiles.d/pithos-ttm.conf`; `pithos check` verifies those exact names).
 - Swap: if there is at least 16 GiB of **disk-backed** swap (partition or file), do nothing. Otherwise create a 16 GiB swapfile. On btrfs (the CachyOS default) use `btrfs filesystem mkswapfile` in a `/swap` subvolume; otherwise `fallocate`. CachyOS's zram stays as it is.
 - Groups: `--user` and `ollama` are added to `render` and `video`.
 - **Reboot boundary:** if the live `/proc/cmdline` lacks the params, or the running kernel's modules directory is gone after the upgrade, set `reboot_required`, finish phases 2-5 (they don't depend on the new params), skip the GPU-dependent verify steps in phase 3, and exit **3**.
@@ -466,7 +466,22 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 
 ---
 
-## 8. Changes from 0.1.0
+## 8. TUI — the MitOS presentation layer
+
+> A **presentation layer over the existing B-phase engine** — not a second installer. The TUI subclasses the [Mitos](https://github.com/BuboTheWise/Mitos) contract (`MitosApp`) and renders with **Textual** (Mitos ships Textual as its optional UI extra; its baseline renderer is stdlib curses). The B-phase engine — `bin/pithos`, `lib/*`, `bin/pithos_b*_checks.py` — is the single source of truth for convergence; the TUI **calls it** and never re-implements its logic. Mitos is the inherited TUI contract shared across [Melos](https://github.com/BuboTheWise/Melos) and [Opsis](https://github.com/BuboTheWise/Opsis) as prior TUI work; Pithos's TUI is the same thread.
+
+**What the TUI drives** — every action is one the CLI already performs:
+
+- **Selective phase runs.** Pick which phases run — preflight, system, AUR, governor, Ollama, models, N.O.M.A.D., firewall, Hermes (§2.2) — instead of a fixed all-or-nothing `pithos install`. Selecting a subset maps to the same flags/phases the CLI already defines.
+- **Option toggles.** Flip install options live. **AUR is opt-in, off by default**: its toggle maps to `--enable-aur` / `PITHOS_AUR=yes` and defaults to off. `--with-sensors`, `--serve-lan`, `--no-governor`, `--no-acpi-fix` toggle the same way, each reusing its existing flag.
+- **Individual check re-runs.** Run any single one of the 24 checks (§3) — e.g. `pithos check gpu-memory` alone — through the same check code path, and re-run it from the TUI without a full `pithos check`.
+- **Live convergence status.** Stream the per-phase `OK/CHANGE/SKIP/WARN/FAIL` output and the exit code / `REBOOT` state as they happen, with Mitos's "one next action, and a way home" — the next required step (often "reboot, then re-run") always visible.
+
+**Rules.** The TUI is a thin layer: the shared exit codes, the lock (exit 4), `--dry-run` (exit 10) and OPSEC (no prompts, no secrets in the log) are inherited unchanged from the CLI. It is **outside iteration 1** (like the Opsis companion): iteration 1 ships the CLI + engine, and the TUI is added on top once the B-phase engine is stable.
+
+---
+
+## 9. Changes from 0.1.0
 
 | 0.1.0 | 0.2.0 | Why |
 |---|---|---|

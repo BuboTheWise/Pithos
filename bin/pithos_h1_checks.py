@@ -30,6 +30,21 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+# Single source of truth for the UPPERCASE env-name -> dot-form cmdline-token
+# mapping lives in the B3 apply module (bin/pithos_b3_checks.py); reuse it so
+# the H1 check and the B3 writer never diverge on token spelling.
+try:
+    from pithos_b3_checks import to_kernel_param  # type: ignore
+except Exception:  # standalone import without bin/ on sys.path
+    _ENV_TO_TOKEN = {
+        "TTM_PAGES_LIMIT": "ttm.pages_limit",
+        "TTM_PAGE_POOL_SIZE": "ttm.page_pool_size",
+        "AMDGPU_GTT_SIZE": "amdgpu.gttsize",
+    }
+
+    def to_kernel_param(key):  # type: ignore
+        return _ENV_TO_TOKEN.get(key, key)
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -70,10 +85,13 @@ CHECKS = [
 EXPECTED_TOTAL = 24
 
 # B3 canonical token set (defaults; params.env values override).
+# Keyed by the DOT-FORM kernel cmdline token (ttm.pages_limit=...) — the live
+# BC-250 layout form. params.env still ships the UPPERCASE variable names;
+# to_kernel_param() bridges the two spellings.
 B3_TOKEN_DEFAULTS = {
-    "TTM_PAGES_LIMIT": "3959290",
-    "TTM_PAGE_POOL_SIZE": "3959290",
-    "AMDGPU_GTT_SIZE": "15466",
+    "ttm.pages_limit": "3959290",
+    "ttm.page_pool_size": "3959290",
+    "amdgpu.gttsize": "15466",
 }
 
 # c1 conflicting governor units (must be inactive when -smu is active).
@@ -149,8 +167,15 @@ def _parse_mib(text: str) -> float | None:
 
 
 def _params_env_values() -> dict[str, str]:
-    """Expected cmdline token values: B3 defaults overridden by params.env."""
-    values = dict(B3_TOKEN_DEFAULTS)
+    """Expected cmdline token values, keyed by DOT-FORM token.
+
+    B3 defaults seed the set; params.env (UPPERCASE variable names) overrides
+    each known token. params.env keys are bridged to dot-form via
+    to_kernel_param() so the resulting keys match what /proc/cmdline and the
+    durable bootloader config actually carry.
+    """
+    values = dict(B3_TOKEN_DEFAULTS)  # dot-form keys
+    known = set(B3_TOKEN_DEFAULTS)
     candidates = [
         _env("PITHOS_PARAMS_FILE", ""),
         "/etc/params.env",
@@ -169,9 +194,12 @@ def _params_env_values() -> dict[str, str]:
             key, _, val = line.partition("=")
             key = key.strip()
             val = val.strip().strip('"').strip("'")
-            if key and val:
-                values[key] = val
-        break  # first file that exists wins
+            if not key or not val:
+                continue
+            token = to_kernel_param(key)  # UPPERCASE -> dot-form; unknown passes through
+            if token in known:
+                values[token] = val
+        break  # first existing file wins
     return values
 
 

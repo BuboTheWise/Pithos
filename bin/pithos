@@ -1503,7 +1503,8 @@ def _merge_conf_into_args(args, conf):
 def _ttm_tokens_missing():
     """IDEM-5 (issue #133): TTM/kernel tokens required by params.env that are
     absent (or wrong-valued) on the live /proc/cmdline — they only take effect
-    after a reboot. Returns ['NAME=value', ...] (empty when converged).
+    after a reboot. Returns ['ttm.pages_limit=value', ...] dot-form (empty
+    when converged).
 
     Uses pithos_b3_checks' API (parse_params_env / get_current_cmdline /
     extract_params_from_cmdline) so tests can shadow the module; any
@@ -1518,7 +1519,9 @@ def _ttm_tokens_missing():
     except Exception:
         return []
     missing = []
-    for key in ("TTM_PAGES_LIMIT", "TTM_PAGE_POOL_SIZE", "AMDGPU_GTT_SIZE"):
+    # Dot-form kernel cmdline tokens (the live BC-250 layout form). The B3
+    # API returns dot-form-keyed dicts, so match on the same keys.
+    for key in ("ttm.pages_limit", "ttm.page_pool_size", "amdgpu.gttsize"):
         want = str(required.get(key) or "").strip()
         have = str(present.get(key) or "").strip()
         if want and want != have:
@@ -1665,7 +1668,7 @@ def run_uninstall(args=None):
     # ------------------------------------------------------------------
     boot_cfg_paths = [
         "/etc/default/grub",                    # GRUB cmdline
-        "/boot/limine/cmdline.txt",             # Limine
+        "/etc/default/limine",                  # Limine (persistent; B3 writes + backs up here)
         "/boot/loader/entries/*.conf",          # systemd-boot entries (glob)
     ]
 

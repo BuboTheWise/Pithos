@@ -38,7 +38,7 @@ run_driver() {
     PITHOS_LOG_DIR="$WORKDIR/log" \
     PITHOS_LOCK_FILE="$WORKDIR/pithos.lock" \
     PITHOS_FAKE_CMDLINE="$cmdline" \
-    PITHOS_FAKE_PARAMS="TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290 AMDGPU_GTT_SIZE=1073741824" \
+    PITHOS_FAKE_PARAMS="ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=1073741824" \
     OLLAMA_DROPIN_DIR="$WORKDIR/dropin" \
     python3 "$REPO_ROOT/tests/reboot_boundary_driver.py" "$BIN_DIR" "$WORKDIR" "$mode" "$@"
 }
@@ -111,7 +111,7 @@ log_file() {
 @test "pass 2 (post-reboot): exit 0, zero CHANGE lines in install log" {
     local out
     out=$(run_driver install \
-        "loglevel=3 quiet TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290 AMDGPU_GTT_SIZE=1073741824" \
+        "loglevel=3 quiet ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=1073741824" \
         --no-nomad --no-hermes 2>&1)
     echo "$out" | grep -q "DRIVER_RC=0"
     local lg changes
@@ -129,7 +129,7 @@ log_file() {
     printf 'PITHOS_MODEL=qwen3.5:9b\nPITHOS_PULL_MODELS=pull\nPITHOS_SERVE=local\nPITHOS_NOMAD=install\nPITHOS_HERMES=no\nPITHOS_SYSTEM_UPGRADE=upgrade\nPITHOS_GOVERNOR=install\nPITHOS_ACPI_FIX=install\n' \
         > "$WORKDIR/etc/pithos/pithos.conf"
     out=$(run_driver update \
-        "loglevel=3 quiet TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290 AMDGPU_GTT_SIZE=1073741824" \
+        "loglevel=3 quiet ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=1073741824" \
         --no-nomad --no-hermes 2>&1)
     echo "$out" | grep -q "DRIVER_RC=0"
     echo "$out" | grep -q "loaded saved config"

@@ -97,7 +97,7 @@ def check_params_env_consistency() -> bool:
         tmpfiles_content = tmpfiles_path.read_text()
 
         import re
-        match = re.search(r"TTM_PAGES_LIMIT=(\d+)", params_content)
+        match = re.search(r"ttm\.pages_limit=(\d+)", params_content)
         if not match:
             return False
         pages_limit = match.group(1)

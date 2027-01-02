@@ -479,6 +479,8 @@ Desktop/server/cluster boot modes. Iteration 1 only needs `pithos toggle`. When 
 
 **Rules.** The TUI is a thin layer: the shared exit codes, the lock (exit 4), `--dry-run` (exit 10) and OPSEC (no prompts, no secrets in the log) are inherited unchanged from the CLI. It is **outside iteration 1** (like the Opsis companion): iteration 1 ships the CLI + engine, and the TUI is added on top once the B-phase engine is stable.
 
+**Design:** [docs/tui-design.md](tui-design.md) — the TUI design card's deliverable: screen layout, widget model, the engine call surface (including `install --phases`, `check <id>`, `next --json`), state/convergence display, and error surfacing.
+
 ---
 
 ## 9. Changes from 0.1.0

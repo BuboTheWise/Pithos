@@ -77,10 +77,12 @@ def main():
     _fake("pithos_h1_checks", run_all_checks=lambda *a, **k: ok)
 
     # b3 needs its param/cmdline API driven by env for the boundary check.
+    # Dot-form tokens (the live BC-250 layout form) — the fake mirrors the real
+    # B3 API, which returns dot-form-keyed dicts.
     def parse_params_env():
         out = {}
         for tok in os.environ.get("PITHOS_FAKE_PARAMS",
-                                  "TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290 AMDGPU_GTT_SIZE=1073741824").split():
+                                  "ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=1073741824").split():
             if "=" in tok:
                 k, _, v = tok.partition("=")
                 out[k] = v
@@ -91,7 +93,8 @@ def main():
         for tok in (cmdline or "").split():
             if "=" in tok:
                 k, _, v = tok.partition("=")
-                if k.isupper():
+                # Keep TTM/GTT kernel tokens (dot-form); drop boot args like root=, quiet.
+                if k.startswith(("ttm.", "amdgpu.")):
                     out[k] = v
         return out
 

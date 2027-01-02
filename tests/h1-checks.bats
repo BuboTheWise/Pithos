@@ -213,21 +213,21 @@ EOF
   # ---- file fakes -------------------------------------------------------
   printf 'NAME="Arch Linux"\nID=arch\n' > "$F/etc/os-release"
   printf 'NAME="Ubuntu"\nID=ubuntu\n' > "$F/etc/os-release-debian"
-  printf 'BOOT_IMAGE=/vmlinuz-linux root=/dev/sda2 rw quiet TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290 AMDGPU_GTT_SIZE=15466\n' > "$F/etc/cmdline"
-  printf 'BOOT_IMAGE=/vmlinuz-linux root=/dev/sda2 rw quiet TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290\n' > "$F/etc/cmdline-bad"
+  printf 'BOOT_IMAGE=/vmlinuz-linux root=/dev/sda2 rw quiet ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466\n' > "$F/etc/cmdline"
+  printf 'BOOT_IMAGE=/vmlinuz-linux root=/dev/sda2 rw quiet ttm.pages_limit=3959290 ttm.page_pool_size=3959290\n' > "$F/etc/cmdline-bad"
   cat > "$F/boot-ok/config.toml" <<'EOF'
 timeout = 5
 default = "arch"
 [[entries]]
   name = "arch"
   path = "(boot)/vmlinuz-linux"
-  args = "root=/dev/sda2 rw TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290 AMDGPU_GTT_SIZE=15466"
+  args = "root=/dev/sda2 rw ttm.pages_limit=3959290 ttm.page_pool_size=3959290 amdgpu.gttsize=15466"
 EOF
   cat > "$F/boot-bad/config.toml" <<'EOF'
 timeout = 5
 [[entries]]
   name = "arch"
-  args = "root=/dev/sda2 rw TTM_PAGES_LIMIT=3959290 TTM_PAGE_POOL_SIZE=3959290"
+  args = "root=/dev/sda2 rw ttm.pages_limit=3959290 ttm.page_pool_size=3959290"
 EOF
   printf '0x3C1C00000 (15466 MiB)\n' > "$F/etc/gtt"
   printf '0x989680000 (10000 MiB)\n' > "$F/etc/gtt-bad"
